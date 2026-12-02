@@ -174,7 +174,11 @@ class PanelMetrics(BaseModel):
 
 
 class AlignmentScore(BaseModel):
-    """Main Street vs. Wall Street reconciliation metrics with bootstrap noise spread."""
+    """Main Street vs. Wall Street reconciliation metrics.
+
+    Note: score_spread_std / ci_95_* reflect single-run bootstrap resampling spread
+    over personas, NOT run-to-run LLM sampling variance.
+    """
 
     customer_score: float | None = None
     investor_score: float | None = None
@@ -196,6 +200,16 @@ class AlignmentScore(BaseModel):
     summary: str
 
 
+class ConfirmationResult(BaseModel):
+    """Two-run confirmation pass comparing Round 0 and Winner with shuffled batch order."""
+
+    run_count: int = 2
+    round0_mean: float
+    winner_mean: float
+    confirmed_delta: float
+    confirmed: bool
+
+
 class StrategyVariant(BaseModel):
     """A proposed or evaluated strategy variant across rounds."""
 
@@ -205,7 +219,11 @@ class StrategyVariant(BaseModel):
     strategy_text: str
     rationale: str = ""
     constraint_satisfied: bool = True
+    constraint_status: Literal["satisfied", "violated", "unverified"] = "unverified"
     constraint_note: str = ""
+    covered_persona_ids: list[str] = Field(default_factory=list)
+    coverage_pct: float = 100.0
+    audit_unresolved: bool = False
     customer_metrics: PanelMetrics | None = None
     investor_metrics: PanelMetrics | None = None
     alignment: AlignmentScore | None = None

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import random
 from typing import Any, Awaitable, Callable
 
 from app.providers.llm import LLMRouter
@@ -33,11 +34,15 @@ async def simulate_panel_batches(
     persist_step: Callable[[AgentStepRecord], Awaitable[None]],
     batch_size: int = 8,
     extra_guidance: str = "",
+    shuffle_seed: int | None = None,
 ) -> list[PersonaReaction]:
-    """Simulate a panel in parallel micro-batches with strict ID mapping and missing-ID recovery."""
+    """Simulate a panel in parallel micro-batches with strict ID mapping, failed-batch retry, and recovery."""
     panel_personas = [p for p in personas if p.panel_type == panel_type]
     if not panel_personas:
         return []
+    if shuffle_seed is not None:
+        panel_personas = list(panel_personas)
+        random.Random(shuffle_seed).shuffle(panel_personas)
 
     agent_name = "CustomerPanel" if panel_type == "customer" else "InvestorPanel"
 
@@ -134,11 +139,11 @@ async def simulate_panel_batches(
 
     reactions: list[PersonaReaction] = []
     missing_all: list[Persona] = []
-    failed_batches = 0
+    failed_batches_personas: list[list[Persona]] = []
 
-    for res in results:
+    for idx, res in enumerate(results):
         if isinstance(res, Exception):
-            failed_batches += 1
+            failed_batches_personas.append(batches[idx])
             continue
         batch_cleaned, batch_missing = res
         reactions.extend(batch_cleaned)
@@ -154,6 +159,36 @@ async def simulate_panel_batches(
                     "reactions": [r.model_dump() for r in batch_cleaned],
                 },
             )
+
+    # Retry each failed batch once with smaller sub-batches (size 4) if budget allows
+    permanently_failed_batches = 0
+    for failed_batch in failed_batches_personas:
+        if not llm.budget.has_budget(min_calls=1):
+            permanently_failed_batches += 1
+            continue
+        sub_batches = [failed_batch[i : i + 4] for i in range(0, len(failed_batch), 4)]
+        sub_results = await asyncio.gather(*[_run_batch(sb, retry_attempt=True) for sb in sub_batches], return_exceptions=True)
+        batch_had_failure = False
+        for sres in sub_results:
+            if isinstance(sres, Exception):
+                batch_had_failure = True
+                continue
+            scleaned, smissing = sres
+            reactions.extend(scleaned)
+            missing_all.extend(smissing)
+            if scleaned:
+                await emit_event(
+                    "reaction_batch",
+                    {
+                        "agent": agent_name,
+                        "round": round_num,
+                        "panel_type": panel_type,
+                        "count": len(scleaned),
+                        "reactions": [r.model_dump() for r in scleaned],
+                    },
+                )
+        if batch_had_failure:
+            permanently_failed_batches += 1
 
     # One targeted retry for missing persona IDs if budget permits
     if missing_all and llm.budget.has_budget(min_calls=1):
@@ -183,15 +218,18 @@ async def simulate_panel_batches(
         except Exception:
             pass
 
-    if failed_batches > 0 and not reactions:
-        raise RuntimeError(f"{agent_name} failed all {failed_batches} batch(es).")
-    if failed_batches > 0:
+    if permanently_failed_batches > 0 and not reactions:
+        raise RuntimeError(f"{agent_name} failed all {permanently_failed_batches} batch(es).")
+
+    coverage_pct = round((len(reactions) / len(panel_personas)) * 100.0, 1)
+    if coverage_pct < 85.0:
         await emit_event(
             "warning",
             {
                 "agent": agent_name,
                 "round": round_num,
-                "message": f"Recovered {len(reactions)}/{len(panel_personas)} reactions ({failed_batches} batch failed gracefully).",
+                "coverage_pct": coverage_pct,
+                "message": f"{agent_name} coverage is {coverage_pct:.1f}% ({len(reactions)}/{len(panel_personas)}), below 85% threshold.",
             },
         )
 

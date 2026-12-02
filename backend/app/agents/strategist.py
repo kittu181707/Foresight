@@ -133,17 +133,30 @@ async def propose_strategy_variants(
     return variants
 
 
-def select_winning_variant(variants: list[StrategyVariant]) -> StrategyVariant:
-    """Pick the highest-scoring constraint-compliant variant (fallback to overall best if none comply)."""
+def select_winning_variant(
+    variants: list[StrategyVariant],
+    min_effect_points: float = 3.0,
+) -> StrategyVariant:
+    """Pure winner selection: prefers constraint-compliant variants and clean audits within min_effect_points.
+
+    Never mutates `is_winner` or `alignment.verdict` on input variants.
+    """
     assert variants, "Cannot judge an empty list of variants"
     compliant = [v for v in variants if v.constraint_satisfied]
     pool = compliant if compliant else variants
-    winner = max(
-        pool,
+
+    best_score = max(
+        v.alignment.combined_alignment_score if v.alignment else -999.0
+        for v in pool
+    )
+    near_top = [
+        v for v in pool
+        if (v.alignment.combined_alignment_score if v.alignment else -999.0) >= (best_score - min_effect_points)
+    ]
+    clean_near_top = [v for v in near_top if not v.audit_unresolved]
+    final_pool = clean_near_top if clean_near_top else near_top
+
+    return max(
+        final_pool,
         key=lambda v: v.alignment.combined_alignment_score if v.alignment else -999.0,
     )
-    for v in variants:
-        v.is_winner = v.id == winner.id
-        if v.is_winner and v.alignment and v.alignment.quadrant not in ("Win-Win", "Customer Favorable", "Investor Favorable"):
-            v.alignment.verdict = "Best Trade-Off"
-    return winner

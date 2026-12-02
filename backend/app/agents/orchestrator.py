@@ -12,6 +12,7 @@ from typing import Any, Awaitable, Callable
 from app.agents.analyst import (
     cluster_themes,
     compute_alignment_score,
+    compute_paired_delta,
     compute_panel_metrics,
 )
 from app.agents.panels import get_cached_fundamentals_summary, simulate_panel_batches
@@ -23,11 +24,13 @@ from app.agents.strategist import (
     select_winning_variant,
     verify_constraint_satisfaction,
 )
+from app.config import get_settings
 from app.db import Database
 from app.providers.budget import BudgetManager
 from app.providers.llm import BYOKKeys, LLMRouter
 from app.schemas import (
     AgentStepRecord,
+    ConfirmationResult,
     CreateRunRequest,
     FinancialBaseline,
     Persona,
@@ -130,9 +133,10 @@ async def execute_run(
     tools_override: ToolRegistry | None = None,
 ) -> dict[str, Any]:
     """Execute the closed-loop multi-agent strategy review and persist all artifacts."""
-    budget = BudgetManager(max_calls=36, max_tokens=180_000, max_duration_sec=180.0)
+    budget = BudgetManager(max_calls=48, max_tokens=220_000, max_duration_sec=210.0)
     llm = llm_override or LLMRouter(keys=keys, budget=budget)
     tools = tools_override or build_tool_registry()
+    settings = get_settings()
 
     async def emit(ev: str, data: dict[str, Any]) -> None:
         await event_bus.publish(run_id, ev, data)
@@ -279,6 +283,7 @@ async def execute_run(
 
             # 3. Round 0 Baseline Simulation (evaluated on FULL persona population)
             all_variants: list[StrategyVariant] = []
+            variant_reactions: dict[str, list[PersonaReaction]] = {}
             round0_variant = StrategyVariant(
                 id=str(uuid.uuid4()),
                 round_num=0,
@@ -291,7 +296,7 @@ async def execute_run(
                 user_constraint=req.user_constraint,
                 llm=None,
             )
-            round0_variant = await _evaluate_variant(
+            round0_variant, r0_rx = await _evaluate_variant(
                 run_id=run_id,
                 variant=round0_variant,
                 personas=personas,
@@ -307,13 +312,12 @@ async def execute_run(
                 log_agent=log_agent,
             )
             all_variants.append(round0_variant)
+            variant_reactions[round0_variant.id] = r0_rx
             await emit("round_complete", {"round": 0, "variants": [round0_variant.model_dump()]})
 
-            best_so_far = round0_variant.alignment.combined_alignment_score if round0_variant.alignment else 0.0
-            noise_floor = max(3.0, round0_variant.alignment.score_spread_std if round0_variant.alignment else 3.0)
             current_best_variant = round0_variant
 
-            # 4. Closed-Loop Revision Rounds (evaluated on the EXACT SAME personas for fair apples-to-apples comparison)
+            # 4. Closed-Loop Revision Rounds (evaluated on the EXACT SAME personas + paired CI early-stop)
             total_rounds = min(req.max_rounds, 3)
 
             for round_num in range(1, total_rounds):
@@ -345,7 +349,7 @@ async def execute_run(
                 await log_agent(
                     "Strategist",
                     round_num,
-                    f"best_score={best_so_far}",
+                    f"best_variant={current_best_variant.label}",
                     f"Proposed {len(proposed)} variant(s): {[v.label for v in proposed]}",
                     (time.perf_counter() - t0) * 1000.0,
                 )
@@ -358,7 +362,7 @@ async def execute_run(
                 for variant in proposed:
                     if not llm.budget.has_budget(min_calls=2, min_seconds=8.0):
                         break
-                    evaluated = await _evaluate_variant(
+                    evaluated, v_rx = await _evaluate_variant(
                         run_id=run_id,
                         variant=variant,
                         personas=personas,  # Same population as Round 0!
@@ -375,6 +379,7 @@ async def execute_run(
                     )
                     round_evaluated.append(evaluated)
                     all_variants.append(evaluated)
+                    variant_reactions[evaluated.id] = v_rx
 
                 await emit(
                     "round_complete",
@@ -384,44 +389,168 @@ async def execute_run(
                 if not round_evaluated:
                     break
 
-                round_best = select_winning_variant(list(round_evaluated))
-                round_best_score = round_best.alignment.combined_alignment_score if round_best.alignment else -999.0
-                if round_best_score < best_so_far + noise_floor:
-                    # Gain did not exceed noise threshold -> stop early
+                round_best = select_winning_variant(round_evaluated, min_effect_points=settings.min_effect_points)
+                paired = compute_paired_delta(r0_rx, variant_reactions[round_best.id], personas)
+                if not (paired["paired_ci_low"] > 0 and paired["paired_delta"] >= settings.min_effect_points):
+                    # Gain did not beat paired CI noise threshold vs Round 0 -> stop early
                     break
-                best_so_far = round_best_score
                 current_best_variant = round_best
 
-            # 5. Final Judge Step across all variants
-            winner = select_winning_variant(all_variants)
+            # 5. Pure Winner Selection + Final Single-Pass Labeling + Confirmation Pass (B3/B4)
+            chosen = select_winning_variant(all_variants, min_effect_points=settings.min_effect_points)
+            paired_vs_r0 = compute_paired_delta(r0_rx, variant_reactions[chosen.id], personas)
+            improved_beyond_noise = (
+                chosen.id != round0_variant.id
+                and paired_vs_r0["paired_ci_low"] > 0
+                and paired_vs_r0["paired_delta"] >= settings.min_effect_points
+            )
+
+            labeled_variants: list[StrategyVariant] = []
             for v in all_variants:
+                vc = v.model_copy(deep=True)
+                vc.is_winner = vc.id == chosen.id
+                if vc.is_winner and vc.alignment:
+                    # Never overwrite "Abandon"; only upgrade "Pivot" -> "Best Trade-Off" if improved beyond noise
+                    if vc.alignment.verdict == "Pivot" and improved_beyond_noise:
+                        vc.alignment.verdict = "Best Trade-Off"
+                labeled_variants.append(vc)
+
+            winner = next(v for v in labeled_variants if v.is_winner)
+
+            # Winner Confirmation Pass (winner's curse check) if budget allows
+            confirmation: ConfirmationResult | None = None
+            calls_per_eval = 2 if req.mode == "dual" else 1
+            needed_calls = calls_per_eval * (2 if winner.id != round0_variant.id else 1)
+            if llm.budget.has_budget(min_calls=needed_calls, min_seconds=12.0):
+                await emit("agent_started", {"agent": "ConfirmationPass", "round": winner.round_num})
+                r0_score_1 = round0_variant.alignment.combined_alignment_score if round0_variant.alignment else 0.0
+                win_score_1 = winner.alignment.combined_alignment_score if winner.alignment else 0.0
+
+                r0_rx_2 = await _run_panels_only(
+                    run_id=run_id, round_num=round0_variant.round_num, personas=personas, mode=req.mode,
+                    company_profile=company_profile, baseline=baseline, strategy_text=round0_variant.strategy_text,
+                    llm=llm, tools=tools, emit=emit, persist_step=persist_step, shuffle_seed=2,
+                )
+                r0_a2 = _analyst_tool_wrapper(r0_rx_2, personas, req.mode)["alignment"]
+                r0_score_2 = r0_a2.combined_alignment_score
+
+                if winner.id == round0_variant.id:
+                    win_score_2 = r0_score_2
+                else:
+                    win_rx_2 = await _run_panels_only(
+                        run_id=run_id, round_num=winner.round_num, personas=personas, mode=req.mode,
+                        company_profile=company_profile, baseline=baseline, strategy_text=winner.strategy_text,
+                        llm=llm, tools=tools, emit=emit, persist_step=persist_step, shuffle_seed=2,
+                    )
+                    win_a2 = _analyst_tool_wrapper(win_rx_2, personas, req.mode)["alignment"]
+                    win_score_2 = win_a2.combined_alignment_score
+
+                r0_mean = round((r0_score_1 + r0_score_2) / 2.0, 2)
+                win_mean = round((win_score_1 + win_score_2) / 2.0, 2)
+                conf_delta = round(win_mean - r0_mean, 2)
+                confirmation = ConfirmationResult(
+                    run_count=2,
+                    round0_mean=r0_mean,
+                    winner_mean=win_mean,
+                    confirmed_delta=conf_delta,
+                    confirmed=(winner.id != round0_variant.id and win_mean > r0_mean and conf_delta >= settings.min_effect_points),
+                )
+                await emit(
+                    "tool_result",
+                    {
+                        "agent": "ConfirmationPass",
+                        "tool": "confirmation_pass",
+                        "round": winner.round_num,
+                        "confirmation": confirmation.model_dump(),
+                    },
+                )
+            else:
+                await emit(
+                    "warning",
+                    {
+                        "agent": "ConfirmationPass",
+                        "round": winner.round_num,
+                        "message": "Confirmation pass skipped due to insufficient remaining budget; result is unconfirmed (single run).",
+                    },
+                )
+
+            for v in labeled_variants:
                 await db.execute(
                     "UPDATE strategies SET is_winner = ?, alignment_json = ? WHERE id = ?",
-                    (1 if v.id == winner.id else 0, v.alignment.model_dump_json() if v.alignment else None, v.id),
+                    (1 if v.is_winner else 0, v.alignment.model_dump_json() if v.alignment else None, v.id),
                 )
 
             budget_summary = llm.budget.summary()
             await db.execute(
-                "UPDATE runs SET status = ?, budget_summary_json = ? WHERE id = ?",
-                ("completed", json.dumps(budget_summary), run_id),
+                "UPDATE runs SET status = ?, budget_summary_json = ?, confirmation_json = ? WHERE id = ?",
+                (
+                    "completed",
+                    json.dumps(budget_summary),
+                    confirmation.model_dump_json() if confirmation else None,
+                    run_id,
+                ),
             )
             await emit(
                 "complete",
                 {
                     "run_id": run_id,
                     "winner": winner.model_dump(),
-                    "all_variants": [v.model_dump() for v in all_variants],
+                    "all_variants": [v.model_dump() for v in labeled_variants],
+                    "confirmation": confirmation.model_dump() if confirmation else None,
                     "budget": budget_summary,
                     "trace_id": trace_id,
                 },
             )
-            return {"run_id": run_id, "winner": winner, "variants": all_variants, "budget": budget_summary}
+            return {
+                "run_id": run_id,
+                "winner": winner,
+                "variants": labeled_variants,
+                "confirmation": confirmation,
+                "budget": budget_summary,
+            }
 
         except Exception as exc:
             err_msg = scrub_secrets(str(exc))
             await db.execute("UPDATE runs SET status = ?, error_message = ? WHERE id = ?", ("failed", err_msg, run_id))
             await emit("error", {"run_id": run_id, "message": err_msg})
             raise
+
+
+async def _run_panels_only(
+    *,
+    run_id: str,
+    round_num: int,
+    personas: list[Persona],
+    mode: str,
+    company_profile: Any,
+    baseline: FinancialBaseline,
+    strategy_text: str,
+    llm: LLMRouter,
+    tools: ToolRegistry,
+    emit: Callable[[str, dict[str, Any]], Awaitable[None]],
+    persist_step: Callable[[AgentStepRecord], Awaitable[None]],
+    shuffle_seed: int | None = None,
+) -> list[PersonaReaction]:
+    panels_to_run = ["customer", "investor"] if mode == "dual" else [mode]
+    panel_tasks = [
+        simulate_panel_batches(
+            run_id=run_id,
+            round_num=round_num,
+            panel_type=p_type,  # type: ignore[arg-type]
+            personas=personas,
+            company_profile=company_profile,
+            baseline=baseline,
+            strategy_text=strategy_text,
+            llm=llm,
+            tools=tools,
+            emit_event=emit,
+            persist_step=persist_step,
+            shuffle_seed=shuffle_seed,
+        )
+        for p_type in panels_to_run
+    ]
+    panel_results = await asyncio.gather(*panel_tasks)
+    return [r for batch in panel_results for r in batch]
 
 
 async def _evaluate_variant(
@@ -439,30 +568,17 @@ async def _evaluate_variant(
     emit: Callable[[str, dict[str, Any]], Awaitable[None]],
     persist_step: Callable[[AgentStepRecord], Awaitable[None]],
     log_agent: Callable[..., Awaitable[None]],
-) -> StrategyVariant:
+) -> tuple[StrategyVariant, list[PersonaReaction]]:
     """Run panels in parallel, audit each panel separately via Skeptic + re-audit, and run deterministic Analyst."""
     panels_to_run = ["customer", "investor"] if mode == "dual" else [mode]
 
     await emit("agent_started", {"agent": "Panels", "round": variant.round_num, "variant": variant.label})
     t0 = time.perf_counter()
-    panel_tasks = [
-        simulate_panel_batches(
-            run_id=run_id,
-            round_num=variant.round_num,
-            panel_type=p_type,  # type: ignore[arg-type]
-            personas=personas,
-            company_profile=company_profile,
-            baseline=baseline,
-            strategy_text=variant.strategy_text,
-            llm=llm,
-            tools=tools,
-            emit_event=emit,
-            persist_step=persist_step,
-        )
-        for p_type in panels_to_run
-    ]
-    panel_results = await asyncio.gather(*panel_tasks)
-    reactions: list[PersonaReaction] = [r for batch in panel_results for r in batch]
+    reactions = await _run_panels_only(
+        run_id=run_id, round_num=variant.round_num, personas=personas, mode=mode,
+        company_profile=company_profile, baseline=baseline, strategy_text=variant.strategy_text,
+        llm=llm, tools=tools, emit=emit, persist_step=persist_step,
+    )
     await log_agent(
         "Panels",
         variant.round_num,
@@ -472,6 +588,7 @@ async def _evaluate_variant(
     )
 
     # Per-panel Skeptic Audit + targeted re-run + mandatory re-audit
+    audit_unresolved = False
     if use_skeptic:
         await emit("agent_started", {"agent": "Skeptic", "round": variant.round_num, "variant": variant.label})
         for p_type in panels_to_run:
@@ -516,6 +633,8 @@ async def _evaluate_variant(
                     use_llm_critique=False,
                 )
                 critique.re_audit_passed = re_critique.passed
+                if not re_critique.passed:
+                    audit_unresolved = True
                 critique.summary = f"{critique.summary} | Re-audit: {'PASSED' if re_critique.passed else re_critique.summary}"
 
             await log_agent(
@@ -526,6 +645,12 @@ async def _evaluate_variant(
                 (time.perf_counter() - t0) * 1000.0,
             )
             await emit("critique", {"round": variant.round_num, "variant": variant.label, **critique.model_dump()})
+
+    # Track coverage per variant (B1)
+    covered_ids = sorted({r.persona_id for r in reactions})
+    variant.covered_persona_ids = covered_ids
+    variant.coverage_pct = round((len(covered_ids) / max(len(personas), 1)) * 100.0, 1)
+    variant.audit_unresolved = audit_unresolved
 
     # Deterministic Analyst (via logged ToolRegistry)
     await emit("agent_started", {"agent": "Analyst", "round": variant.round_num, "variant": variant.label})
@@ -548,9 +673,10 @@ async def _evaluate_variant(
         """
         INSERT INTO strategies
             (id, run_id, round_num, label, strategy_text, rationale,
-             constraint_satisfied, constraint_note,
+             constraint_satisfied, constraint_status, constraint_note,
+             covered_persona_ids_json, coverage_pct, audit_unresolved,
              customer_metrics_json, investor_metrics_json, alignment_json, themes_json, is_winner)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             variant.id,
@@ -560,7 +686,11 @@ async def _evaluate_variant(
             variant.strategy_text,
             variant.rationale,
             1 if variant.constraint_satisfied else 0,
+            variant.constraint_status,
             variant.constraint_note,
+            json.dumps(variant.covered_persona_ids),
+            variant.coverage_pct,
+            1 if variant.audit_unresolved else 0,
             variant.customer_metrics.model_dump_json() if variant.customer_metrics else None,
             variant.investor_metrics.model_dump_json() if variant.investor_metrics else None,
             variant.alignment.model_dump_json() if variant.alignment else None,
@@ -594,4 +724,4 @@ async def _evaluate_variant(
             for r in reactions
         ],
     )
-    return variant
+    return variant, reactions

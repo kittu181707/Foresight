@@ -239,6 +239,107 @@ def compute_alignment_score(
     )
 
 
+def _combined_from_reactions(
+    reactions: list[PersonaReaction],
+    personas: list[Persona],
+) -> float:
+    has_cust = any(r.panel_type == "customer" for r in reactions)
+    has_inv = any(r.panel_type == "investor" for r in reactions)
+    c_m = compute_panel_metrics(reactions, personas, "customer") if has_cust else None
+    i_m = compute_panel_metrics(reactions, personas, "investor") if has_inv else None
+    c_score = _raw_panel_score(c_m)
+    i_score = _raw_panel_score(i_m)
+    if c_score is not None and i_score is not None:
+        return round(((c_score + i_score) / 2.0) - (0.20 * abs(c_score - i_score)), 2)
+    if c_score is not None:
+        return c_score
+    if i_score is not None:
+        return i_score
+    return 0.0
+
+
+def compute_paired_delta(
+    round0_reactions: list[PersonaReaction],
+    variant_reactions: list[PersonaReaction],
+    personas: list[Persona],
+    n_boot: int = 200,
+) -> dict[str, float | int]:
+    """Compare Round 0 and a variant on the INTERSECTION of covered persona IDs with a seeded persona-level CI."""
+    r0_by_id = {r.persona_id: r for r in round0_reactions}
+    var_by_id = {r.persona_id: r for r in variant_reactions}
+    shared_ids = sorted(set(r0_by_id.keys()) & set(var_by_id.keys()))
+    paired_n = len(shared_ids)
+
+    if paired_n == 0:
+        return {
+            "paired_n": 0,
+            "paired_delta": 0.0,
+            "paired_ci_low": 0.0,
+            "paired_ci_high": 0.0,
+            "customer_sentiment_delta": 0.0,
+            "investor_sentiment_delta": 0.0,
+        }
+
+    r0_shared = [r0_by_id[pid] for pid in shared_ids]
+    var_shared = [var_by_id[pid] for pid in shared_ids]
+
+    r0_score = _combined_from_reactions(r0_shared, personas)
+    var_score = _combined_from_reactions(var_shared, personas)
+    paired_delta = round(var_score - r0_score, 2)
+
+    cust_shared = [pid for pid in shared_ids if r0_by_id[pid].panel_type == "customer" and var_by_id[pid].panel_type == "customer"]
+    inv_shared = [pid for pid in shared_ids if r0_by_id[pid].panel_type == "investor" and var_by_id[pid].panel_type == "investor"]
+
+    cust_delta = (
+        round(
+            sum(var_by_id[p].sentiment_score - r0_by_id[p].sentiment_score for p in cust_shared) / len(cust_shared),
+            3,
+        )
+        if cust_shared
+        else 0.0
+    )
+    inv_delta = (
+        round(
+            sum(var_by_id[p].sentiment_score - r0_by_id[p].sentiment_score for p in inv_shared) / len(inv_shared),
+            3,
+        )
+        if inv_shared
+        else 0.0
+    )
+
+    # Seeded bootstrap over shared PERSONAS (stratified by panel so both lenses remain balanced)
+    rng = np.random.default_rng(seed=42)
+    boot_deltas: list[float] = []
+    for _ in range(n_boot):
+        sampled_ids: list[str] = []
+        if cust_shared:
+            c_idx = rng.integers(0, len(cust_shared), size=len(cust_shared))
+            sampled_ids.extend(cust_shared[i] for i in c_idx)
+        if inv_shared:
+            i_idx = rng.integers(0, len(inv_shared), size=len(inv_shared))
+            sampled_ids.extend(inv_shared[i] for i in i_idx)
+        if not sampled_ids:
+            idx = rng.integers(0, paired_n, size=paired_n)
+            sampled_ids = [shared_ids[i] for i in idx]
+
+        b_r0 = [r0_by_id[pid] for pid in sampled_ids]
+        b_var = [var_by_id[pid] for pid in sampled_ids]
+        boot_deltas.append(_combined_from_reactions(b_var, personas) - _combined_from_reactions(b_r0, personas))
+
+    arr = np.array(boot_deltas, dtype=float)
+    ci_low = round(float(np.percentile(arr, 2.5)), 2)
+    ci_high = round(float(np.percentile(arr, 97.5)), 2)
+
+    return {
+        "paired_n": paired_n,
+        "paired_delta": paired_delta,
+        "paired_ci_low": ci_low,
+        "paired_ci_high": ci_high,
+        "customer_sentiment_delta": cust_delta,
+        "investor_sentiment_delta": inv_delta,
+    }
+
+
 def cluster_themes(
     reactions: list[PersonaReaction],
     panel_type: PanelType,

@@ -12,9 +12,9 @@ from app.config import get_settings
 class BudgetManager:
     """Tracks run call/token/time budget and steps down models under pressure."""
 
-    max_calls: int = 36
-    max_tokens: int = 180_000
-    max_duration_sec: float = 180.0
+    max_calls: int = 48
+    max_tokens: int = 220_000
+    max_duration_sec: float = 210.0
     calls_used: int = 0
     tokens_used: int = 0
     started_at: float = field(default_factory=time.monotonic)

@@ -15,11 +15,12 @@ from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse, StreamingResponse
 
+from app.agents.analyst import compute_paired_delta
 from app.agents.orchestrator import event_bus, execute_run
 from app.config import get_settings
 from app.db import get_db
 from app.providers.llm import BYOKKeys
-from app.schemas import CreateRunRequest, CreateRunResponse, RunSummary
+from app.schemas import CreateRunRequest, CreateRunResponse, Persona, PersonaReaction, RunSummary
 from app.telemetry import setup_telemetry
 
 
@@ -266,6 +267,8 @@ async def get_run_detail(run_id: str) -> dict[str, Any]:
             "company_profile": json.loads(run["company_profile_json"]) if run["company_profile_json"] else None,
             "financial_baseline": json.loads(run["financial_baseline_json"]) if run["financial_baseline_json"] else None,
             "budget_summary": json.loads(run["budget_summary_json"]) if run["budget_summary_json"] else None,
+            "confirmation": json.loads(run["confirmation_json"]) if run.get("confirmation_json") else None,
+            "constraint_warning": run.get("constraint_warning", ""),
             "error_message": run["error_message"],
         },
         "personas": [json.loads(p["demographics_json"]) for p in personas],
@@ -292,8 +295,9 @@ async def get_run_detail(run_id: str) -> dict[str, Any]:
 
 @app.get("/api/runs/{run_id}/compare")
 async def compare_round0_vs_winner(run_id: str) -> dict[str, Any]:
-    """Compute Round 0 vs. Winning Variant deltas for the Compare Arena."""
+    """Compute paired Round 0 vs. Winning Variant deltas on shared persona IDs."""
     db = get_db()
+    run_row = await db.fetchone("SELECT confirmation_json, constraint_warning FROM runs WHERE id = ?", (run_id,))
     strategies = await db.fetchall(
         "SELECT * FROM strategies WHERE run_id = ? ORDER BY round_num ASC",
         (run_id,),
@@ -304,6 +308,28 @@ async def compare_round0_vs_winner(run_id: str) -> dict[str, Any]:
     hydrated = [_hydrate_strategy(s) for s in strategies]
     round0 = hydrated[0]
     winner = next((s for s in hydrated if s["is_winner"]), hydrated[-1])
+
+    personas_rows = await db.fetchall("SELECT demographics_json FROM personas WHERE run_id = ?", (run_id,))
+    personas = [Persona.model_validate_json(p["demographics_json"]) for p in personas_rows]
+
+    r0_rx_rows = await db.fetchall(
+        "SELECT * FROM reactions WHERE run_id = ? AND strategy_id = ?",
+        (run_id, round0["id"]),
+    )
+    win_rx_rows = await db.fetchall(
+        "SELECT * FROM reactions WHERE run_id = ? AND strategy_id = ?",
+        (run_id, winner["id"]),
+    )
+    r0_rx = [_row_to_reaction(r) for r in r0_rx_rows]
+    win_rx = [_row_to_reaction(r) for r in win_rx_rows]
+
+    paired = compute_paired_delta(r0_rx, win_rx, personas)
+    cfg = get_settings()
+    improved_beyond_noise = bool(
+        winner["id"] != round0["id"]
+        and paired["paired_ci_low"] > 0
+        and paired["paired_delta"] >= cfg.min_effect_points
+    )
 
     r0_align = round0.get("alignment") or {}
     win_align = winner.get("alignment") or {}
@@ -317,15 +343,24 @@ async def compare_round0_vs_winner(run_id: str) -> dict[str, Any]:
         (win_align.get("combined_alignment_score", 0.0) - r0_align.get("combined_alignment_score", 0.0)),
         2,
     )
-    noise_floor = max(3.0, float(r0_align.get("score_spread_std", 0.0) or 0.0))
+    confirmation = json.loads(run_row["confirmation_json"]) if (run_row and run_row.get("confirmation_json")) else None
+    constraint_warning = run_row.get("constraint_warning", "") if run_row else ""
 
     return {
         "round_0": round0,
         "winner": winner,
+        "confirmation": confirmation,
+        "constraint_warning": constraint_warning,
         "deltas": {
+            "paired_n": paired["paired_n"],
+            "paired_delta": paired["paired_delta"],
+            "paired_ci_low": paired["paired_ci_low"],
+            "paired_ci_high": paired["paired_ci_high"],
+            "paired_customer_sentiment_delta": paired["customer_sentiment_delta"],
+            "paired_investor_sentiment_delta": paired["investor_sentiment_delta"],
+            "min_effect_points": cfg.min_effect_points,
             "alignment_delta": align_delta,
-            "noise_floor": round(noise_floor, 2),
-            "improved_beyond_noise": align_delta >= noise_floor,
+            "improved_beyond_noise": improved_beyond_noise,
             "customer_nps_style_delta": round(
                 (win_cust.get("nps_style_score", 0.0) - r0_cust.get("nps_style_score", 0.0)),
                 2,
@@ -338,7 +373,7 @@ async def compare_round0_vs_winner(run_id: str) -> dict[str, Any]:
                 (win_inv.get("weighted_sentiment", 0.0) - r0_inv.get("weighted_sentiment", 0.0)),
                 3,
             ),
-            "improved": align_delta > 0,
+            "improved": paired["paired_delta"] > 0 if paired["paired_n"] > 0 else align_delta > 0,
         },
     }
 
@@ -351,6 +386,14 @@ async def export_markdown_brief(run_id: str) -> PlainTextResponse:
     run = detail["run"]
     winner = compare["winner"]
     deltas = compare["deltas"]
+    confirmation = compare.get("confirmation")
+    conf_line = (
+        f"Confirmed 2-run delta: {confirmation['confirmed_delta']:+.2f} "
+        f"(R0 mean={confirmation['round0_mean']:.2f}, Winner mean={confirmation['winner_mean']:.2f}, "
+        f"confirmed={confirmation['confirmed']})"
+        if confirmation
+        else "unconfirmed (single run)"
+    )
 
     md = [
         f"# Market Mirror Strategy Brief — {run['company_name']}",
@@ -360,6 +403,13 @@ async def export_markdown_brief(run_id: str) -> PlainTextResponse:
         f"- **Run ID:** `{run['id']}`",
         f"- **OTel Trace ID:** `{run['trace_id'] or 'N/A'}`",
         f"- **Mode:** `{run['mode']}` | **Ticker:** `{run['ticker'] or 'Private'}`",
+    ]
+    if compare.get("constraint_warning"):
+        md.append(f"- **Constraint Warning:** {compare['constraint_warning']}")
+    if winner.get("audit_unresolved"):
+        md.append("- **Audit Warning:** Skeptic re-audit remained unresolved on this variant.")
+
+    md.extend([
         "",
         "## Original Strategy (Round 0)",
         run["scenario_text"],
@@ -367,16 +417,32 @@ async def export_markdown_brief(run_id: str) -> PlainTextResponse:
         f"## Winning Strategy: {winner['label']} (Round {winner['round_num']})",
         winner["strategy_text"],
         "",
-        "### Round 0 vs. Winner Deltas",
-        f"- **Alignment Score Delta:** {deltas['alignment_delta']:+.2f} (Noise floor: ±{deltas['noise_floor']:.2f})",
+        "### Round 0 vs. Winner Paired Comparison",
+        f"- **Paired Personas (Shared IDs):** {deltas['paired_n']}",
+        f"- **Paired Alignment Delta:** {deltas['paired_delta']:+.2f} (95% bootstrap CI: [{deltas['paired_ci_low']:+.2f}, {deltas['paired_ci_high']:+.2f}], heuristic threshold >= {deltas['min_effect_points']})",
+        f"- **Improved Beyond Noise:** {deltas['improved_beyond_noise']}",
+        f"- **Confirmation Pass:** {conf_line}",
         f"- **Customer NPS-Style Delta:** {deltas['customer_nps_style_delta']:+.2f}",
         f"- **Customer Churn Risk Delta:** {deltas['customer_churn_delta_pct']:+.2f}%",
         f"- **Investor Weighted Sentiment Delta:** {deltas['investor_sentiment_delta']:+.3f}",
         f"- **Final Verdict:** {winner.get('alignment', {}).get('verdict', 'N/A')} ({winner.get('alignment', {}).get('quadrant', 'N/A')})",
-    ]
+    ])
     return PlainTextResponse(
         content="\n".join(md),
         headers={"Content-Disposition": f'attachment; filename="market-mirror-{run_id[:8]}.md"'},
+    )
+
+
+def _row_to_reaction(rx: dict[str, Any]) -> PersonaReaction:
+    return PersonaReaction(
+        persona_id=rx["persona_id"],
+        panel_type=rx["panel_type"],
+        sentiment_score=rx["sentiment_score"],
+        sentiment_label=rx["sentiment_label"],
+        action_intent=rx["action_intent"],
+        willingness_to_pay_delta_pct=rx.get("willingness_to_pay_delta_pct", 0.0),
+        cited_metrics=json.loads(rx.get("cited_metrics_json") or "[]"),
+        reasoning=rx["reasoning_text"],
     )
 
 
@@ -388,7 +454,11 @@ def _hydrate_strategy(row: dict[str, Any]) -> dict[str, Any]:
         "strategy_text": row["strategy_text"],
         "rationale": row["rationale"],
         "constraint_satisfied": bool(row.get("constraint_satisfied", 1)),
+        "constraint_status": row.get("constraint_status", "unverified"),
         "constraint_note": row.get("constraint_note", ""),
+        "covered_persona_ids": json.loads(row.get("covered_persona_ids_json") or "[]"),
+        "coverage_pct": float(row.get("coverage_pct", 100.0)),
+        "audit_unresolved": bool(row.get("audit_unresolved", 0)),
         "customer_metrics": json.loads(row["customer_metrics_json"]) if row["customer_metrics_json"] else None,
         "investor_metrics": json.loads(row["investor_metrics_json"]) if row["investor_metrics_json"] else None,
         "alignment": json.loads(row["alignment_json"]) if row["alignment_json"] else None,
