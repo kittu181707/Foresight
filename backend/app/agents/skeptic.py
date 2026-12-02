@@ -1,10 +1,12 @@
-"""Skeptic agent: per-panel deterministic bias/citation audit plus borderline LLM critique."""
+"""Skeptic agent: per-panel deterministic bias/citation audit plus configurable borderline LLM critique."""
 
 from __future__ import annotations
 
 import re
 from difflib import SequenceMatcher
+from typing import Any, Awaitable, Callable
 
+from app.config import get_settings
 from app.providers.llm import LLMRouter
 from app.schemas import FinancialBaseline, PanelType, PersonaReaction, SkepticCritique
 
@@ -68,7 +70,6 @@ def run_python_bias_audit(
                 f"{r.persona_id}: cited 1-year return on short-history ticker ({baseline.history_days} days)"
             )
 
-    # If polarization-only failure, select the most extreme personas from THIS panel for targeted re-run
     extreme_ids = [r.persona_id for r in scoped if abs(r.sentiment_score) >= 0.65][:6]
     rejected_set = set(dup_ids) | set(missing_citation_ids)
 
@@ -112,15 +113,21 @@ async def audit_reactions(
     panel_type: PanelType | None = None,
     llm: LLMRouter | None = None,
     use_llm_critique: bool = True,
+    emit_event: Callable[[str, dict[str, Any]], Awaitable[None]] | None = None,
+    round_num: int = 0,
 ) -> SkepticCritique:
-    """Run deterministic Python checks per panel, plus LLM critique on borderline polarization."""
+    """Run deterministic Python checks per panel, plus LLM critique on borderline polarization or zero neutrals."""
     critique = run_python_bias_audit(reactions, baseline, panel_type=panel_type)
     if not use_llm_critique or llm is None or not critique.passed:
         return critique
 
-    # Run LLM critique on borderline high polarization (>= 0.65) if budget allows
-    if critique.polarization_ratio >= 0.65 and llm.budget.has_budget(min_calls=1):
-        scoped = [r for r in reactions if panel_type is None or r.panel_type == panel_type]
+    scoped = [r for r in reactions if panel_type is None or r.panel_type == panel_type]
+    n = len(scoped)
+    neutral_count = sum(1 for r in scoped if abs(r.sentiment_score) < 0.20)
+    threshold = get_settings().skeptic_llm_polarization_threshold
+
+    should_call_llm = (critique.polarization_ratio >= threshold) or (n >= 6 and neutral_count == 0)
+    if should_call_llm and llm.budget.has_budget(min_calls=1):
         sample = "\n".join(
             f"- {r.persona_id} ({r.panel_type}, {r.sentiment_score:+.2f}, cites={r.cited_metrics}): {r.reasoning[:160]}"
             for r in scoped[:10]
@@ -130,7 +137,7 @@ async def audit_reactions(
             res = await llm.generate_structured(
                 system_prompt=(
                     "You are a strict Skeptic Auditor. Inspect synthetic market reactions for "
-                    "unrealistic consensus, sycophancy, or contradictions against the baseline financials."
+                    "unrealistic consensus, sycophancy, missing neutrals, or contradictions against baseline financials."
                 ),
                 user_prompt=f"Panel: {panel_type}\nBaseline:\n{baseline_str}\n\nSample Reactions:\n{sample}",
                 response_model=SkepticCritique,
@@ -152,7 +159,19 @@ async def audit_reactions(
                 )
             critique.audit_mode = "rules_plus_llm"
             critique.summary = f"[{panel_type or 'panel'}] Passed rules + LLM Skeptic audit."
-        except Exception:
-            pass
+        except Exception as exc:
+            err_type = type(exc).__name__
+            critique.summary = f"{critique.summary} (LLM critique failed: {err_type})"
+            if emit_event:
+                await emit_event(
+                    "warning",
+                    {
+                        "agent": "Skeptic",
+                        "panel_type": panel_type,
+                        "round": round_num,
+                        "error_type": err_type,
+                        "message": f"Skeptic LLM critique failed ({err_type}); falling back to rules-only audit.",
+                    },
+                )
 
     return critique

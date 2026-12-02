@@ -301,7 +301,7 @@ async def execute_run(
             round0_variant = await verify_constraint_satisfaction(
                 variant=round0_variant,
                 user_constraint=req.user_constraint,
-                llm=None,
+                llm=llm if llm.budget.has_budget(min_calls=1, min_seconds=3.0) else None,
             )
             round0_variant, r0_rx = await _evaluate_variant(
                 run_id=run_id,
@@ -487,13 +487,19 @@ async def execute_run(
                     (1 if v.is_winner else 0, v.alignment.model_dump_json() if v.alignment else None, v.id),
                 )
 
+            constraint_warning = ""
+            if req.user_constraint and req.user_constraint.strip() and all(v.constraint_status == "violated" for v in labeled_variants):
+                constraint_warning = "No variant satisfied the constraint"
+                await emit("warning", {"agent": "Orchestrator", "message": constraint_warning})
+
             budget_summary = llm.budget.summary()
             await db.execute(
-                "UPDATE runs SET status = ?, budget_summary_json = ?, confirmation_json = ? WHERE id = ?",
+                "UPDATE runs SET status = ?, budget_summary_json = ?, confirmation_json = ?, constraint_warning = ? WHERE id = ?",
                 (
                     "completed",
                     json.dumps(budget_summary),
                     confirmation.model_dump_json() if confirmation else None,
+                    constraint_warning,
                     run_id,
                 ),
             )
@@ -504,6 +510,7 @@ async def execute_run(
                     "winner": winner.model_dump(),
                     "all_variants": [v.model_dump() for v in labeled_variants],
                     "confirmation": confirmation.model_dump() if confirmation else None,
+                    "constraint_warning": constraint_warning,
                     "budget": budget_summary,
                     "trace_id": trace_id,
                 },
@@ -513,6 +520,7 @@ async def execute_run(
                 "winner": winner,
                 "variants": labeled_variants,
                 "confirmation": confirmation,
+                "constraint_warning": constraint_warning,
                 "budget": budget_summary,
             }
 
@@ -647,6 +655,8 @@ async def _evaluate_variant(
                 panel_type=p_type,  # type: ignore[arg-type]
                 llm=llm,
                 use_llm_critique=True,
+                emit_event=emit,
+                round_num=variant.round_num,
             )
 
             if not critique.passed and llm.budget.has_budget(min_calls=1, min_seconds=5.0):
@@ -691,7 +701,15 @@ async def _evaluate_variant(
                 critique.summary,
                 (time.perf_counter() - t0) * 1000.0,
             )
-            await emit("critique", {"round": variant.round_num, "variant": variant.label, **critique.model_dump()})
+            await emit(
+                "critique",
+                {
+                    "round": variant.round_num,
+                    "variant": variant.label,
+                    "audit_unresolved": audit_unresolved,
+                    **critique.model_dump(),
+                },
+            )
 
     # Track coverage per variant (B1)
     covered_ids = sorted({r.persona_id for r in reactions})
@@ -732,7 +750,7 @@ async def _evaluate_variant(
             variant.label,
             variant.strategy_text,
             variant.rationale,
-            1 if variant.constraint_satisfied else 0,
+            1 if variant.constraint_status == "satisfied" else 0,
             variant.constraint_status,
             variant.constraint_note,
             json.dumps(variant.covered_persona_ids),

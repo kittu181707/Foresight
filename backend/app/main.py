@@ -349,6 +349,7 @@ async def compare_round0_vs_winner(run_id: str) -> dict[str, Any]:
     return {
         "round_0": round0,
         "winner": winner,
+        "winner_audit_unresolved": bool(winner.get("audit_unresolved", False)),
         "confirmation": confirmation,
         "constraint_warning": constraint_warning,
         "deltas": {
@@ -453,7 +454,6 @@ def _hydrate_strategy(row: dict[str, Any]) -> dict[str, Any]:
         "label": row["label"],
         "strategy_text": row["strategy_text"],
         "rationale": row["rationale"],
-        "constraint_satisfied": bool(row.get("constraint_satisfied", 1)),
         "constraint_status": row.get("constraint_status", "unverified"),
         "constraint_note": row.get("constraint_note", ""),
         "covered_persona_ids": json.loads(row.get("covered_persona_ids_json") or "[]"),

@@ -359,7 +359,10 @@ def cluster_themes(
         matrix = np.array([embeddings[i] for i, _ in indexed], dtype=float)
     else:
         vectorizer = TfidfVectorizer(stop_words="english", max_features=200)
-        matrix = vectorizer.fit_transform(texts).toarray()
+        try:
+            matrix = vectorizer.fit_transform(texts).toarray()
+        except ValueError:
+            matrix = np.zeros((n_samples, 1), dtype=float)
 
     unique_rows = len(np.unique(np.round(matrix, 6), axis=0))
     k = min(k, unique_rows)

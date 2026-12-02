@@ -209,8 +209,8 @@ async def test_constraint_enforcement_filters_violating_winner() -> None:
     )
     v_bad = await verify_constraint_satisfaction(variant=v_bad, user_constraint="no ad tier", llm=None)
     v_good = await verify_constraint_satisfaction(variant=v_good, user_constraint="no ad tier", llm=None)
-    assert v_bad.constraint_satisfied is False
-    assert v_good.constraint_satisfied is True
+    assert v_bad.constraint_status == "violated"
+    assert v_good.constraint_status == "unverified"  # Fail closed when LLM did not run
 
     winner = select_winning_variant([v_bad, v_good])
     assert winner.id == "v2"

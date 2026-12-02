@@ -218,7 +218,6 @@ class StrategyVariant(BaseModel):
     label: str
     strategy_text: str
     rationale: str = ""
-    constraint_satisfied: bool = True
     constraint_status: Literal["satisfied", "violated", "unverified"] = "unverified"
     constraint_note: str = ""
     covered_persona_ids: list[str] = Field(default_factory=list)

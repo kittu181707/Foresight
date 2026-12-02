@@ -1,4 +1,4 @@
-"""Strategist & Judge agent: proposes concrete revisions, checks constraints, and selects the winner."""
+"""Strategist & Judge agent: proposes concrete revisions, fail-closed constraint checks, and pure winner selection."""
 
 from __future__ import annotations
 
@@ -18,6 +18,13 @@ from app.schemas import (
     ThemeCluster,
 )
 
+_NEG_PREFIX = r"(?:\bno\s+longer\b|\bno\b|\bnot\b|\bdon't\b|\bdont\b|\bwon't\b|\bwont\b|\bwithout\b|\bnever\b|\bavoid\b|\bavoiding\b|\bexcluding\b|\bexclude\b)"
+_CONSTRAINT_NEG_CAPTURE = re.compile(
+    rf"(?:\bno\s+longer\b|\bno\b|\bnot\b|\bdon't\b|\bdont\b|\bwon't\b|\bwont\b|\bwithout\b|\bnever\b|\bavoid\b)\s+([a-z0-9\- ]{{2,40}})"
+)
+_NUMERIC_PATTERN = re.compile(r"(?:\d+\s*%|[<>]=?\s*\d+|\$\s*\d+|above\s+\d+|below\s+\d+|under\s+\d+|over\s+\d+|at\s+least\s+\d+|min(?:imum)?\s+\d+|max(?:imum)?\s+\d+)", re.IGNORECASE)
+_IGNORE_TOKENS = {"a", "an", "the", "to", "in", "of", "on", "or", "and", "tier", "plan", "fee", "introduce", "introducing", "add", "adding", "use", "using", "any"}
+
 
 class ConstraintCheckResult(BaseModel):
     """Structured result for user-constraint compliance check."""
@@ -32,47 +39,74 @@ async def verify_constraint_satisfaction(
     user_constraint: str | None,
     llm: LLMRouter | None = None,
 ) -> StrategyVariant:
-    """Enforce user_constraint deterministically and via fast LLM check when needed."""
+    """Fail-closed tri-state constraint check ('satisfied' | 'violated' | 'unverified')."""
     if not user_constraint or not user_constraint.strip():
-        variant.constraint_satisfied = True
-        variant.constraint_note = ""
+        variant.constraint_status = "satisfied"
+        variant.constraint_note = "No user constraint specified."
         return variant
 
     constraint = user_constraint.strip()
+    c_low = constraint.lower()
     text_low = variant.strategy_text.lower()
+    is_numeric = bool(_NUMERIC_PATTERN.search(c_low))
 
-    # Fast deterministic negation check (e.g., "no ads" / "no ad tier" / "without price cut")
-    _ignore_tokens = {"a", "an", "the", "to", "in", "of", "on", "or", "tier", "plan", "fee"}
-    neg_match = re.findall(r"\b(?:no|without|never|avoid)\s+([a-z0-9\- ]{2,40})", constraint.lower())
-    for forbidden in neg_match:
-        tokens = [t.strip("-") for t in forbidden.strip().split() if len(t.strip("-")) >= 2 and t.strip("-") not in _ignore_tokens]
-        for key_word in tokens:
-            if (
-                re.search(rf"\b{re.escape(key_word)}\b", text_low)
-                and not re.search(rf"\b(?:no|without|never|avoid)\s+{re.escape(key_word)}\b", text_low)
-            ):
-                variant.constraint_satisfied = False
-                variant.constraint_note = f"Violates negative constraint '{constraint}' (mentions '{key_word}')."
-                return variant
+    # Deterministic negation check ONLY for non-numeric prohibition constraints
+    if not is_numeric:
+        for match in _CONSTRAINT_NEG_CAPTURE.finditer(c_low):
+            forbidden_phrase = match.group(1).strip()
+            tokens = [
+                t.strip("-,.")
+                for t in forbidden_phrase.split()
+                if len(t.strip("-,.") ) >= 2 and t.strip("-,.") not in _IGNORE_TOKENS
+            ]
+            for key_word in tokens:
+                for kw_match in re.finditer(rf"\b{re.escape(key_word)}\b", text_low):
+                    # Inspect preceding clause window (~55 chars back within the same sentence)
+                    window_start = max(0, kw_match.start() - 55)
+                    preceding = text_low[window_start : kw_match.start()]
+                    # Cut at sentence boundary if one appears in the window
+                    for sep in (".", ";", "!"):
+                        if sep in preceding:
+                            preceding = preceding.split(sep)[-1]
+                    if not re.search(_NEG_PREFIX, preceding):
+                        variant.constraint_status = "violated"
+                        variant.constraint_note = (
+                            f"Violates negative constraint '{constraint}' (affirmatively mentions '{key_word}')."
+                        )
+                        return variant
 
-    if llm is not None and llm.budget.has_budget(min_calls=1):
+    # Numeric or non-violated text: require LLM judgement (fail closed -> 'unverified' if unavailable/errors)
+    if llm is not None and llm.budget.has_budget(min_calls=1, min_seconds=2.0):
         try:
             res = await llm.generate_structured(
-                system_prompt="Check strictly whether the proposed strategy satisfies the user constraint.",
+                system_prompt=(
+                    "Check strictly whether the proposed strategy satisfies the user constraint. "
+                    "If the constraint is numeric (e.g., margin or price thresholds), note that your "
+                    "assessment is a text-level judgement."
+                ),
                 user_prompt=f"Constraint: {constraint}\nProposed Strategy: {variant.strategy_text}",
                 response_model=ConstraintCheckResult,
                 task_tier="fast",
                 temperature=0.0,
             )
             chk: ConstraintCheckResult = res.data
-            variant.constraint_satisfied = chk.satisfied
-            variant.constraint_note = chk.note
+            variant.constraint_status = "satisfied" if chk.satisfied else "violated"
+            if is_numeric:
+                variant.constraint_note = f"Text-level LLM judgement (numeric constraint cannot be verified deterministically): {chk.note}"
+            else:
+                variant.constraint_note = chk.note
             return variant
-        except Exception:
-            pass
+        except Exception as exc:
+            variant.constraint_status = "unverified"
+            variant.constraint_note = f"Unverified: LLM constraint check failed ({type(exc).__name__})."
+            return variant
 
-    variant.constraint_satisfied = True
-    variant.constraint_note = f"Checked against constraint: {constraint}"
+    variant.constraint_status = "unverified"
+    variant.constraint_note = (
+        "Unverified: numeric constraint requires LLM judgement and no LLM check ran."
+        if is_numeric
+        else "Unverified: LLM constraint check did not run."
+    )
     return variant
 
 
@@ -137,13 +171,14 @@ def select_winning_variant(
     variants: list[StrategyVariant],
     min_effect_points: float = 3.0,
 ) -> StrategyVariant:
-    """Pure winner selection: prefers constraint-compliant variants and clean audits within min_effect_points.
+    """Pure winner selection: prefers 'satisfied' > 'unverified' > 'violated', and clean audits within min_effect_points.
 
     Never mutates `is_winner` or `alignment.verdict` on input variants.
     """
     assert variants, "Cannot judge an empty list of variants"
-    compliant = [v for v in variants if v.constraint_satisfied]
-    pool = compliant if compliant else variants
+    satisfied = [v for v in variants if v.constraint_status == "satisfied"]
+    unverified = [v for v in variants if v.constraint_status == "unverified"]
+    pool = satisfied or unverified or variants
 
     best_score = max(
         v.alignment.combined_alignment_score if v.alignment else -999.0
