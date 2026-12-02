@@ -16,6 +16,7 @@ from app.config import get_settings
 
 _SECRET_PATTERNS = [
     re.compile(r"AIza[0-9A-Za-z\-_]{20,}"),
+    re.compile(r"AQ\.[0-9A-Za-z\-_]{20,}"),
     re.compile(r"gsk_[0-9A-Za-z]{20,}"),
     re.compile(r"(?i)(api[_-]?key|x-gemini-key|x-groq-key|authorization)\s*[:=]\s*\S+"),
 ]

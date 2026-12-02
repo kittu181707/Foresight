@@ -288,7 +288,7 @@ class LLMRouter:
 
 
 def _extract_json_text(text: str) -> str:
-    """Strip optional markdown code fences around JSON output."""
+    """Strip optional markdown code fences or surrounding prose around a JSON object."""
     cleaned = text.strip()
     if cleaned.startswith("```"):
         lines = cleaned.splitlines()
@@ -297,4 +297,9 @@ def _extract_json_text(text: str) -> str:
         if lines and lines[-1].strip().startswith("```"):
             lines = lines[:-1]
         cleaned = "\n".join(lines).strip()
+    if not cleaned.startswith("{"):
+        start = cleaned.find("{")
+        end = cleaned.rfind("}")
+        if start != -1 and end > start:
+            cleaned = cleaned[start : end + 1]
     return cleaned

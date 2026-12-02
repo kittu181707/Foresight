@@ -31,15 +31,15 @@ async def test_database_schema_and_ttl_cache(tmp_path) -> None:
 
 def test_budget_manager_step_down() -> None:
     budget = BudgetManager(max_calls=10, max_tokens=10_000)
-    assert budget.select_model("gemini", task_tier="standard") == "gemini-2.5-flash"
-    assert budget.select_model("groq", task_tier="standard") == "llama-3.3-70b-versatile"
+    assert budget.select_model("gemini", task_tier="standard") == "gemini-3.5-flash"
+    assert budget.select_model("groq", task_tier="standard") == "openai/gpt-oss-120b"
 
     for _ in range(7):
         budget.record(tokens=500)
 
     assert budget.pressure_ratio >= 0.7
-    assert budget.select_model("gemini", task_tier="standard") == "gemini-2.5-flash-lite"
-    assert budget.select_model("groq", task_tier="standard") == "llama-3.1-8b-instant"
+    assert budget.select_model("gemini", task_tier="standard") == "gemini-3.5-flash-lite"
+    assert budget.select_model("groq", task_tier="standard") == "qwen/qwen3.8-27b"
 
 
 def test_secret_scrubbing_redacts_keys() -> None:
