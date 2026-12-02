@@ -13,8 +13,13 @@ from groq import AsyncGroq
 from pydantic import BaseModel
 
 from app.config import get_settings
-from app.providers.budget import BudgetManager
-from app.providers.rate_limiter import AsyncTokenBucket, retry_with_backoff
+from app.providers.budget import BudgetExceeded, BudgetManager
+from app.providers.rate_limiter import (
+    AsyncTokenBucket,
+    extract_retry_after_seconds,
+    is_rate_limit_error,
+    retry_with_backoff,
+)
 from app.telemetry import traced_span
 
 T = TypeVar("T", bound=BaseModel)
@@ -85,43 +90,78 @@ class LLMRouter:
                 "No AI API key configured. Provide GEMINI_API_KEY / GROQ_API_KEY in .env or via BYOK headers."
             )
 
-        last_error: Exception | None = None
-        for provider in providers:
+        if not self.budget.has_budget(min_calls=1, min_seconds=1.0):
+            self.budget.partial = True
+            raise BudgetExceeded(
+                f"Budget exhausted (calls={self.budget.calls_used}/{self.budget.max_calls}, "
+                f"remaining_sec={self.budget.remaining_seconds:.1f}s)."
+            )
+
+        async def _invoke_provider(provider: str) -> LLMCallResult:
+            if not self.budget.has_budget(min_calls=1, min_seconds=1.0):
+                self.budget.partial = True
+                raise BudgetExceeded("Time or call budget exhausted mid-routing.")
             model = self.budget.select_model(provider, task_tier=task_tier)
+            call_timeout = min(25.0, max(1.0, self.budget.remaining_seconds))
             with traced_span(
                 f"llm.{provider}.generate_structured",
                 {"llm.provider": provider, "llm.model": model, "llm.schema": response_model.__name__},
             ):
+                await self._limiters[provider].acquire()
+                if provider == "gemini":
+                    result = await retry_with_backoff(
+                        lambda: self._call_gemini(
+                            api_key=self._resolve_key("gemini"),
+                            model=model,
+                            system_prompt=system_prompt,
+                            user_prompt=user_prompt,
+                            response_model=response_model,
+                            use_google_search=use_google_search,
+                            temperature=temperature,
+                        ),
+                        timeout_sec=call_timeout,
+                    )
+                else:
+                    result = await retry_with_backoff(
+                        lambda: self._call_groq(
+                            api_key=self._resolve_key("groq"),
+                            model=model,
+                            system_prompt=system_prompt,
+                            user_prompt=user_prompt,
+                            response_model=response_model,
+                            temperature=temperature,
+                        ),
+                        timeout_sec=call_timeout,
+                    )
+                self.budget.record(result.tokens_used)
+                return result
+
+        last_error: Exception | None = None
+        first_rate_limit: tuple[str, float | None] | None = None
+
+        for idx, provider in enumerate(providers):
+            try:
+                return await _invoke_provider(provider)
+            except BudgetExceeded:
+                raise
+            except Exception as exc:
+                last_error = exc
+                if idx == 0 and is_rate_limit_error(exc):
+                    first_rate_limit = (provider, extract_retry_after_seconds(exc, cap_seconds=10.0))
+                # Fail over immediately to next provider
+                continue
+
+        # Only retry the first rate-limited provider AFTER fallback provider(s) also failed
+        if first_rate_limit is not None and self.budget.has_budget(min_calls=1, min_seconds=2.0):
+            first_provider, retry_after = first_rate_limit
+            wait_sec = min(retry_after if retry_after is not None else 1.5, 10.0, max(0.1, self.budget.remaining_seconds - 1.0))
+            if wait_sec > 0:
+                await asyncio.sleep(wait_sec)
+            if self.budget.has_budget(min_calls=1, min_seconds=1.0):
                 try:
-                    await self._limiters[provider].acquire()
-                    if provider == "gemini":
-                        result = await retry_with_backoff(
-                            lambda: self._call_gemini(
-                                api_key=self._resolve_key("gemini"),
-                                model=model,
-                                system_prompt=system_prompt,
-                                user_prompt=user_prompt,
-                                response_model=response_model,
-                                use_google_search=use_google_search,
-                                temperature=temperature,
-                            )
-                        )
-                    else:
-                        result = await retry_with_backoff(
-                            lambda: self._call_groq(
-                                api_key=self._resolve_key("groq"),
-                                model=model,
-                                system_prompt=system_prompt,
-                                user_prompt=user_prompt,
-                                response_model=response_model,
-                                temperature=temperature,
-                            )
-                        )
-                    self.budget.record(result.tokens_used)
-                    return result
+                    return await _invoke_provider(first_provider)
                 except Exception as exc:
                     last_error = exc
-                    continue
 
         assert last_error is not None
         raise last_error

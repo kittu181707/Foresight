@@ -1,12 +1,18 @@
-"""Async token-bucket rate limiter and transient-only exponential-backoff helper."""
+"""Async token-bucket rate limiter and status-code/type-based retry & failover classifier."""
 
 from __future__ import annotations
 
 import asyncio
 import json
+import random
 import time
 from typing import Awaitable, Callable, TypeVar
 
+import httpx
+from groq import AuthenticationError as GroqAuthError
+from groq import BadRequestError as GroqBadRequestError
+from groq import PermissionDeniedError as GroqPermissionError
+from groq import RateLimitError as GroqRateLimitError
 from pydantic import ValidationError
 
 T = TypeVar("T")
@@ -44,12 +50,65 @@ class AsyncTokenBucket:
             waited += sleep_time
 
 
-def is_permanent_error(exc: Exception) -> bool:
-    """Identify schema/validation/auth errors that must NOT be retried with the same prompt."""
-    if isinstance(exc, (ValidationError, json.JSONDecodeError, ValueError, NonRetryableLLMError)):
+def extract_status_code(exc: Exception) -> int | None:
+    """Extract numeric HTTP status code from exception attributes or attached response."""
+    for attr in ("status_code", "code"):
+        val = getattr(exc, attr, None)
+        if isinstance(val, int):
+            return val
+    resp = getattr(exc, "response", None)
+    if resp is not None:
+        sc = getattr(resp, "status_code", None)
+        if isinstance(sc, int):
+            return sc
+    return None
+
+
+def extract_retry_after_seconds(exc: Exception, cap_seconds: float = 10.0) -> float | None:
+    """Extract Retry-After seconds from response headers if present, capped at `cap_seconds`."""
+    resp = getattr(exc, "response", None)
+    headers = getattr(resp, "headers", None) if resp is not None else getattr(exc, "headers", None)
+    if not headers:
+        return None
+    raw = headers.get("retry-after") or headers.get("Retry-After")
+    if raw is None:
+        return None
+    try:
+        return min(cap_seconds, max(0.0, float(raw)))
+    except (TypeError, ValueError):
+        return None
+
+
+def is_rate_limit_error(exc: Exception) -> bool:
+    """Detect 429 / quota errors via exception type or status_code (never message substrings)."""
+    if isinstance(exc, GroqRateLimitError):
         return True
-    msg = str(exc).lower()
-    return any(tok in msg for tok in ("401", "403", "invalid api key", "api_key_invalid", "permission_denied"))
+    if extract_status_code(exc) == 429:
+        return True
+    return type(exc).__name__ in ("RateLimitError", "ResourceExhausted", "TooManyRequestsError")
+
+
+def is_permanent_error(exc: Exception) -> bool:
+    """Detect schema/validation/auth/4xx errors that must NOT be retried with the same prompt."""
+    if isinstance(
+        exc,
+        (
+            ValidationError,
+            json.JSONDecodeError,
+            ValueError,
+            NonRetryableLLMError,
+            GroqAuthError,
+            GroqPermissionError,
+            GroqBadRequestError,
+        ),
+    ):
+        return True
+    status = extract_status_code(exc)
+    if status in (400, 401, 403, 404, 422):
+        return True
+    if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code in (400, 401, 403, 404, 422):
+        return True
+    return False
 
 
 async def retry_with_backoff(
@@ -59,16 +118,19 @@ async def retry_with_backoff(
     base_delay: float = 0.6,
     timeout_sec: float = 25.0,
 ) -> T:
-    """Execute an async call with timeout and exponential backoff for transient errors only."""
+    """Retry transient errors (timeouts, 5xx, connection errors) with exponential backoff + jitter.
+
+    Permanent errors (4xx/schema) and 429 rate limits break immediately so the router can fail over.
+    """
     last_exc: Exception | None = None
     for attempt in range(max_retries):
         try:
             return await asyncio.wait_for(coro_factory(), timeout=timeout_sec)
         except Exception as exc:
             last_exc = exc
-            if is_permanent_error(exc) or attempt == max_retries - 1:
+            if is_permanent_error(exc) or is_rate_limit_error(exc) or attempt == max_retries - 1:
                 break
-            delay = base_delay * (2**attempt)
+            delay = base_delay * (2**attempt) + random.uniform(0.0, base_delay * 0.5)
             await asyncio.sleep(delay)
     assert last_exc is not None
     raise last_exc

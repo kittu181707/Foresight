@@ -26,7 +26,7 @@ from app.agents.strategist import (
 )
 from app.config import get_settings
 from app.db import Database
-from app.providers.budget import BudgetManager
+from app.providers.budget import BudgetExceeded, BudgetManager
 from app.providers.llm import BYOKKeys, LLMRouter
 from app.schemas import (
     AgentStepRecord,
@@ -194,8 +194,13 @@ async def execute_run(
         trace_id = current_trace_id()
         await db.execute("UPDATE runs SET trace_id = ? WHERE id = ?", (trace_id, run_id))
 
+        all_variants: list[StrategyVariant] = []
+        variant_reactions: dict[str, list[PersonaReaction]] = {}
+
         try:
             # 1. Researcher
+            if not llm.budget.has_budget(min_calls=1, min_seconds=3.0):
+                raise BudgetExceeded("Time or call budget exhausted before Researcher.")
             await emit("agent_started", {"agent": "Researcher", "round": 0, "trace_id": trace_id})
             t0 = time.perf_counter()
             company_profile, baseline = await run_researcher(
@@ -238,6 +243,8 @@ async def execute_run(
             )
 
             # 2. Persona Architect (blind to scenario by default)
+            if not llm.budget.has_budget(min_calls=1, min_seconds=3.0):
+                raise BudgetExceeded("Time or call budget exhausted before PersonaArchitect.")
             await emit(
                 "agent_started",
                 {"agent": "PersonaArchitect", "round": 0, "blind_personas": req.blind_personas},
@@ -282,8 +289,8 @@ async def execute_run(
             )
 
             # 3. Round 0 Baseline Simulation (evaluated on FULL persona population)
-            all_variants: list[StrategyVariant] = []
-            variant_reactions: dict[str, list[PersonaReaction]] = {}
+            if not llm.budget.has_budget(min_calls=1, min_seconds=3.0):
+                raise BudgetExceeded("Time or call budget exhausted before Round 0 panels.")
             round0_variant = StrategyVariant(
                 id=str(uuid.uuid4()),
                 round_num=0,
@@ -506,6 +513,46 @@ async def execute_run(
                 "winner": winner,
                 "variants": labeled_variants,
                 "confirmation": confirmation,
+                "budget": budget_summary,
+            }
+
+        except BudgetExceeded as exc:
+            llm.budget.partial = True
+            msg = scrub_secrets(str(exc))
+            await emit("warning", {"agent": "Orchestrator", "message": f"Completed partially on budget cutoff: {msg}"})
+
+            partial_winner: StrategyVariant | None = None
+            labeled_partial: list[StrategyVariant] = []
+            if all_variants:
+                chosen = select_winning_variant(all_variants, min_effect_points=settings.min_effect_points)
+                for v in all_variants:
+                    vc = v.model_copy(deep=True)
+                    vc.is_winner = vc.id == chosen.id
+                    labeled_partial.append(vc)
+                    await db.execute("UPDATE strategies SET is_winner = ? WHERE id = ?", (1 if vc.is_winner else 0, vc.id))
+                partial_winner = next(v for v in labeled_partial if v.is_winner)
+
+            budget_summary = llm.budget.summary()
+            await db.execute(
+                "UPDATE runs SET status = ?, budget_summary_json = ?, error_message = ? WHERE id = ?",
+                ("completed", json.dumps(budget_summary), msg, run_id),
+            )
+            await emit(
+                "complete",
+                {
+                    "run_id": run_id,
+                    "winner": partial_winner.model_dump() if partial_winner else None,
+                    "all_variants": [v.model_dump() for v in labeled_partial],
+                    "confirmation": None,
+                    "budget": budget_summary,
+                    "trace_id": trace_id,
+                },
+            )
+            return {
+                "run_id": run_id,
+                "winner": partial_winner,
+                "variants": labeled_partial,
+                "confirmation": None,
                 "budget": budget_summary,
             }
 
