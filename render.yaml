@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: market-mirror-api
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: PRIMARY_PROVIDER
+        value: gemini
+      - key: FALLBACK_PROVIDER
+        value: groq
+      - key: TRUST_PROXY_HEADERS
+        value: "true"
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        value: https://market-mirror-ai.vercel.app,http://localhost:5173
