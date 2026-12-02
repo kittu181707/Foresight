@@ -6,7 +6,7 @@ import asyncio
 import json
 import time
 import uuid
-from datetime import datetime, timezone
+from collections import OrderedDict
 from typing import Any, Awaitable, Callable
 
 from app.agents.analyst import (
@@ -18,7 +18,11 @@ from app.agents.panels import get_cached_fundamentals_summary, simulate_panel_ba
 from app.agents.persona_architect import run_persona_architect
 from app.agents.researcher import run_researcher
 from app.agents.skeptic import audit_reactions
-from app.agents.strategist import propose_strategy_variants, select_winning_variant
+from app.agents.strategist import (
+    propose_strategy_variants,
+    select_winning_variant,
+    verify_constraint_satisfaction,
+)
 from app.db import Database
 from app.providers.budget import BudgetManager
 from app.providers.llm import BYOKKeys, LLMRouter
@@ -38,11 +42,13 @@ from app.tools.search import retrieve_context_chunks, web_search
 
 
 class RunEventBus:
-    """In-memory per-run pub/sub queue for live SSE streaming."""
+    """Bounded in-memory per-run pub/sub queue for live SSE streaming."""
 
-    def __init__(self) -> None:
+    def __init__(self, max_runs: int = 50, ttl_after_done_sec: float = 300.0) -> None:
         self._queues: dict[str, list[asyncio.Queue[dict[str, Any]]]] = {}
-        self._history: dict[str, list[dict[str, Any]]] = {}
+        self._history: OrderedDict[str, list[dict[str, Any]]] = OrderedDict()
+        self._max_runs = max_runs
+        self._ttl_after_done_sec = ttl_after_done_sec
 
     def subscribe(self, run_id: str) -> tuple[list[dict[str, Any]], asyncio.Queue[dict[str, Any]]]:
         q: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
@@ -54,12 +60,29 @@ class RunEventBus:
         subs = self._queues.get(run_id, [])
         if q in subs:
             subs.remove(q)
+        if not subs and run_id in self._queues:
+            del self._queues[run_id]
 
     async def publish(self, run_id: str, event_type: str, data: dict[str, Any]) -> None:
         payload = {"event": event_type, "data": data}
-        self._history.setdefault(run_id, []).append(payload)
+        if run_id not in self._history:
+            while len(self._history) >= self._max_runs:
+                self._history.popitem(last=False)
+            self._history[run_id] = []
+        else:
+            self._history.move_to_end(run_id)
+        self._history[run_id].append(payload)
+
         for q in list(self._queues.get(run_id, [])):
             await q.put(payload)
+
+        if event_type in ("complete", "error"):
+            asyncio.create_task(self._cleanup_later(run_id))
+
+    async def _cleanup_later(self, run_id: str) -> None:
+        await asyncio.sleep(self._ttl_after_done_sec)
+        if not self._queues.get(run_id):
+            self._history.pop(run_id, None)
 
 
 event_bus = RunEventBus()
@@ -85,7 +108,7 @@ def _analyst_tool_wrapper(
 ) -> dict[str, Any]:
     cust = compute_panel_metrics(reactions, personas, "customer") if mode in ("customer", "dual") else None
     inv = compute_panel_metrics(reactions, personas, "investor") if mode in ("investor", "dual") else None
-    alignment = compute_alignment_score(cust, inv)
+    alignment = compute_alignment_score(cust, inv, reactions=reactions, personas=personas)
     themes: list[ThemeCluster] = []
     if cust and cust.sample_size > 0:
         themes.extend(cluster_themes(reactions, "customer", embeddings=embeddings))
@@ -103,7 +126,7 @@ async def execute_run(
     llm_override: LLMRouter | None = None,
     tools_override: ToolRegistry | None = None,
 ) -> dict[str, Any]:
-    """Execute the full closed-loop multi-agent strategy review and persist all artifacts."""
+    """Execute the closed-loop multi-agent strategy review and persist all artifacts."""
     budget = BudgetManager(max_calls=36, max_tokens=180_000, max_duration_sec=180.0)
     llm = llm_override or LLMRouter(keys=keys, budget=budget)
     tools = tools_override or build_tool_registry()
@@ -235,14 +258,7 @@ async def execute_run(
                 VALUES (?, ?, ?, ?, ?, ?)
                 """,
                 [
-                    (
-                        p.id,
-                        run_id,
-                        p.panel_type,
-                        p.archetype_name,
-                        p.name,
-                        p.model_dump_json(),
-                    )
+                    (p.id, run_id, p.panel_type, p.archetype_name, p.name, p.model_dump_json())
                     for p in personas
                 ],
             )
@@ -258,7 +274,7 @@ async def execute_run(
                 },
             )
 
-            # 3. Round 0 Simulation + Skeptic Audit + Deterministic Analysis
+            # 3. Round 0 Baseline Simulation (evaluated on FULL persona population)
             all_variants: list[StrategyVariant] = []
             round0_variant = StrategyVariant(
                 id=str(uuid.uuid4()),
@@ -266,6 +282,11 @@ async def execute_run(
                 label="Original Strategy (Round 0)",
                 strategy_text=req.scenario_text,
                 rationale="Baseline decision submitted by user.",
+            )
+            round0_variant = await verify_constraint_satisfaction(
+                variant=round0_variant,
+                user_constraint=req.user_constraint,
+                llm=None,
             )
             round0_variant = await _evaluate_variant(
                 run_id=run_id,
@@ -286,19 +307,19 @@ async def execute_run(
             await emit("round_complete", {"round": 0, "variants": [round0_variant.model_dump()]})
 
             best_so_far = round0_variant.alignment.combined_alignment_score if round0_variant.alignment else 0.0
+            noise_floor = max(3.0, round0_variant.alignment.score_spread_std if round0_variant.alignment else 3.0)
             current_best_variant = round0_variant
 
-            # 4. Closed-Loop Revision Rounds (up to max_rounds - 1, capped at 3 total rounds)
-            # Stratified subset of personas for fast, budget-safe revision testing
-            stratified_personas = _stratify_subset(personas, max_per_panel=10)
+            # 4. Closed-Loop Revision Rounds (evaluated on the EXACT SAME personas for fair apples-to-apples comparison)
             total_rounds = min(req.max_rounds, 3)
 
             for round_num in range(1, total_rounds):
-                if not llm.budget.has_budget(min_calls=4):
+                if not llm.budget.has_budget(min_calls=4, min_seconds=12.0):
+                    await emit("warning", {"agent": "Orchestrator", "round": round_num, "message": "Stopped loop due to time/call budget cutoff."})
                     break
                 if (
                     current_best_variant.alignment
-                    and current_best_variant.alignment.quadrant == "Win-Win"
+                    and current_best_variant.alignment.quadrant in ("Win-Win", "Customer Favorable", "Investor Favorable")
                     and current_best_variant.alignment.combined_alignment_score >= 35.0
                 ):
                     break
@@ -332,12 +353,12 @@ async def execute_run(
 
                 round_evaluated: list[StrategyVariant] = []
                 for variant in proposed:
-                    if not llm.budget.has_budget(min_calls=2):
+                    if not llm.budget.has_budget(min_calls=2, min_seconds=8.0):
                         break
                     evaluated = await _evaluate_variant(
                         run_id=run_id,
                         variant=variant,
-                        personas=stratified_personas,
+                        personas=personas,  # Same population as Round 0!
                         mode=req.mode,
                         company_profile=company_profile,
                         baseline=baseline,
@@ -360,18 +381,15 @@ async def execute_run(
                 if not round_evaluated:
                     break
 
-                round_best = max(
-                    round_evaluated,
-                    key=lambda v: v.alignment.combined_alignment_score if v.alignment else -999.0,
-                )
+                round_best = select_winning_variant(list(round_evaluated))
                 round_best_score = round_best.alignment.combined_alignment_score if round_best.alignment else -999.0
-                if round_best_score <= best_so_far + 0.5:
-                    # Score stopped improving meaningfully -> early stop loop
+                if round_best_score < best_so_far + noise_floor:
+                    # Gain did not exceed noise threshold -> stop early
                     break
                 best_so_far = round_best_score
                 current_best_variant = round_best
 
-            # 5. Final Judge Step
+            # 5. Final Judge Step across all variants
             winner = select_winning_variant(all_variants)
             for v in all_variants:
                 await db.execute(
@@ -419,7 +437,7 @@ async def _evaluate_variant(
     persist_step: Callable[[AgentStepRecord], Awaitable[None]],
     log_agent: Callable[..., Awaitable[None]],
 ) -> StrategyVariant:
-    """Run panels in parallel, audit via Skeptic (re-running rejected items once), and run deterministic Analyst."""
+    """Run panels in parallel, audit each panel separately via Skeptic + re-audit, and run deterministic Analyst."""
     panels_to_run = ["customer", "investor"] if mode == "dual" else [mode]
 
     await emit("agent_started", {"agent": "Panels", "round": variant.round_num, "variant": variant.label})
@@ -446,33 +464,32 @@ async def _evaluate_variant(
         "Panels",
         variant.round_num,
         f"variant={variant.label}",
-        f"Collected {len(reactions)} reactions",
+        f"Collected {len(reactions)}/{len(personas)} reactions",
         (time.perf_counter() - t0) * 1000.0,
     )
 
-    # Skeptic Audit (optional for ablation)
+    # Per-panel Skeptic Audit + targeted re-run + mandatory re-audit
     if use_skeptic:
         await emit("agent_started", {"agent": "Skeptic", "round": variant.round_num, "variant": variant.label})
-        t0 = time.perf_counter()
-        critique = await audit_reactions(reactions, baseline, llm=llm, use_llm_critique=False)
-        await log_agent(
-            "Skeptic",
-            variant.round_num,
-            f"auditing {len(reactions)} reactions",
-            critique.summary,
-            (time.perf_counter() - t0) * 1000.0,
-        )
-        await emit("critique", {"round": variant.round_num, "variant": variant.label, **critique.model_dump()})
+        for p_type in panels_to_run:
+            t0 = time.perf_counter()
+            panel_rx = [r for r in reactions if r.panel_type == p_type]
+            critique = await audit_reactions(
+                panel_rx,
+                baseline,
+                panel_type=p_type,  # type: ignore[arg-type]
+                llm=llm,
+                use_llm_critique=True,
+            )
 
-        if not critique.passed and llm.budget.has_budget(min_calls=1):
-            rejected_set = set(critique.rejected_persona_ids)
-            retry_personas = [p for p in personas if p.id in rejected_set] if rejected_set else personas[:6]
-            retry_panels = sorted({p.panel_type for p in retry_personas})
-            for p_type in retry_panels:
+            if not critique.passed and llm.budget.has_budget(min_calls=1, min_seconds=5.0):
+                rejected_set = set(critique.rejected_persona_ids)
+                panel_personas = [p for p in personas if p.panel_type == p_type]
+                retry_personas = [p for p in panel_personas if p.id in rejected_set] or panel_personas[:6]
                 fixed = await simulate_panel_batches(
                     run_id=run_id,
                     round_num=variant.round_num,
-                    panel_type=p_type,
+                    panel_type=p_type,  # type: ignore[arg-type]
                     personas=retry_personas,
                     company_profile=company_profile,
                     baseline=baseline,
@@ -485,6 +502,27 @@ async def _evaluate_variant(
                 )
                 fixed_map = {r.persona_id: r for r in fixed}
                 reactions = [fixed_map.get(r.persona_id, r) for r in reactions]
+
+                # Re-audit the patched panel
+                patched_rx = [r for r in reactions if r.panel_type == p_type]
+                re_critique = await audit_reactions(
+                    patched_rx,
+                    baseline,
+                    panel_type=p_type,  # type: ignore[arg-type]
+                    llm=llm,
+                    use_llm_critique=False,
+                )
+                critique.re_audit_passed = re_critique.passed
+                critique.summary = f"{critique.summary} | Re-audit: {'PASSED' if re_critique.passed else re_critique.summary}"
+
+            await log_agent(
+                "Skeptic",
+                variant.round_num,
+                f"panel={p_type}, count={len(panel_rx)}",
+                critique.summary,
+                (time.perf_counter() - t0) * 1000.0,
+            )
+            await emit("critique", {"round": variant.round_num, "variant": variant.label, **critique.model_dump()})
 
     # Deterministic Analyst (via logged ToolRegistry)
     await emit("agent_started", {"agent": "Analyst", "round": variant.round_num, "variant": variant.label})
@@ -503,13 +541,13 @@ async def _evaluate_variant(
     variant.alignment = analytics["alignment"]
     variant.themes = analytics["themes"]
 
-    # Persist StrategyVariant & Reactions
     await db.execute(
         """
         INSERT INTO strategies
             (id, run_id, round_num, label, strategy_text, rationale,
+             constraint_satisfied, constraint_note,
              customer_metrics_json, investor_metrics_json, alignment_json, themes_json, is_winner)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             variant.id,
@@ -518,6 +556,8 @@ async def _evaluate_variant(
             variant.label,
             variant.strategy_text,
             variant.rationale,
+            1 if variant.constraint_satisfied else 0,
+            variant.constraint_note,
             variant.customer_metrics.model_dump_json() if variant.customer_metrics else None,
             variant.investor_metrics.model_dump_json() if variant.investor_metrics else None,
             variant.alignment.model_dump_json() if variant.alignment else None,
@@ -552,29 +592,3 @@ async def _evaluate_variant(
         ],
     )
     return variant
-
-
-def _stratify_subset(personas: list[Persona], max_per_panel: int = 10) -> list[Persona]:
-    """Select an even archetype-stratified subset for Round 1/2 revision re-testing."""
-    subset: list[Persona] = []
-    for panel in ("customer", "investor"):
-        panel_list = [p for p in personas if p.panel_type == panel]
-        if len(panel_list) <= max_per_panel:
-            subset.extend(panel_list)
-            continue
-        by_arch: dict[str, list[Persona]] = {}
-        for p in panel_list:
-            by_arch.setdefault(p.archetype_name, []).append(p)
-        idx = 0
-        picked: list[Persona] = []
-        while len(picked) < max_per_panel:
-            progressed = False
-            for arch_list in by_arch.values():
-                if idx < len(arch_list) and len(picked) < max_per_panel:
-                    picked.append(arch_list[idx])
-                    progressed = True
-            if not progressed:
-                break
-            idx += 1
-        subset.extend(picked)
-    return subset

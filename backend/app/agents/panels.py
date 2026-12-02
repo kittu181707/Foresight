@@ -1,4 +1,4 @@
-"""Customer and Investor panel simulation agents with micro-batching and partial-result recovery."""
+"""Customer and Investor panel simulation agents with strict ID validation, retry for missing IDs, and recovery."""
 
 from __future__ import annotations
 
@@ -34,14 +34,13 @@ async def simulate_panel_batches(
     batch_size: int = 8,
     extra_guidance: str = "",
 ) -> list[PersonaReaction]:
-    """Simulate a panel in parallel micro-batches with partial-result recovery."""
+    """Simulate a panel in parallel micro-batches with strict ID mapping and missing-ID recovery."""
     panel_personas = [p for p in personas if p.panel_type == panel_type]
     if not panel_personas:
         return []
 
     agent_name = "CustomerPanel" if panel_type == "customer" else "InvestorPanel"
 
-    # Investor panel explicitly reads cached fundamentals & peers as a logged tool call
     fundamental_context = ""
     if panel_type == "investor":
         if baseline.ticker:
@@ -60,7 +59,7 @@ async def simulate_panel_batches(
 
     batches = [panel_personas[i : i + batch_size] for i in range(0, len(panel_personas), batch_size)]
 
-    async def _run_batch(batch: list[Persona]) -> list[PersonaReaction]:
+    async def _run_batch(batch: list[Persona], retry_attempt: bool = False) -> tuple[list[PersonaReaction], list[Persona]]:
         persona_lines = "\n".join(
             f"- id={p.id} | {p.name} | {p.archetype_name} | {p.age_or_aum} | {p.income_or_horizon} | "
             f"price_sens={p.price_sensitivity} | risk={p.risk_tolerance} | {p.role_or_segment}"
@@ -78,7 +77,8 @@ async def simulate_panel_batches(
             system_prompt=(
                 f"You are simulating a realistic {panel_type} panel for {company_profile.company_name}. "
                 "CRITICAL DEBIASING RULE: Real markets contain many indifferent/neutral participants—do NOT force "
-                "everyone to have strong positive or negative opinions. Return one PersonaReaction per persona_id.\n"
+                "everyone to have strong positive or negative opinions. Return EXACTLY one PersonaReaction for each "
+                "exact `persona_id` listed below; do not invent or duplicate IDs.\n"
                 f"{citation_rule}"
             ),
             user_prompt=(
@@ -93,15 +93,21 @@ async def simulate_panel_batches(
             response_model=PersonaReactionBatch,
             preferred_provider="groq",
             task_tier="fast",
-            temperature=0.45,
+            temperature=0.2,
         )
         valid_ids = {p.id for p in batch}
+        seen_ids: set[str] = set()
         cleaned: list[PersonaReaction] = []
-        for idx, r in enumerate(res.data.reactions):
-            pid = r.persona_id if r.persona_id in valid_ids else batch[min(idx, len(batch) - 1)].id
+        dropped_unknown_or_dup = 0
+
+        for r in res.data.reactions:
+            if r.persona_id not in valid_ids or r.persona_id in seen_ids:
+                dropped_unknown_or_dup += 1
+                continue
+            seen_ids.add(r.persona_id)
             cleaned.append(
                 PersonaReaction(
-                    persona_id=pid,
+                    persona_id=r.persona_id,
                     panel_type=panel_type,
                     sentiment_score=max(-1.0, min(1.0, float(r.sentiment_score))),
                     sentiment_label=r.sentiment_label,
@@ -111,38 +117,81 @@ async def simulate_panel_batches(
                     reasoning=r.reasoning,
                 )
             )
-        return cleaned
+
+        missing_personas = [p for p in batch if p.id not in seen_ids]
+        if dropped_unknown_or_dup > 0 and not retry_attempt:
+            await emit_event(
+                "warning",
+                {
+                    "agent": agent_name,
+                    "round": round_num,
+                    "message": f"Dropped {dropped_unknown_or_dup} unknown/duplicate reaction ID(s); {len(missing_personas)} missing.",
+                },
+            )
+        return cleaned, missing_personas
 
     results = await asyncio.gather(*[_run_batch(b) for b in batches], return_exceptions=True)
 
     reactions: list[PersonaReaction] = []
+    missing_all: list[Persona] = []
     failed_batches = 0
+
     for res in results:
         if isinstance(res, Exception):
             failed_batches += 1
             continue
-        reactions.extend(res)
-        await emit_event(
-            "reaction_batch",
-            {
-                "agent": agent_name,
-                "round": round_num,
-                "panel_type": panel_type,
-                "count": len(res),
-                "reactions": [r.model_dump() for r in res],
-            },
-        )
+        batch_cleaned, batch_missing = res
+        reactions.extend(batch_cleaned)
+        missing_all.extend(batch_missing)
+        if batch_cleaned:
+            await emit_event(
+                "reaction_batch",
+                {
+                    "agent": agent_name,
+                    "round": round_num,
+                    "panel_type": panel_type,
+                    "count": len(batch_cleaned),
+                    "reactions": [r.model_dump() for r in batch_cleaned],
+                },
+            )
+
+    # One targeted retry for missing persona IDs if budget permits
+    if missing_all and llm.budget.has_budget(min_calls=1):
+        try:
+            recovered, still_missing = await _run_batch(missing_all, retry_attempt=True)
+            if recovered:
+                reactions.extend(recovered)
+                await emit_event(
+                    "reaction_batch",
+                    {
+                        "agent": agent_name,
+                        "round": round_num,
+                        "panel_type": panel_type,
+                        "count": len(recovered),
+                        "reactions": [r.model_dump() for r in recovered],
+                    },
+                )
+            if still_missing:
+                await emit_event(
+                    "warning",
+                    {
+                        "agent": agent_name,
+                        "round": round_num,
+                        "message": f"{len(still_missing)} persona(s) still missing after targeted retry; proceeding with {len(reactions)}/{len(panel_personas)} coverage.",
+                    },
+                )
+        except Exception:
+            pass
 
     if failed_batches > 0 and not reactions:
         raise RuntimeError(f"{agent_name} failed all {failed_batches} batch(es).")
     if failed_batches > 0:
         await emit_event(
-            "tool_result",
+            "warning",
             {
                 "agent": agent_name,
-                "tool": "partial_recovery",
                 "round": round_num,
-                "output": f"Recovered {len(reactions)} reactions ({failed_batches} batch failed gracefully).",
+                "message": f"Recovered {len(reactions)}/{len(panel_personas)} reactions ({failed_batches} batch failed gracefully).",
             },
         )
 

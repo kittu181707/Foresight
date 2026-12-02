@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -10,6 +11,8 @@ import pandas as pd
 import yfinance as yf
 
 from app.schemas import Citation, FinancialBaseline, PeerMultiple
+
+logger = logging.getLogger(__name__)
 
 # Default sector peers for instant fallback if yfinance sector lookup is sparse
 DEFAULT_SECTOR_PEERS: dict[str, list[str]] = {
@@ -92,20 +95,37 @@ def _fetch_fundamentals_sync(ticker: str, as_of_date: str | None = None) -> Fina
     yf_obj = yf.Ticker(clean_ticker)
 
     info: dict[str, Any] = {}
+    info_warning: str | None = None
     try:
         info = yf_obj.info or {}
-    except Exception:
+        if not info:
+            info_warning = f"yfinance returned empty .info for {clean_ticker}"
+            logger.warning(info_warning)
+    except Exception as exc:
         info = {}
+        info_warning = f"yfinance .info lookup failed for {clean_ticker}: {exc}"
+        logger.warning(info_warning)
 
     if as_of_date:
         end_dt = datetime.fromisoformat(as_of_date) + timedelta(days=1)
         start_dt = end_dt - timedelta(days=400)
-        hist = yf_obj.history(start=start_dt.strftime("%Y-%m-%d"), end=end_dt.strftime("%Y-%m-%d"))
+        try:
+            hist = yf_obj.history(start=start_dt.strftime("%Y-%m-%d"), end=end_dt.strftime("%Y-%m-%d"))
+        except Exception as exc:
+            logger.warning("yfinance history failed for %s: %s", clean_ticker, exc)
+            hist = pd.DataFrame()
     else:
-        hist = yf_obj.history(period="1y")
+        try:
+            hist = yf_obj.history(period="1y")
+        except Exception as exc:
+            logger.warning("yfinance 1y history failed for %s: %s", clean_ticker, exc)
+            hist = pd.DataFrame()
 
     ret_stats = compute_history_returns(hist)
     current_price = ret_stats["current_price"] or _safe_float(info.get("currentPrice"))
+    short_note = ret_stats["short_history_note"]
+    if info_warning:
+        short_note = f"{short_note} | {info_warning}" if short_note else info_warning
 
     # Note: when as_of_date is supplied for historical backtesting, avoid leaking post-event valuation snapshots
     is_backtest = bool(as_of_date)
@@ -140,7 +160,7 @@ def _fetch_fundamentals_sync(ticker: str, as_of_date: str | None = None) -> Fina
         return_1y_pct=ret_stats["return_1y_pct"],
         history_days=ret_stats["history_days"],
         is_short_history=ret_stats["is_short_history"],
-        short_history_note=ret_stats["short_history_note"],
+        short_history_note=short_note,
         data_citations=citations,
     )
 

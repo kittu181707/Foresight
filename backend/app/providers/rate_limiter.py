@@ -1,12 +1,19 @@
-"""Async token-bucket rate limiter and exponential-backoff helper."""
+"""Async token-bucket rate limiter and transient-only exponential-backoff helper."""
 
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 from typing import Awaitable, Callable, TypeVar
 
+from pydantic import ValidationError
+
 T = TypeVar("T")
+
+
+class NonRetryableLLMError(RuntimeError):
+    """Raised on schema, validation, or auth errors that should fall back instead of retrying."""
 
 
 class AsyncTokenBucket:
@@ -37,21 +44,29 @@ class AsyncTokenBucket:
             waited += sleep_time
 
 
+def is_permanent_error(exc: Exception) -> bool:
+    """Identify schema/validation/auth errors that must NOT be retried with the same prompt."""
+    if isinstance(exc, (ValidationError, json.JSONDecodeError, ValueError, NonRetryableLLMError)):
+        return True
+    msg = str(exc).lower()
+    return any(tok in msg for tok in ("401", "403", "invalid api key", "api_key_invalid", "permission_denied"))
+
+
 async def retry_with_backoff(
     coro_factory: Callable[[], Awaitable[T]],
     *,
     max_retries: int = 3,
-    base_delay: float = 0.8,
-    timeout_sec: float = 45.0,
+    base_delay: float = 0.6,
+    timeout_sec: float = 25.0,
 ) -> T:
-    """Execute an async call with timeout and exponential backoff."""
+    """Execute an async call with timeout and exponential backoff for transient errors only."""
     last_exc: Exception | None = None
     for attempt in range(max_retries):
         try:
             return await asyncio.wait_for(coro_factory(), timeout=timeout_sec)
         except Exception as exc:
             last_exc = exc
-            if attempt == max_retries - 1:
+            if is_permanent_error(exc) or attempt == max_retries - 1:
                 break
             delay = base_delay * (2**attempt)
             await asyncio.sleep(delay)

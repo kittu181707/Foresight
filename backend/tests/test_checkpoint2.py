@@ -24,6 +24,7 @@ from app.schemas import (
     PersonaArchetypeList,
     PersonaReaction,
     PersonaReactionBatch,
+    SkepticCritique,
     StrategyProposals,
 )
 
@@ -271,6 +272,23 @@ class MockLLMRouter:
                 provider="mock",
                 model="mock-flash",
                 tokens_used=220,
+            )
+
+        if name == "SkepticCritique":
+            return LLMCallResult(
+                data=SkepticCritique(passed=True, summary="LLM borderline check passed."),
+                provider="mock",
+                model="mock-fast",
+                tokens_used=80,
+            )
+
+        if name == "ConstraintCheckResult":
+            from app.agents.strategist import ConstraintCheckResult
+            return LLMCallResult(
+                data=ConstraintCheckResult(satisfied=True, note="Compliant."),
+                provider="mock",
+                model="mock-fast",
+                tokens_used=40,
             )
 
         raise AssertionError(f"Unexpected mock schema: {name}")

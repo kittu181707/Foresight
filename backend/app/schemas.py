@@ -129,7 +129,10 @@ class PersonaReactionBatch(BaseModel):
 class SkepticCritique(BaseModel):
     """Audit result from the Skeptic agent."""
 
+    panel_type: PanelType | None = None
+    audit_mode: Literal["rules_only", "rules_plus_llm"] = "rules_only"
     passed: bool
+    re_audit_passed: bool | None = None
     polarization_ratio: float = 0.0
     duplicate_ratio: float = 0.0
     missing_citation_count: int = 0
@@ -151,11 +154,11 @@ class ThemeCluster(BaseModel):
 
 
 class PanelMetrics(BaseModel):
-    """Deterministic analytics for one panel (Customer or Investor)."""
+    """Deterministic heuristic indicators for one panel (Customer or Investor)."""
 
     panel_type: PanelType
     sample_size: int
-    nps_score: float
+    nps_style_score: float
     churn_or_sell_risk_pct: float
     adopt_or_buy_pct: float
     indifferent_pct: float
@@ -163,20 +166,31 @@ class PanelMetrics(BaseModel):
     weighted_sentiment: float
     polarization_index: float
     avg_wtp_delta_pct: float
+    methodology_note: str = (
+        "Heuristic metrics derived from synthetic persona sentiment thresholds (>=0.35 / <=-0.35) "
+        "and archetype weights; not survey-calibrated NPS."
+    )
     segment_breakdown: dict[str, dict[str, float]] = Field(default_factory=dict)
 
 
 class AlignmentScore(BaseModel):
-    """Main Street vs. Wall Street reconciliation metrics."""
+    """Main Street vs. Wall Street reconciliation metrics with bootstrap noise spread."""
 
     customer_score: float | None = None
     investor_score: float | None = None
     combined_alignment_score: float
+    score_spread_std: float = 0.0
+    ci_95_low: float = 0.0
+    ci_95_high: float = 0.0
     quadrant: Literal[
         "Win-Win",
         "Wall Street Friendly / Customer Risky",
         "Customer Friendly / Margin Risky",
         "Lose-Lose",
+        "Customer Favorable",
+        "Customer At Risk",
+        "Investor Favorable",
+        "Investor Skeptical",
     ]
     verdict: VerdictType
     summary: str
@@ -190,6 +204,8 @@ class StrategyVariant(BaseModel):
     label: str
     strategy_text: str
     rationale: str = ""
+    constraint_satisfied: bool = True
+    constraint_note: str = ""
     customer_metrics: PanelMetrics | None = None
     investor_metrics: PanelMetrics | None = None
     alignment: AlignmentScore | None = None

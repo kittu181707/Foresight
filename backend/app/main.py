@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 import uuid
+from collections import defaultdict
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any, AsyncIterator
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse, StreamingResponse
 
@@ -30,6 +32,10 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="Market Mirror API", version="0.2.0", lifespan=lifespan)
 _ACTIVE_TASKS: set[asyncio.Task[Any]] = set()
+_IP_RUN_TIMESTAMPS: dict[str, list[float]] = defaultdict(list)
+MAX_CONCURRENT_RUNS = 3
+MAX_SERVER_RUNS_PER_IP_HOUR = 10
+MAX_BYOK_RUNS_PER_IP_HOUR = 30
 
 settings = get_settings()
 origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
@@ -50,10 +56,30 @@ async def health() -> dict[str, str]:
 @app.post("/api/runs", response_model=CreateRunResponse)
 async def create_run(
     req: CreateRunRequest,
+    request: Request,
     x_gemini_key: str | None = Header(default=None),
     x_groq_key: str | None = Header(default=None),
 ) -> CreateRunResponse:
-    """Create a new simulation run and launch the async multi-agent orchestrator."""
+    """Create a new simulation run with per-IP rate limiting and concurrency caps."""
+    if len(_ACTIVE_TASKS) >= MAX_CONCURRENT_RUNS:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Server busy ({len(_ACTIVE_TASKS)}/{MAX_CONCURRENT_RUNS} active simulations). Please wait a moment.",
+        )
+
+    client_ip = request.client.host if request.client else "unknown"
+    has_byok = bool((x_gemini_key or "").strip() or (x_groq_key or "").strip())
+    limit = MAX_BYOK_RUNS_PER_IP_HOUR if has_byok else MAX_SERVER_RUNS_PER_IP_HOUR
+    now = time.time()
+    recent = [ts for ts in _IP_RUN_TIMESTAMPS[client_ip] if now - ts < 3600.0]
+    if len(recent) >= limit:
+        raise HTTPException(
+            status_code=429,
+            detail="Hourly simulation limit reached for this IP. Pass your own BYOK API key or try again later.",
+        )
+    recent.append(now)
+    _IP_RUN_TIMESTAMPS[client_ip] = recent
+
     db = get_db()
     await db.init()
 
@@ -249,16 +275,21 @@ async def compare_round0_vs_winner(run_id: str) -> dict[str, Any]:
     r0_inv = round0.get("investor_metrics") or {}
     win_inv = winner.get("investor_metrics") or {}
 
+    align_delta = round(
+        (win_align.get("combined_alignment_score", 0.0) - r0_align.get("combined_alignment_score", 0.0)),
+        2,
+    )
+    noise_floor = max(3.0, float(r0_align.get("score_spread_std", 0.0) or 0.0))
+
     return {
         "round_0": round0,
         "winner": winner,
         "deltas": {
-            "alignment_delta": round(
-                (win_align.get("combined_alignment_score", 0.0) - r0_align.get("combined_alignment_score", 0.0)),
-                2,
-            ),
-            "customer_nps_delta": round(
-                (win_cust.get("nps_score", 0.0) - r0_cust.get("nps_score", 0.0)),
+            "alignment_delta": align_delta,
+            "noise_floor": round(noise_floor, 2),
+            "improved_beyond_noise": align_delta >= noise_floor,
+            "customer_nps_style_delta": round(
+                (win_cust.get("nps_style_score", 0.0) - r0_cust.get("nps_style_score", 0.0)),
                 2,
             ),
             "customer_churn_delta_pct": round(
@@ -269,7 +300,7 @@ async def compare_round0_vs_winner(run_id: str) -> dict[str, Any]:
                 (win_inv.get("weighted_sentiment", 0.0) - r0_inv.get("weighted_sentiment", 0.0)),
                 3,
             ),
-            "improved": (win_align.get("combined_alignment_score", 0.0) > r0_align.get("combined_alignment_score", 0.0)),
+            "improved": align_delta > 0,
         },
     }
 
@@ -299,8 +330,8 @@ async def export_markdown_brief(run_id: str) -> PlainTextResponse:
         winner["strategy_text"],
         "",
         "### Round 0 vs. Winner Deltas",
-        f"- **Alignment Score Delta:** {deltas['alignment_delta']:+.2f}",
-        f"- **Customer NPS Delta:** {deltas['customer_nps_delta']:+.2f}",
+        f"- **Alignment Score Delta:** {deltas['alignment_delta']:+.2f} (Noise floor: ±{deltas['noise_floor']:.2f})",
+        f"- **Customer NPS-Style Delta:** {deltas['customer_nps_style_delta']:+.2f}",
         f"- **Customer Churn Risk Delta:** {deltas['customer_churn_delta_pct']:+.2f}%",
         f"- **Investor Weighted Sentiment Delta:** {deltas['investor_sentiment_delta']:+.3f}",
         f"- **Final Verdict:** {winner.get('alignment', {}).get('verdict', 'N/A')} ({winner.get('alignment', {}).get('quadrant', 'N/A')})",
@@ -318,6 +349,8 @@ def _hydrate_strategy(row: dict[str, Any]) -> dict[str, Any]:
         "label": row["label"],
         "strategy_text": row["strategy_text"],
         "rationale": row["rationale"],
+        "constraint_satisfied": bool(row.get("constraint_satisfied", 1)),
+        "constraint_note": row.get("constraint_note", ""),
         "customer_metrics": json.loads(row["customer_metrics_json"]) if row["customer_metrics_json"] else None,
         "investor_metrics": json.loads(row["investor_metrics_json"]) if row["investor_metrics_json"] else None,
         "alignment": json.loads(row["alignment_json"]) if row["alignment_json"] else None,

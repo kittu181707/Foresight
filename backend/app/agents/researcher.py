@@ -52,6 +52,15 @@ async def run_researcher(
         emit_event=emit_event,
         persist_step=persist_step,
     )
+    if not web_citations:
+        await emit_event(
+            "warning",
+            {
+                "agent": "Researcher",
+                "tool": "web_search",
+                "message": "DuckDuckGo web search returned no snippets (rate-limited or blocked); falling back to Gemini Search grounding if available.",
+            },
+        )
 
     context_chunks = []
     if pasted_context.strip():
@@ -76,6 +85,15 @@ async def run_researcher(
             emit_event=emit_event,
             persist_step=persist_step,
         )
+        if baseline.short_history_note:
+            await emit_event(
+                "warning",
+                {
+                    "agent": "Researcher",
+                    "tool": "fetch_fundamentals",
+                    "message": baseline.short_history_note,
+                },
+            )
 
     citations_block = "\n".join(f"- {c.title} ({c.url}): {c.snippet}" for c in web_citations)
     context_block = "\n".join(f"- [{c['chunk_id']}] {c['text']}" for c in context_chunks)

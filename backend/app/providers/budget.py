@@ -36,8 +36,16 @@ class BudgetManager:
         time_ratio = self.elapsed_sec / max(self.max_duration_sec, 1.0)
         return max(call_ratio, token_ratio, time_ratio)
 
-    def has_budget(self, min_calls: int = 1) -> bool:
-        return self.remaining_calls >= min_calls and self.tokens_used < self.max_tokens
+    @property
+    def remaining_seconds(self) -> float:
+        return max(0.0, self.max_duration_sec - self.elapsed_sec)
+
+    def has_budget(self, min_calls: int = 1, min_seconds: float = 5.0) -> bool:
+        return (
+            self.remaining_calls >= min_calls
+            and self.tokens_used < self.max_tokens
+            and self.remaining_seconds >= min_seconds
+        )
 
     def select_model(self, provider: str, task_tier: str = "standard") -> str:
         """Choose primary or fast/light model depending on task and budget pressure."""

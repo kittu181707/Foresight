@@ -40,7 +40,7 @@ def compute_panel_metrics(
         return PanelMetrics(
             panel_type=panel_type,
             sample_size=0,
-            nps_score=0.0,
+            nps_style_score=0.0,
             churn_or_sell_risk_pct=0.0,
             adopt_or_buy_pct=0.0,
             indifferent_pct=0.0,
@@ -104,7 +104,7 @@ def compute_panel_metrics(
     return PanelMetrics(
         panel_type=panel_type,
         sample_size=n,
-        nps_score=nps_score,
+        nps_style_score=nps_score,
         churn_or_sell_risk_pct=churn_or_sell_pct,
         adopt_or_buy_pct=adopt_or_buy_pct,
         indifferent_pct=indifferent_pct,
@@ -116,32 +116,73 @@ def compute_panel_metrics(
     )
 
 
+def _raw_panel_score(metrics: PanelMetrics | None) -> float | None:
+    if not metrics or metrics.sample_size <= 0:
+        return None
+    return round(
+        (metrics.weighted_sentiment * 70.0)
+        + ((metrics.adopt_or_buy_pct - metrics.churn_or_sell_risk_pct) * 0.3),
+        2,
+    )
+
+
+def _bootstrap_alignment_spread(
+    reactions: list[PersonaReaction] | None,
+    personas: list[Persona] | None,
+    has_customer: bool,
+    has_investor: bool,
+    n_boot: int = 80,
+) -> tuple[float, float, float]:
+    """Deterministically estimate sampling spread (std, CI low, CI high) via seeded bootstrap."""
+    if not reactions or not personas:
+        return 0.0, 0.0, 0.0
+
+    cust_rx = [r for r in reactions if r.panel_type == "customer"]
+    inv_rx = [r for r in reactions if r.panel_type == "investor"]
+    rng = np.random.default_rng(seed=42)
+    samples: list[float] = []
+
+    for _ in range(n_boot):
+        c_score = None
+        i_score = None
+        if has_customer and cust_rx:
+            idx = rng.integers(0, len(cust_rx), size=len(cust_rx))
+            c_m = compute_panel_metrics([cust_rx[i] for i in idx], personas, "customer")
+            c_score = _raw_panel_score(c_m)
+        if has_investor and inv_rx:
+            idx = rng.integers(0, len(inv_rx), size=len(inv_rx))
+            i_m = compute_panel_metrics([inv_rx[i] for i in idx], personas, "investor")
+            i_score = _raw_panel_score(i_m)
+
+        if c_score is not None and i_score is not None:
+            samples.append(((c_score + i_score) / 2.0) - (0.20 * abs(c_score - i_score)))
+        elif c_score is not None:
+            samples.append(c_score)
+        elif i_score is not None:
+            samples.append(i_score)
+
+    if not samples:
+        return 0.0, 0.0, 0.0
+    arr = np.array(samples, dtype=float)
+    return (
+        round(float(np.std(arr)), 2),
+        round(float(np.percentile(arr, 2.5)), 2),
+        round(float(np.percentile(arr, 97.5)), 2),
+    )
+
+
 def compute_alignment_score(
     customer_metrics: PanelMetrics | None,
     investor_metrics: PanelMetrics | None,
+    reactions: list[PersonaReaction] | None = None,
+    personas: list[Persona] | None = None,
 ) -> AlignmentScore:
     """Compute Main Street vs. Wall Street Alignment Score (-100 to +100) and quadrant."""
-    cust_score = None
-    inv_score = None
-
-    if customer_metrics and customer_metrics.sample_size > 0:
-        # Scale weighted sentiment (-1..1) and low churn bonus into -100..100
-        cust_score = round(
-            (customer_metrics.weighted_sentiment * 70.0)
-            + ((customer_metrics.adopt_or_buy_pct - customer_metrics.churn_or_sell_risk_pct) * 0.3),
-            2,
-        )
-
-    if investor_metrics and investor_metrics.sample_size > 0:
-        inv_score = round(
-            (investor_metrics.weighted_sentiment * 70.0)
-            + ((investor_metrics.adopt_or_buy_pct - investor_metrics.churn_or_sell_risk_pct) * 0.3),
-            2,
-        )
+    cust_score = _raw_panel_score(customer_metrics)
+    inv_score = _raw_panel_score(investor_metrics)
 
     if cust_score is not None and inv_score is not None:
         divergence = abs(cust_score - inv_score)
-        # Penalize severe disconnect between Main Street and Wall Street
         combined = round(((cust_score + inv_score) / 2.0) - (0.20 * divergence), 2)
         if cust_score >= 5.0 and inv_score >= 5.0:
             quadrant = "Win-Win"
@@ -161,24 +202,37 @@ def compute_alignment_score(
         )
     elif cust_score is not None:
         combined = cust_score
-        quadrant = "Win-Win" if cust_score >= 5.0 else "Wall Street Friendly / Customer Risky"
+        quadrant = "Customer Favorable" if cust_score >= 5.0 else "Customer At Risk"
         verdict = "Proceed" if cust_score >= 20.0 else ("Pivot" if cust_score >= -15.0 else "Abandon")
-        summary = f"Customer-only simulation score: {cust_score:+.1f}."
+        summary = f"Customer-only simulation score: {cust_score:+.1f} ({quadrant})."
     elif inv_score is not None:
         combined = inv_score
-        quadrant = "Win-Win" if inv_score >= 5.0 else "Customer Friendly / Margin Risky"
+        quadrant = "Investor Favorable" if inv_score >= 5.0 else "Investor Skeptical"
         verdict = "Proceed" if inv_score >= 20.0 else ("Pivot" if inv_score >= -15.0 else "Abandon")
-        summary = f"Investor-only simulation score: {inv_score:+.1f}."
+        summary = f"Investor-only simulation score: {inv_score:+.1f} ({quadrant})."
     else:
         combined = 0.0
         quadrant = "Lose-Lose"
         verdict = "Abandon"
         summary = "No valid panel reactions were available."
 
+    spread_std, ci_low, ci_high = _bootstrap_alignment_spread(
+        reactions,
+        personas,
+        has_customer=cust_score is not None,
+        has_investor=inv_score is not None,
+    )
+    if spread_std == 0.0 and ci_low == 0.0 and ci_high == 0.0:
+        ci_low = combined
+        ci_high = combined
+
     return AlignmentScore(
         customer_score=cust_score,
         investor_score=inv_score,
         combined_alignment_score=combined,
+        score_spread_std=spread_std,
+        ci_95_low=ci_low,
+        ci_95_high=ci_high,
         quadrant=quadrant,
         verdict=verdict,
         summary=summary,

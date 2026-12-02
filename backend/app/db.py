@@ -49,6 +49,8 @@ CREATE TABLE IF NOT EXISTS strategies (
     label TEXT NOT NULL,
     strategy_text TEXT NOT NULL,
     rationale TEXT DEFAULT '',
+    constraint_satisfied INTEGER DEFAULT 1,
+    constraint_note TEXT DEFAULT '',
     customer_metrics_json TEXT,
     investor_metrics_json TEXT,
     alignment_json TEXT,

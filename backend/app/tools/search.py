@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 from typing import Any
 
 from duckduckgo_search import DDGS
 
 from app.schemas import Citation
+
+logger = logging.getLogger(__name__)
 
 
 def _web_search_sync(query: str, max_results: int = 5) -> list[Citation]:
@@ -25,7 +28,10 @@ def _web_search_sync(query: str, max_results: int = 5) -> list[Citation]:
                         source_type="web_search",
                     )
                 )
-    except Exception:
+        if not citations:
+            logger.warning("DuckDuckGo search returned 0 results for query: %s", query)
+    except Exception as exc:
+        logger.warning("DuckDuckGo web_search failed (may be rate-limited/blocked on host): %s", exc)
         return []
     return citations
 
