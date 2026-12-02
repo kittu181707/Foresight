@@ -87,9 +87,9 @@ async def test_xff_trust_flag_hourly_limit_and_partial_byok(tmp_path, monkeypatc
             assert r_full.status_code == 200
             await asyncio.sleep(0)
 
-        # 2. Trusted proxy: two different XFF IPs get separate buckets
+        # 2. Trusted 2-hop proxy: reads parts[-2] from the right (ignores spoofed leftmost if extra hops exist)
         main_mod._IP_RUN_TIMESTAMPS.clear()
-        monkeypatch.setattr(main_mod, "get_settings", lambda: Settings(trust_proxy_headers=True))
+        monkeypatch.setattr(main_mod, "get_settings", lambda: Settings(trust_proxy_headers=True, trusted_proxy_hops=2))
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             for _ in range(MAX_SERVER_RUNS_PER_IP_HOUR):
                 r = await client.post(
