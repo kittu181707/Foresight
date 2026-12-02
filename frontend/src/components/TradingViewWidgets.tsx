@@ -7,7 +7,6 @@ interface TradingViewProps {
 function normalizeSymbol(ticker: string): string {
   const clean = ticker.trim().toUpperCase();
   if (clean.includes(":")) return clean;
-  // Default plain US tickers cleanly; TradingView resolves plain ticker symbols automatically too
   return clean;
 }
 
@@ -37,6 +36,7 @@ export function TradingViewChartWidget({ ticker }: TradingViewProps) {
       locale: "en",
       allow_symbol_change: true,
       calendar: false,
+      backgroundColor: "#000000",
       support_host: "https://www.tradingview.com",
     });
     el.appendChild(script);
@@ -48,19 +48,19 @@ export function TradingViewChartWidget({ ticker }: TradingViewProps) {
 
   if (!ticker) {
     return (
-      <div className="flex h-72 items-center justify-center rounded-xl border border-slate-800 bg-slate-900/60 p-6 text-center text-sm text-slate-400">
-        Private company or no ticker supplied — TradingView chart is active when testing a public ticker (e.g., NFLX, DDOG, ANT).
+      <div className="finova-card flex h-72 items-center justify-center rounded-2xl p-6 text-center text-xs text-zinc-400">
+        Private company or no ticker supplied — TradingView chart activates when testing a public ticker (e.g., NFLX, DDOG, ANT).
       </div>
     );
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-800 bg-slate-900/70">
-      <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2 text-xs text-slate-400">
-        <span>TradingView Live Chart — {normalizeSymbol(ticker)}</span>
+    <div className="finova-card overflow-hidden rounded-2xl">
+      <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5 text-[11px] text-zinc-400">
+        <span className="font-mono text-zinc-200">TradingView Live Chart — {normalizeSymbol(ticker)}</span>
         <span>Not investment advice</span>
       </div>
-      <div ref={containerRef} className="tradingview-widget-container h-[380px] w-full" />
+      <div ref={containerRef} className="tradingview-widget-container h-[380px] w-full bg-black" />
     </div>
   );
 }
@@ -101,11 +101,11 @@ export function TradingViewFinancialsWidget({ ticker }: TradingViewProps) {
   if (!ticker) return null;
 
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-800 bg-slate-900/70">
-      <div className="border-b border-slate-800 px-4 py-2 text-xs text-slate-400">
+    <div className="finova-card overflow-hidden rounded-2xl">
+      <div className="border-b border-white/10 px-4 py-2.5 font-mono text-[11px] text-zinc-200">
         TradingView Fundamental Snapshot — {normalizeSymbol(ticker)}
       </div>
-      <div ref={containerRef} className="tradingview-widget-container h-[380px] w-full" />
+      <div ref={containerRef} className="tradingview-widget-container h-[380px] w-full bg-black" />
     </div>
   );
 }

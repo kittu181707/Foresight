@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Clock, KeyRound, Layers } from "lucide-react";
+import { ArrowRight, Clock, KeyRound, Layers } from "lucide-react";
 import { BYOKModal } from "./components/BYOKModal";
 import { DashboardScreen } from "./components/DashboardScreen";
 import { HistoryDrawer } from "./components/HistoryDrawer";
@@ -20,32 +20,34 @@ export function App() {
   const hasBothKeys = Boolean(geminiKey.trim() && groqKey.trim());
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      {/* Top Navbar */}
-      <header className="sticky top-0 z-40 border-b border-slate-800 bg-slate-950/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+    <div className="min-h-screen bg-black text-zinc-100">
+      {/* Finova Minimalist Pure-Black Top Bar */}
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-black/85 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
           <button
             type="button"
             onClick={resetToSetup}
-            className="flex items-center gap-2.5 text-left"
+            className="flex items-center gap-2.5 text-left transition hover:opacity-85"
           >
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white shadow shadow-indigo-600/30">
-              <Layers className="h-4 w-4" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-zinc-950 text-white">
+              <Layers className="h-3.5 w-3.5" />
             </div>
             <div>
-              <div className="text-sm font-bold tracking-tight text-white">Market Mirror</div>
-              <div className="text-[10px] text-slate-400">Main Street + Wall Street Strategy Crew</div>
+              <div className="text-sm font-semibold tracking-tight text-white">Market Mirror</div>
+              <div className="text-[10px] tracking-wide text-zinc-500">MAIN STREET × WALL STREET</div>
             </div>
           </button>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Engine Switcher: Sandbox (0 tokens) vs Live Backend */}
-            <div className="inline-flex rounded-lg border border-slate-800 bg-slate-900 p-0.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {/* Engine Switcher */}
+            <div className="inline-flex rounded-full border border-white/10 bg-zinc-950 p-0.5 text-xs">
               <button
                 type="button"
                 onClick={() => setEngineMode("sandbox")}
-                className={`rounded-md px-2.5 py-1 font-medium transition ${
-                  engineMode === "sandbox" ? "bg-emerald-600 text-white" : "text-slate-400 hover:text-white"
+                className={`rounded-full px-3 py-1 font-medium transition ${
+                  engineMode === "sandbox"
+                    ? "bg-white text-black"
+                    : "text-zinc-400 hover:text-white"
                 }`}
               >
                 Sandbox (0 Tokens)
@@ -53,8 +55,10 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setEngineMode("live")}
-                className={`rounded-md px-2.5 py-1 font-medium transition ${
-                  engineMode === "live" ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-white"
+                className={`rounded-full px-3 py-1 font-medium transition ${
+                  engineMode === "live"
+                    ? "bg-white text-black"
+                    : "text-zinc-400 hover:text-white"
                 }`}
               >
                 Live Backend
@@ -64,25 +68,26 @@ export function App() {
             <button
               type="button"
               onClick={() => setByokOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs text-slate-200 hover:border-indigo-500"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-white/40 hover:text-white"
             >
-              <KeyRound className="h-3.5 w-3.5 text-indigo-400" />
+              <KeyRound className="h-3.5 w-3.5 text-zinc-400" />
               BYOK {hasBothKeys ? "(2/2)" : ""}
             </button>
 
             <button
               type="button"
               onClick={() => setHistoryOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs text-slate-200 hover:border-indigo-500"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-white/40 hover:text-white"
             >
-              <Clock className="h-3.5 w-3.5 text-slate-400" />
+              <Clock className="h-3.5 w-3.5 text-zinc-400" />
               History
+              <ArrowRight className="h-3 w-3 text-zinc-500" />
             </button>
           </div>
         </div>
       </header>
 
-      <main className="px-4 py-6 sm:px-6">
+      <main className="px-4 py-8 sm:px-6">
         {screen === "setup" ? <SetupScreen /> : <DashboardScreen />}
       </main>
 

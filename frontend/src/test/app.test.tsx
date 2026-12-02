@@ -10,37 +10,31 @@ describe("Market Mirror Frontend", () => {
     useMarketMirrorStore.getState().setBYOKKeys("", "");
   });
 
-  it("renders Setup screen leading with startup pricing & zero-token sandbox CTA", () => {
+  it("renders Finova-inspired Setup screen leading with startup pricing & zero-token sandbox CTA", () => {
     render(<App />);
-    expect(
-      screen.getByText(/Stress-test pricing & packaging changes against Main Street and Wall Street/i)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Stress-test pricing & packaging/i)).toBeInTheDocument();
     expect(screen.getByText(/startup founders and product leaders/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Run Zero-Token Sandbox/i })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /Run Zero-Token Sandbox/i }).length).toBeGreaterThanOrEqual(1);
   });
 
-  it("runs zero-token sandbox end-to-end and populates Agent Activity, Intel, Panels, Metrics, and Compare tabs", async () => {
+  it("runs zero-token sandbox end-to-end and populates all 5 Finova-styled tabs including Segment Breakdown & Jump-to-Verdict", async () => {
     render(<App />);
 
-    // Select ANT short-history preset
     fireEvent.click(screen.getByText(/Antalpha \(ANT\)/i));
-    fireEvent.click(screen.getByRole("button", { name: /Run Zero-Token Sandbox/i }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Run Zero-Token Sandbox/i })[0]);
 
-    // Should enter Dashboard with honest simulation + investment disclaimers
     await waitFor(() => {
       expect(screen.getByText(/Synthetic Simulation/i)).toBeInTheDocument();
       expect(screen.getByText(/Not investment advice/i)).toBeInTheDocument();
     });
 
-    // Wait for sandbox simulation to complete
     await waitFor(
       () => {
-        expect(screen.getByText(/Simulation Complete|Sandbox Run Complete/i)).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: /View Winning Verdict & Compare/i })).toBeInTheDocument();
       },
       { timeout: 6000 }
     );
 
-    // Switch through tabs and verify real rendered data
     fireEvent.click(screen.getByRole("button", { name: /Intel & TradingView/i }));
     expect(screen.getByText(/Short-History Ticker Guard/i)).toBeInTheDocument();
     expect(screen.getByText(/TradingView Live Chart/i)).toBeInTheDocument();
@@ -50,13 +44,14 @@ describe("Market Mirror Frontend", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Metrics & Clusters/i }));
     expect(screen.getByText(/Customer NPS-Style/i)).toBeInTheDocument();
+    expect(screen.getByText(/Segment-by-Segment Breakdown/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Alignment & Compare/i }));
     expect(screen.getByText(/Paired Alignment Delta/i)).toBeInTheDocument();
     expect(screen.getByText(/Winner Confirmation Pass/i)).toBeInTheDocument();
   });
 
-  it("keeps BYOK keys in session memory only and opens History drawer", () => {
+  it("keeps BYOK keys in session memory only and opens History drawer with quick sandbox presets", () => {
     render(<App />);
 
     fireEvent.click(screen.getByRole("button", { name: /BYOK/i }));
@@ -71,5 +66,6 @@ describe("Market Mirror Frontend", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /^History$/i }));
     expect(screen.getByText(/Simulation History/i)).toBeInTheDocument();
+    expect(screen.getByText(/Quick Sandbox Samples/i)).toBeInTheDocument();
   });
 });

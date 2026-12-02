@@ -25,35 +25,35 @@ export function DashboardScreen() {
   const errorMessage = useMarketMirrorStore((s) => s.errorMessage);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5">
-      {/* Header Summary */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
+    <div className="mx-auto max-w-6xl space-y-6">
+      {/* Header Summary Card */}
+      <div className="metallic-surface flex flex-wrap items-center justify-between gap-4 rounded-2xl p-6">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={resetToSetup}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-slate-300 hover:border-indigo-500"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black px-3 py-1 text-xs font-medium text-zinc-200 transition hover:border-white/40 hover:text-white"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               New Run
             </button>
-            <span className="rounded bg-indigo-500/20 px-2 py-0.5 text-[11px] font-medium uppercase text-indigo-300">
+            <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-[10px] font-semibold tracking-wider text-zinc-950 uppercase">
               {mode} mode
             </span>
-            <span className="rounded bg-slate-800 px-2 py-0.5 text-[11px] text-slate-300">
+            <span className="rounded-full border border-white/15 bg-black px-2.5 py-0.5 text-[10px] text-zinc-300">
               Synthetic Simulation
             </span>
             {mode !== "customer" && (
-              <span className="rounded bg-amber-500/15 px-2 py-0.5 text-[11px] text-amber-300">
+              <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[10px] text-amber-300">
                 Not investment advice
               </span>
             )}
           </div>
-          <h2 className="mt-2 text-lg font-bold text-white">
-            {companyName} {ticker ? `(${ticker})` : ""}
+          <h2 className="font-editorial mt-3 text-2xl tracking-tight text-white sm:text-3xl">
+            {companyName} {ticker ? <span className="font-mono text-lg text-zinc-400">({ticker})</span> : ""}
           </h2>
-          <p className="mt-0.5 line-clamp-2 max-w-3xl text-xs text-slate-400">{scenarioText}</p>
+          <p className="mt-1 line-clamp-2 max-w-3xl text-xs text-zinc-400">{scenarioText}</p>
         </div>
       </div>
 
@@ -63,8 +63,8 @@ export function DashboardScreen() {
         </div>
       )}
 
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-800 pb-3">
+      {/* Pill Tab Navigation */}
+      <div className="flex flex-wrap gap-2 border-b border-white/10 pb-4">
         {TABS.map((t) => {
           const Icon = t.icon;
           const active = activeTab === t.id;
@@ -73,10 +73,10 @@ export function DashboardScreen() {
               key={t.id}
               type="button"
               onClick={() => setActiveTab(t.id)}
-              className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-medium transition ${
+              className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-medium transition ${
                 active
-                  ? "bg-indigo-600 text-white shadow shadow-indigo-600/25"
-                  : "border border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700"
+                  ? "bg-white text-black"
+                  : "border border-white/10 bg-black text-zinc-400 hover:border-white/30 hover:text-white"
               }`}
             >
               <Icon className="h-3.5 w-3.5" />
