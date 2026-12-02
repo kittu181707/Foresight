@@ -1,0 +1,250 @@
+"""Historical pre-announcement backtest suite (6 cases including ANT short-history & explicit misses).
+
+Usage:
+    cd backend
+    python ../evals/backtest.py
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import sys
+import uuid
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from dotenv import load_dotenv
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+BACKEND_DIR = REPO_ROOT / "backend"
+sys.path.insert(0, str(BACKEND_DIR))
+
+from app.agents.orchestrator import execute_run  # noqa: E402
+from app.db import get_db  # noqa: E402
+from app.providers.budget import BudgetManager  # noqa: E402
+from app.providers.llm import BYOKKeys, LLMRouter  # noqa: E402
+from app.schemas import CreateRunRequest  # noqa: E402
+
+
+@dataclass(frozen=True)
+class BacktestCase:
+    """Historical decision bounded strictly by pre-announcement as_of_date."""
+
+    case_id: str
+    company_name: str
+    ticker: str
+    as_of_date: str
+    scenario_text: str
+    expected_customer_direction: str  # "positive" | "negative" | "mixed"
+    expected_investor_direction: str  # "positive" | "negative" | "mixed"
+    actual_outcome_summary: str
+
+
+BACKTEST_CASES: list[BacktestCase] = [
+    BacktestCase(
+        case_id="nflx-2023-sharing",
+        company_name="Netflix",
+        ticker="NFLX",
+        as_of_date="2023-05-22",
+        scenario_text="Restrict password sharing outside primary household and charge $7.99/mo per extra member.",
+        expected_customer_direction="negative",
+        expected_investor_direction="positive",
+        actual_outcome_summary="Sharers revolted initially while solo users stayed neutral; net subscriber additions surged (+9.33M) and shares rallied.",
+    ),
+    BacktestCase(
+        case_id="spot-2023-hike",
+        company_name="Spotify",
+        ticker="SPOT",
+        as_of_date="2023-07-23",
+        scenario_text="Raise Spotify Premium Individual price from $9.99 to $10.99/month in the US.",
+        expected_customer_direction="mixed",
+        expected_investor_direction="positive",
+        actual_outcome_summary="Low churn despite mild grumbling; gross margin and subscriber ARPU expanded.",
+    ),
+    BacktestCase(
+        case_id="unity-2023-runtime",
+        company_name="Unity Software",
+        ticker="U",
+        as_of_date="2023-09-11",
+        scenario_text="Introduce a retroactive per-install Runtime Fee on games exceeding revenue and install thresholds.",
+        expected_customer_direction="negative",
+        expected_investor_direction="negative",
+        actual_outcome_summary="Severe developer boycott forced policy rollback, CEO departure, and sharp stock decline.",
+    ),
+    BacktestCase(
+        case_id="tsla-2023-cuts",
+        company_name="Tesla",
+        ticker="TSLA",
+        as_of_date="2023-01-11",
+        scenario_text="Cut Model 3 and Model Y prices by up to 20% globally to defend delivery volume.",
+        expected_customer_direction="positive",
+        expected_investor_direction="negative",
+        actual_outcome_summary="Buyers welcomed lower EV pricing, while Wall Street initially punished automotive gross-margin compression.",
+    ),
+    BacktestCase(
+        case_id="pton-2022-repricing",
+        company_name="Peloton Interactive",
+        ticker="PTON",
+        as_of_date="2022-04-13",
+        scenario_text="Cut Bike hardware price by $250 while raising monthly All-Access membership fee from $39 to $44.",
+        expected_customer_direction="negative",
+        expected_investor_direction="negative",
+        actual_outcome_summary="Turnaround remained pressured with weak demand and subscriber headwinds.",
+    ),
+    BacktestCase(
+        case_id="ant-2026-short-history",
+        company_name="Antalpha Platform Holding",
+        ticker="ANT",
+        as_of_date="2026-11-28",
+        scenario_text="Introduce a 15% institutional risk-analytics add-on fee on top of core treasury platform.",
+        expected_customer_direction="mixed",
+        expected_investor_direction="positive",
+        actual_outcome_summary="Newly listed Nov 19 ticker used to verify short-history safe handling (<30 trading days, 1y returns omitted).",
+    ),
+]
+
+
+def _direction_from_score(score: float | None) -> str:
+    if score is None:
+        return "mixed"
+    if score >= 8.0:
+        return "positive"
+    if score <= -8.0:
+        return "negative"
+    return "mixed"
+
+
+async def run_backtest_suite(
+    *,
+    db_path: str,
+    cases: list[BacktestCase] | None = None,
+    keys: BYOKKeys | None = None,
+    llm_factory: Any | None = None,
+    tools_override: Any | None = None,
+) -> dict[str, Any]:
+    """Run historical backtests using strict pre-announcement as_of_date cutoffs and log hits + misses."""
+    selected = cases or BACKTEST_CASES
+    db = get_db(db_path)
+    await db.init()
+
+    results: list[dict[str, Any]] = []
+    hits = 0
+    short_history_handled = 0
+
+    for case in selected:
+        run_id = str(uuid.uuid4())
+        req = CreateRunRequest(
+            company_name=case.company_name,
+            ticker=case.ticker,
+            mode="dual",
+            scenario_text=case.scenario_text,
+            population_size=16,
+            max_rounds=1,
+            as_of_date=case.as_of_date,
+        )
+        await db.execute(
+            """
+            INSERT INTO runs
+                (id, created_at, company_name, ticker, mode, scenario_text, status, as_of_date)
+            VALUES (?, ?, ?, ?, ?, ?, 'running', ?)
+            """,
+            (
+                run_id,
+                datetime.now(timezone.utc).isoformat(),
+                req.company_name,
+                req.ticker,
+                req.mode,
+                req.scenario_text,
+                req.as_of_date,
+            ),
+        )
+        llm = llm_factory(case) if llm_factory else LLMRouter(keys=keys or BYOKKeys(), budget=BudgetManager())
+        out = await execute_run(
+            run_id=run_id,
+            req=req,
+            keys=keys or BYOKKeys(),
+            db=db,
+            llm_override=llm,
+            tools_override=tools_override,
+        )
+        r0 = out["variants"][0]
+        pred_cust = _direction_from_score(r0.alignment.customer_score if r0.alignment else None)
+        pred_inv = _direction_from_score(r0.alignment.investor_score if r0.alignment else None)
+
+        # Hit requires matching direction on both lenses (explicitly surfaces misses too!)
+        is_hit = (pred_cust == case.expected_customer_direction) and (pred_inv == case.expected_investor_direction)
+        if is_hit:
+            hits += 1
+
+        run_row = await db.fetchone("SELECT financial_baseline_json FROM runs WHERE id = ?", (run_id,))
+        baseline_json = json.loads(run_row["financial_baseline_json"]) if (run_row and run_row["financial_baseline_json"]) else {}
+        if baseline_json.get("is_short_history"):
+            short_history_handled += 1
+
+        results.append(
+            {
+                "case_id": case.case_id,
+                "ticker": case.ticker,
+                "as_of_date": case.as_of_date,
+                "predicted_customer_direction": pred_cust,
+                "expected_customer_direction": case.expected_customer_direction,
+                "predicted_investor_direction": pred_inv,
+                "expected_investor_direction": case.expected_investor_direction,
+                "customer_score": r0.alignment.customer_score if r0.alignment else None,
+                "investor_score": r0.alignment.investor_score if r0.alignment else None,
+                "verdict": r0.alignment.verdict if r0.alignment else None,
+                "is_short_history": bool(baseline_json.get("is_short_history")),
+                "hit": is_hit,
+                "actual_outcome_summary": case.actual_outcome_summary,
+            }
+        )
+
+    total = len(results)
+    return {
+        "eval_type": "backtest",
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "total_cases": total,
+        "hits": hits,
+        "misses": total - hits,
+        "hit_rate_pct": round((hits / max(total, 1)) * 100.0, 1),
+        "short_history_cases_handled": short_history_handled,
+        "leakage_caveat": (
+            "Pre-announcement yfinance price windows were enforced via as_of_date, "
+            "but pre-trained LLMs may still retain parametric knowledge of historical public events."
+        ),
+        "cases": results,
+    }
+
+
+async def _main() -> int:
+    parser = argparse.ArgumentParser(description="Run Market Mirror historical backtest suite.")
+    parser.add_argument("--out-dir", default=str(REPO_ROOT / "evals" / "results"))
+    args = parser.parse_args()
+
+    load_dotenv(BACKEND_DIR / ".env")
+    keys = BYOKKeys(
+        gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
+        groq_api_key=os.getenv("GROQ_API_KEY", "").strip(),
+    )
+    if not keys.gemini_api_key and not keys.groq_api_key:
+        print("ERROR: Set GEMINI_API_KEY and/or GROQ_API_KEY to run live backtest.", file=sys.stderr)
+        return 1
+
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    report = await run_backtest_suite(db_path=str(out_dir / "backtest.db"), keys=keys)
+    ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    out_path = out_dir / f"backtest_{ts}.json"
+    out_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print(json.dumps(report, indent=2))
+    print(f"Saved: {out_path}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(asyncio.run(_main()))
