@@ -1,0 +1,326 @@
+"""FastAPI entrypoint for Market Mirror with SSE streaming, BYOK security, and comparison APIs."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import uuid
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+from typing import Any, AsyncIterator
+
+from fastapi import FastAPI, Header, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import PlainTextResponse, StreamingResponse
+
+from app.agents.orchestrator import event_bus, execute_run
+from app.config import get_settings
+from app.db import get_db
+from app.providers.llm import BYOKKeys
+from app.schemas import CreateRunRequest, CreateRunResponse, RunSummary
+from app.telemetry import setup_telemetry
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    setup_telemetry()
+    await get_db().init()
+    yield
+
+
+app = FastAPI(title="Market Mirror API", version="0.2.0", lifespan=lifespan)
+_ACTIVE_TASKS: set[asyncio.Task[Any]] = set()
+
+settings = get_settings()
+origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins or ["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/api/health")
+async def health() -> dict[str, str]:
+    return {"status": "ok", "service": "market-mirror"}
+
+
+@app.post("/api/runs", response_model=CreateRunResponse)
+async def create_run(
+    req: CreateRunRequest,
+    x_gemini_key: str | None = Header(default=None),
+    x_groq_key: str | None = Header(default=None),
+) -> CreateRunResponse:
+    """Create a new simulation run and launch the async multi-agent orchestrator."""
+    db = get_db()
+    await db.init()
+
+    run_id = str(uuid.uuid4())
+    created_at = datetime.now(timezone.utc).isoformat()
+    await db.execute(
+        """
+        INSERT INTO runs
+            (id, created_at, company_name, ticker, mode, scenario_text, pasted_context,
+             status, is_prebaked, use_skeptic, blind_personas, as_of_date)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            run_id,
+            created_at,
+            req.company_name,
+            req.ticker.upper() if req.ticker else None,
+            req.mode,
+            req.scenario_text,
+            req.pasted_context,
+            "running",
+            0,
+            1 if req.use_skeptic else 0,
+            1 if req.blind_personas else 0,
+            req.as_of_date,
+        ),
+    )
+
+    # BYOK keys stay strictly in memory for this background task
+    keys = BYOKKeys(
+        gemini_api_key=(x_gemini_key or "").strip(),
+        groq_api_key=(x_groq_key or "").strip(),
+    )
+    task = asyncio.create_task(execute_run(run_id=run_id, req=req, keys=keys, db=db))
+    _ACTIVE_TASKS.add(task)
+    task.add_done_callback(_ACTIVE_TASKS.discard)
+
+    return CreateRunResponse(
+        run_id=run_id,
+        status="running",
+        stream_url=f"/api/runs/{run_id}/stream",
+    )
+
+
+@app.get("/api/runs/{run_id}/stream")
+async def stream_run(run_id: str) -> StreamingResponse:
+    """Stream live SSE events (agent_started, tool_call, critique, revision, round_complete, complete)."""
+    db = get_db()
+    row = await db.fetchone("SELECT id, status FROM runs WHERE id = ?", (run_id,))
+    if not row:
+        raise HTTPException(status_code=404, detail="Run not found")
+
+    async def _event_generator() -> AsyncIterator[str]:
+        past, queue = event_bus.subscribe(run_id)
+        try:
+            for item in past:
+                yield f"event: {item['event']}\ndata: {json.dumps(item['data'])}\n\n"
+                if item["event"] in ("complete", "error"):
+                    return
+
+            if row["status"] in ("completed", "failed") and not past:
+                yield f"event: complete\ndata: {json.dumps({'run_id': run_id, 'status': row['status']})}\n\n"
+                return
+
+            while True:
+                try:
+                    item = await asyncio.wait_for(queue.get(), timeout=20.0)
+                    yield f"event: {item['event']}\ndata: {json.dumps(item['data'])}\n\n"
+                    if item["event"] in ("complete", "error"):
+                        break
+                except asyncio.TimeoutError:
+                    yield ": keep-alive\n\n"
+        finally:
+            event_bus.unsubscribe(run_id, queue)
+
+    return StreamingResponse(_event_generator(), media_type="text/event-stream")
+
+
+@app.get("/api/runs", response_model=list[RunSummary])
+async def list_runs() -> list[RunSummary]:
+    """List saved and pre-baked runs ordered newest first."""
+    db = get_db()
+    await db.init()
+    rows = await db.fetchall("SELECT * FROM runs ORDER BY is_prebaked DESC, created_at DESC LIMIT 50")
+    summaries: list[RunSummary] = []
+    for r in rows:
+        winner = await db.fetchone(
+            "SELECT alignment_json FROM strategies WHERE run_id = ? AND is_winner = 1 LIMIT 1",
+            (r["id"],),
+        )
+        score = None
+        verdict = None
+        if winner and winner.get("alignment_json"):
+            align = json.loads(winner["alignment_json"])
+            score = align.get("combined_alignment_score")
+            verdict = align.get("verdict")
+
+        summaries.append(
+            RunSummary(
+                id=r["id"],
+                created_at=r["created_at"],
+                company_name=r["company_name"],
+                ticker=r["ticker"],
+                mode=r["mode"],
+                scenario_text=r["scenario_text"],
+                status=r["status"],
+                is_prebaked=bool(r["is_prebaked"]),
+                winning_alignment_score=score,
+                verdict=verdict,
+            )
+        )
+    return summaries
+
+
+@app.get("/api/runs/{run_id}")
+async def get_run_detail(run_id: str) -> dict[str, Any]:
+    """Fetch complete persisted run including personas, strategies, reactions, and agent_steps."""
+    db = get_db()
+    run = await db.fetchone("SELECT * FROM runs WHERE id = ?", (run_id,))
+    if not run:
+        raise HTTPException(status_code=404, detail="Run not found")
+
+    personas = await db.fetchall("SELECT * FROM personas WHERE run_id = ?", (run_id,))
+    strategies = await db.fetchall(
+        "SELECT * FROM strategies WHERE run_id = ? ORDER BY round_num ASC",
+        (run_id,),
+    )
+    reactions = await db.fetchall("SELECT * FROM reactions WHERE run_id = ?", (run_id,))
+    steps = await db.fetchall(
+        "SELECT * FROM agent_steps WHERE run_id = ? ORDER BY created_at ASC",
+        (run_id,),
+    )
+
+    return {
+        "disclaimer": "Synthetic simulation only. Not investment advice — outputs are AI-generated behavioral estimates.",
+        "run": {
+            "id": run["id"],
+            "created_at": run["created_at"],
+            "company_name": run["company_name"],
+            "ticker": run["ticker"],
+            "mode": run["mode"],
+            "scenario_text": run["scenario_text"],
+            "status": run["status"],
+            "is_prebaked": bool(run["is_prebaked"]),
+            "trace_id": run["trace_id"],
+            "company_profile": json.loads(run["company_profile_json"]) if run["company_profile_json"] else None,
+            "financial_baseline": json.loads(run["financial_baseline_json"]) if run["financial_baseline_json"] else None,
+            "budget_summary": json.loads(run["budget_summary_json"]) if run["budget_summary_json"] else None,
+            "error_message": run["error_message"],
+        },
+        "personas": [json.loads(p["demographics_json"]) for p in personas],
+        "strategies": [_hydrate_strategy(s) for s in strategies],
+        "reactions": [
+            {
+                "id": rx["id"],
+                "round_num": rx["round_num"],
+                "strategy_id": rx["strategy_id"],
+                "persona_id": rx["persona_id"],
+                "panel_type": rx["panel_type"],
+                "sentiment_score": rx["sentiment_score"],
+                "sentiment_label": rx["sentiment_label"],
+                "action_intent": rx["action_intent"],
+                "willingness_to_pay_delta_pct": rx["willingness_to_pay_delta_pct"],
+                "cited_metrics": json.loads(rx["cited_metrics_json"] or "[]"),
+                "reasoning": rx["reasoning_text"],
+            }
+            for rx in reactions
+        ],
+        "agent_steps": steps,
+    }
+
+
+@app.get("/api/runs/{run_id}/compare")
+async def compare_round0_vs_winner(run_id: str) -> dict[str, Any]:
+    """Compute Round 0 vs. Winning Variant deltas for the Compare Arena."""
+    db = get_db()
+    strategies = await db.fetchall(
+        "SELECT * FROM strategies WHERE run_id = ? ORDER BY round_num ASC",
+        (run_id,),
+    )
+    if not strategies:
+        raise HTTPException(status_code=404, detail="No strategies found for run")
+
+    hydrated = [_hydrate_strategy(s) for s in strategies]
+    round0 = hydrated[0]
+    winner = next((s for s in hydrated if s["is_winner"]), hydrated[-1])
+
+    r0_align = round0.get("alignment") or {}
+    win_align = winner.get("alignment") or {}
+
+    r0_cust = round0.get("customer_metrics") or {}
+    win_cust = winner.get("customer_metrics") or {}
+    r0_inv = round0.get("investor_metrics") or {}
+    win_inv = winner.get("investor_metrics") or {}
+
+    return {
+        "round_0": round0,
+        "winner": winner,
+        "deltas": {
+            "alignment_delta": round(
+                (win_align.get("combined_alignment_score", 0.0) - r0_align.get("combined_alignment_score", 0.0)),
+                2,
+            ),
+            "customer_nps_delta": round(
+                (win_cust.get("nps_score", 0.0) - r0_cust.get("nps_score", 0.0)),
+                2,
+            ),
+            "customer_churn_delta_pct": round(
+                (win_cust.get("churn_or_sell_risk_pct", 0.0) - r0_cust.get("churn_or_sell_risk_pct", 0.0)),
+                2,
+            ),
+            "investor_sentiment_delta": round(
+                (win_inv.get("weighted_sentiment", 0.0) - r0_inv.get("weighted_sentiment", 0.0)),
+                3,
+            ),
+            "improved": (win_align.get("combined_alignment_score", 0.0) > r0_align.get("combined_alignment_score", 0.0)),
+        },
+    }
+
+
+@app.get("/api/runs/{run_id}/export", response_class=PlainTextResponse)
+async def export_markdown_brief(run_id: str) -> PlainTextResponse:
+    """Export an executive Markdown brief with honest simulation disclaimers."""
+    detail = await get_run_detail(run_id)
+    compare = await compare_round0_vs_winner(run_id)
+    run = detail["run"]
+    winner = compare["winner"]
+    deltas = compare["deltas"]
+
+    md = [
+        f"# Market Mirror Strategy Brief — {run['company_name']}",
+        "",
+        "> **Disclaimer:** Synthetic behavioral simulation only. Not investment advice.",
+        "",
+        f"- **Run ID:** `{run['id']}`",
+        f"- **OTel Trace ID:** `{run['trace_id'] or 'N/A'}`",
+        f"- **Mode:** `{run['mode']}` | **Ticker:** `{run['ticker'] or 'Private'}`",
+        "",
+        "## Original Strategy (Round 0)",
+        run["scenario_text"],
+        "",
+        f"## Winning Strategy: {winner['label']} (Round {winner['round_num']})",
+        winner["strategy_text"],
+        "",
+        "### Round 0 vs. Winner Deltas",
+        f"- **Alignment Score Delta:** {deltas['alignment_delta']:+.2f}",
+        f"- **Customer NPS Delta:** {deltas['customer_nps_delta']:+.2f}",
+        f"- **Customer Churn Risk Delta:** {deltas['customer_churn_delta_pct']:+.2f}%",
+        f"- **Investor Weighted Sentiment Delta:** {deltas['investor_sentiment_delta']:+.3f}",
+        f"- **Final Verdict:** {winner.get('alignment', {}).get('verdict', 'N/A')} ({winner.get('alignment', {}).get('quadrant', 'N/A')})",
+    ]
+    return PlainTextResponse(
+        content="\n".join(md),
+        headers={"Content-Disposition": f'attachment; filename="market-mirror-{run_id[:8]}.md"'},
+    )
+
+
+def _hydrate_strategy(row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "round_num": row["round_num"],
+        "label": row["label"],
+        "strategy_text": row["strategy_text"],
+        "rationale": row["rationale"],
+        "customer_metrics": json.loads(row["customer_metrics_json"]) if row["customer_metrics_json"] else None,
+        "investor_metrics": json.loads(row["investor_metrics_json"]) if row["investor_metrics_json"] else None,
+        "alignment": json.loads(row["alignment_json"]) if row["alignment_json"] else None,
+        "themes": json.loads(row["themes_json"]) if row["themes_json"] else [],
+        "is_winner": bool(row["is_winner"]),
+    }
