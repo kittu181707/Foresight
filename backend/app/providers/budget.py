@@ -1,0 +1,76 @@
+"""Dynamic Budget Manager for tracking LLM calls, tokens, and time."""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+
+from app.config import get_settings
+
+
+@dataclass
+class BudgetManager:
+    """Tracks run call/token/time budget and steps down models under pressure."""
+
+    max_calls: int = 36
+    max_tokens: int = 180_000
+    max_duration_sec: float = 180.0
+    calls_used: int = 0
+    tokens_used: int = 0
+    started_at: float = field(default_factory=time.monotonic)
+    downgraded_events: list[str] = field(default_factory=list)
+
+    @property
+    def elapsed_sec(self) -> float:
+        return time.monotonic() - self.started_at
+
+    @property
+    def remaining_calls(self) -> int:
+        return max(0, self.max_calls - self.calls_used)
+
+    @property
+    def pressure_ratio(self) -> float:
+        """Highest utilization ratio across calls, tokens, and elapsed time."""
+        call_ratio = self.calls_used / max(self.max_calls, 1)
+        token_ratio = self.tokens_used / max(self.max_tokens, 1)
+        time_ratio = self.elapsed_sec / max(self.max_duration_sec, 1.0)
+        return max(call_ratio, token_ratio, time_ratio)
+
+    def has_budget(self, min_calls: int = 1) -> bool:
+        return self.remaining_calls >= min_calls and self.tokens_used < self.max_tokens
+
+    def select_model(self, provider: str, task_tier: str = "standard") -> str:
+        """Choose primary or fast/light model depending on task and budget pressure."""
+        settings = get_settings()
+        under_pressure = self.pressure_ratio >= 0.65
+
+        if provider == "gemini":
+            if task_tier == "fast" or under_pressure:
+                if under_pressure and task_tier != "fast":
+                    self.downgraded_events.append(f"Stepped down Gemini -> {settings.gemini_fast_model}")
+                return settings.gemini_fast_model
+            return settings.gemini_primary_model
+
+        if provider == "groq":
+            if task_tier == "fast" or under_pressure:
+                if under_pressure and task_tier != "fast":
+                    self.downgraded_events.append(f"Stepped down Groq -> {settings.groq_fast_model}")
+                return settings.groq_fast_model
+            return settings.groq_primary_model
+
+        return settings.gemini_fast_model
+
+    def record(self, tokens: int = 0) -> None:
+        self.calls_used += 1
+        self.tokens_used += max(0, int(tokens))
+
+    def summary(self) -> dict[str, object]:
+        return {
+            "calls_used": self.calls_used,
+            "max_calls": self.max_calls,
+            "tokens_used": self.tokens_used,
+            "max_tokens": self.max_tokens,
+            "elapsed_sec": round(self.elapsed_sec, 2),
+            "pressure_ratio": round(self.pressure_ratio, 3),
+            "downgrades": self.downgraded_events[-5:],
+        }

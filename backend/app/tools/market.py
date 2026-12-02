@@ -1,0 +1,177 @@
+"""Real market-data tools powered by yfinance with cutoff-date and short-history support."""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import datetime, timedelta
+from typing import Any
+
+import pandas as pd
+import yfinance as yf
+
+from app.schemas import Citation, FinancialBaseline, PeerMultiple
+
+# Default sector peers for instant fallback if yfinance sector lookup is sparse
+DEFAULT_SECTOR_PEERS: dict[str, list[str]] = {
+    "Communication Services": ["NFLX", "DIS", "SPOT", "META", "GOOGL"],
+    "Technology": ["MSFT", "AAPL", "ADBE", "CRM", "NOW"],
+    "Consumer Cyclical": ["AMZN", "TSLA", "NKE", "SBUX", "BKNG"],
+    "Financial Services": ["JPM", "V", "MA", "PYPL", "SQ"],
+    "Healthcare": ["UNH", "JNJ", "LLY", "PFE", "CVS"],
+}
+
+
+def compute_history_returns(hist: pd.DataFrame) -> dict[str, Any]:
+    """Compute bounded price returns and flag short-history tickers (e.g., recent IPOs like ANT)."""
+    if hist is None or hist.empty or "Close" not in hist.columns:
+        return {
+            "current_price": None,
+            "return_7d_pct": None,
+            "return_30d_pct": None,
+            "return_90d_pct": None,
+            "return_1y_pct": None,
+            "history_days": 0,
+            "is_short_history": True,
+            "short_history_note": "No trading price history returned for this symbol.",
+        }
+
+    closes = hist["Close"].dropna()
+    n_days = len(closes)
+    if n_days == 0:
+        return {
+            "current_price": None,
+            "return_7d_pct": None,
+            "return_30d_pct": None,
+            "return_90d_pct": None,
+            "return_1y_pct": None,
+            "history_days": 0,
+            "is_short_history": True,
+            "short_history_note": "No valid closing prices available.",
+        }
+
+    latest = float(closes.iloc[-1])
+
+    def _pct_ago(trading_days: int) -> float | None:
+        if n_days <= trading_days:
+            return None
+        base = float(closes.iloc[-(trading_days + 1)])
+        if base <= 0:
+            return None
+        return round(((latest - base) / base) * 100.0, 2)
+
+    is_short = n_days < 30
+    note = (
+        f"Short trading history ({n_days} trading days available). Long-window returns omitted safely."
+        if is_short
+        else None
+    )
+
+    return {
+        "current_price": round(latest, 2),
+        "return_7d_pct": _pct_ago(5),
+        "return_30d_pct": _pct_ago(21),
+        "return_90d_pct": _pct_ago(63),
+        "return_1y_pct": _pct_ago(250),
+        "history_days": n_days,
+        "is_short_history": is_short,
+        "short_history_note": note,
+    }
+
+
+def _safe_float(val: Any) -> float | None:
+    try:
+        if val is None or pd.isna(val):
+            return None
+        return float(val)
+    except Exception:
+        return None
+
+
+def _fetch_fundamentals_sync(ticker: str, as_of_date: str | None = None) -> FinancialBaseline:
+    clean_ticker = ticker.split(":")[-1].strip().upper()
+    yf_obj = yf.Ticker(clean_ticker)
+
+    info: dict[str, Any] = {}
+    try:
+        info = yf_obj.info or {}
+    except Exception:
+        info = {}
+
+    if as_of_date:
+        end_dt = datetime.fromisoformat(as_of_date) + timedelta(days=1)
+        start_dt = end_dt - timedelta(days=400)
+        hist = yf_obj.history(start=start_dt.strftime("%Y-%m-%d"), end=end_dt.strftime("%Y-%m-%d"))
+    else:
+        hist = yf_obj.history(period="1y")
+
+    ret_stats = compute_history_returns(hist)
+    current_price = ret_stats["current_price"] or _safe_float(info.get("currentPrice"))
+
+    # Note: when as_of_date is supplied for historical backtesting, avoid leaking post-event valuation snapshots
+    is_backtest = bool(as_of_date)
+    citations = [
+        Citation(
+            title=f"Yahoo Finance Market Data ({clean_ticker})",
+            url=f"https://finance.yahoo.com/quote/{clean_ticker}",
+            snippet=(
+                f"Historical prices up to {as_of_date}"
+                if is_backtest
+                else f"Price={current_price}, MarketCap={info.get('marketCap')}, P/E={info.get('trailingPE')}"
+            ),
+            source_type="yfinance",
+        )
+    ]
+
+    return FinancialBaseline(
+        ticker=clean_ticker,
+        as_of_date=as_of_date,
+        currency=str(info.get("currency") or "USD"),
+        current_price=current_price,
+        market_cap=None if is_backtest else _safe_float(info.get("marketCap")),
+        pe_ratio=None if is_backtest else _safe_float(info.get("trailingPE")),
+        forward_pe=None if is_backtest else _safe_float(info.get("forwardPE")),
+        price_to_sales=None if is_backtest else _safe_float(info.get("priceToSalesTrailing12Months")),
+        gross_margin=None if is_backtest else _safe_float(info.get("grossMargins")),
+        operating_margin=None if is_backtest else _safe_float(info.get("operatingMargins")),
+        revenue_growth=None if is_backtest else _safe_float(info.get("revenueGrowth")),
+        return_7d_pct=ret_stats["return_7d_pct"],
+        return_30d_pct=ret_stats["return_30d_pct"],
+        return_90d_pct=ret_stats["return_90d_pct"],
+        return_1y_pct=ret_stats["return_1y_pct"],
+        history_days=ret_stats["history_days"],
+        is_short_history=ret_stats["is_short_history"],
+        short_history_note=ret_stats["short_history_note"],
+        data_citations=citations,
+    )
+
+
+async def fetch_fundamentals(ticker: str, as_of_date: str | None = None) -> FinancialBaseline:
+    """Async wrapper for yfinance fundamentals & price history."""
+    return await asyncio.to_thread(_fetch_fundamentals_sync, ticker, as_of_date)
+
+
+def _fetch_peer_multiples_sync(ticker: str, sector: str = "", limit: int = 3) -> list[PeerMultiple]:
+    clean_ticker = ticker.split(":")[-1].strip().upper()
+    candidates = [t for t in DEFAULT_SECTOR_PEERS.get(sector, ["MSFT", "AAPL", "GOOGL", "NFLX"]) if t != clean_ticker]
+    peers: list[PeerMultiple] = []
+    for sym in candidates[:limit]:
+        try:
+            info = yf.Ticker(sym).info or {}
+            peers.append(
+                PeerMultiple(
+                    ticker=sym,
+                    name=str(info.get("shortName") or sym),
+                    market_cap=_safe_float(info.get("marketCap")),
+                    pe_ratio=_safe_float(info.get("trailingPE")),
+                    price_to_sales=_safe_float(info.get("priceToSalesTrailing12Months")),
+                    revenue_growth=_safe_float(info.get("revenueGrowth")),
+                )
+            )
+        except Exception:
+            continue
+    return peers
+
+
+async def fetch_peer_multiples(ticker: str, sector: str = "", limit: int = 3) -> list[PeerMultiple]:
+    """Fetch valuation multiples for comparable public peers."""
+    return await asyncio.to_thread(_fetch_peer_multiples_sync, ticker, sector, limit)
