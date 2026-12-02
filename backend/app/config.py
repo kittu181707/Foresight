@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     otel_export_console: bool = False
 
     trust_proxy_headers: bool = False
+    trusted_proxy_hops: int = 1
     min_effect_points: float = 3.0
     skeptic_llm_polarization_threshold: float = 0.65
 

@@ -58,13 +58,17 @@ _DUMMY_KEY_TOKENS = {"dummy", "test", "changeme", "none", "null", "placeholder",
 
 
 def get_client_ip(request: Request) -> str:
-    """Resolve client IP, trusting X-Forwarded-For first hop only when configured."""
-    if get_settings().trust_proxy_headers:
+    """Resolve client IP from the RIGHT of X-Forwarded-For using trusted_proxy_hops.
+
+    Never trusts the leftmost client-spoofable entry. Falls back to request.client.host.
+    """
+    cfg = get_settings()
+    if cfg.trust_proxy_headers:
         xff = request.headers.get("x-forwarded-for", "")
-        if xff:
-            first = xff.split(",")[0].strip()
-            if first:
-                return first
+        parts = [p.strip() for p in xff.split(",") if p.strip()]
+        hops = max(1, int(cfg.trusted_proxy_hops))
+        if len(parts) >= hops:
+            return parts[-hops]
     return request.client.host if request.client else "unknown"
 
 
