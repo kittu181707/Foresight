@@ -29,6 +29,8 @@ CREATE TABLE IF NOT EXISTS runs (
     company_profile_json TEXT,
     financial_baseline_json TEXT,
     budget_summary_json TEXT,
+    confirmation_json TEXT,
+    constraint_warning TEXT DEFAULT '',
     error_message TEXT
 );
 
@@ -50,7 +52,11 @@ CREATE TABLE IF NOT EXISTS strategies (
     strategy_text TEXT NOT NULL,
     rationale TEXT DEFAULT '',
     constraint_satisfied INTEGER DEFAULT 1,
+    constraint_status TEXT DEFAULT 'unverified',
     constraint_note TEXT DEFAULT '',
+    covered_persona_ids_json TEXT DEFAULT '[]',
+    coverage_pct REAL DEFAULT 100.0,
+    audit_unresolved INTEGER DEFAULT 0,
     customer_metrics_json TEXT,
     investor_metrics_json TEXT,
     alignment_json TEXT,
@@ -104,8 +110,56 @@ CREATE INDEX IF NOT EXISTS idx_steps_run ON agent_steps(run_id);
 """
 
 
+SCHEMA_VERSION = 2
+
+EXPECTED_COLUMNS: dict[str, dict[str, str]] = {
+    "runs": {
+        "pasted_context": "TEXT DEFAULT ''",
+        "is_prebaked": "INTEGER DEFAULT 0",
+        "use_skeptic": "INTEGER DEFAULT 1",
+        "blind_personas": "INTEGER DEFAULT 1",
+        "as_of_date": "TEXT",
+        "trace_id": "TEXT DEFAULT ''",
+        "company_profile_json": "TEXT",
+        "financial_baseline_json": "TEXT",
+        "budget_summary_json": "TEXT",
+        "confirmation_json": "TEXT",
+        "constraint_warning": "TEXT DEFAULT ''",
+        "error_message": "TEXT",
+    },
+    "strategies": {
+        "rationale": "TEXT DEFAULT ''",
+        "constraint_satisfied": "INTEGER DEFAULT 1",
+        "constraint_status": "TEXT DEFAULT 'unverified'",
+        "constraint_note": "TEXT DEFAULT ''",
+        "covered_persona_ids_json": "TEXT DEFAULT '[]'",
+        "coverage_pct": "REAL DEFAULT 100.0",
+        "audit_unresolved": "INTEGER DEFAULT 0",
+        "customer_metrics_json": "TEXT",
+        "investor_metrics_json": "TEXT",
+        "alignment_json": "TEXT",
+        "themes_json": "TEXT",
+        "is_winner": "INTEGER DEFAULT 0",
+    },
+    "reactions": {
+        "willingness_to_pay_delta_pct": "REAL DEFAULT 0.0",
+        "cited_metrics_json": "TEXT DEFAULT '[]'",
+    },
+    "agent_steps": {
+        "round_num": "INTEGER DEFAULT 0",
+        "tool_name": "TEXT",
+        "input_summary": "TEXT DEFAULT ''",
+        "output_summary": "TEXT DEFAULT ''",
+        "latency_ms": "REAL DEFAULT 0.0",
+        "tokens_used": "INTEGER DEFAULT 0",
+        "model_used": "TEXT DEFAULT ''",
+        "trace_id": "TEXT DEFAULT ''",
+    },
+}
+
+
 class Database:
-    """Async SQLite wrapper with schema bootstrap and helper methods."""
+    """Async SQLite wrapper with schema bootstrap, idempotent migrations, and helper methods."""
 
     def __init__(self, db_path: str | None = None) -> None:
         settings = get_settings()
@@ -115,7 +169,24 @@ class Database:
     async def init(self) -> None:
         async with aiosqlite.connect(self.db_path) as conn:
             await conn.executescript(SCHEMA_SQL)
+            await self._migrate_schema(conn)
             await conn.commit()
+
+    async def _migrate_schema(self, conn: aiosqlite.Connection) -> None:
+        """Idempotently add any missing columns to pre-existing SQLite tables and bump user_version."""
+        async with conn.execute("PRAGMA user_version;") as cur:
+            row = await cur.fetchone()
+            current_version = int(row[0]) if row else 0
+
+        for table_name, columns in EXPECTED_COLUMNS.items():
+            async with conn.execute(f"PRAGMA table_info({table_name});") as cur:
+                existing_cols = {r[1] for r in await cur.fetchall()}
+            for col_name, col_def in columns.items():
+                if col_name not in existing_cols:
+                    await conn.execute(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_def};")
+
+        if current_version < SCHEMA_VERSION:
+            await conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION};")
 
     async def execute(self, query: str, params: tuple[Any, ...] = ()) -> None:
         async with aiosqlite.connect(self.db_path) as conn:

@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     otel_service_name: str = "market-mirror-api"
     otel_export_console: bool = False
 
+    trust_proxy_headers: bool = False
+    min_effect_points: float = 3.0
+    skeptic_llm_polarization_threshold: float = 0.65
+
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,*"
 
 

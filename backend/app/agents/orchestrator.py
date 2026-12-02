@@ -49,6 +49,7 @@ class RunEventBus:
         self._history: OrderedDict[str, list[dict[str, Any]]] = OrderedDict()
         self._max_runs = max_runs
         self._ttl_after_done_sec = ttl_after_done_sec
+        self._cleanup_tasks: set[asyncio.Task[Any]] = set()
 
     def subscribe(self, run_id: str) -> tuple[list[dict[str, Any]], asyncio.Queue[dict[str, Any]]]:
         q: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
@@ -77,7 +78,9 @@ class RunEventBus:
             await q.put(payload)
 
         if event_type in ("complete", "error"):
-            asyncio.create_task(self._cleanup_later(run_id))
+            task = asyncio.create_task(self._cleanup_later(run_id))
+            self._cleanup_tasks.add(task)
+            task.add_done_callback(self._cleanup_tasks.discard)
 
     async def _cleanup_later(self, run_id: str) -> None:
         await asyncio.sleep(self._ttl_after_done_sec)

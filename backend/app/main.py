@@ -53,6 +53,43 @@ async def health() -> dict[str, str]:
     return {"status": "ok", "service": "market-mirror"}
 
 
+_DUMMY_KEY_TOKENS = {"dummy", "test", "changeme", "none", "null", "placeholder", "fake", "xxx"}
+
+
+def get_client_ip(request: Request) -> str:
+    """Resolve client IP, trusting X-Forwarded-For first hop only when configured."""
+    if get_settings().trust_proxy_headers:
+        xff = request.headers.get("x-forwarded-for", "")
+        if xff:
+            first = xff.split(",")[0].strip()
+            if first:
+                return first
+    return request.client.host if request.client else "unknown"
+
+
+def _is_usable_key(key: str | None) -> bool:
+    val = (key or "").strip()
+    if len(val) < 8:
+        return False
+    low = val.lower()
+    return low not in _DUMMY_KEY_TOKENS and not low.startswith("dummy")
+
+
+def is_full_byok(x_gemini_key: str | None, x_groq_key: str | None) -> bool:
+    """Grant higher BYOK tier only when caller provides usable keys for BOTH Gemini and Groq."""
+    return _is_usable_key(x_gemini_key) and _is_usable_key(x_groq_key)
+
+
+def _prune_ip_timestamps(now: float) -> None:
+    """Remove timestamps >= 1h old and delete IP keys whose lists become empty."""
+    for ip in list(_IP_RUN_TIMESTAMPS.keys()):
+        fresh = [ts for ts in _IP_RUN_TIMESTAMPS[ip] if now - ts < 3600.0]
+        if fresh:
+            _IP_RUN_TIMESTAMPS[ip] = fresh
+        else:
+            del _IP_RUN_TIMESTAMPS[ip]
+
+
 @app.post("/api/runs", response_model=CreateRunResponse)
 async def create_run(
     req: CreateRunRequest,
@@ -60,22 +97,23 @@ async def create_run(
     x_gemini_key: str | None = Header(default=None),
     x_groq_key: str | None = Header(default=None),
 ) -> CreateRunResponse:
-    """Create a new simulation run with per-IP rate limiting and concurrency caps."""
+    """Create a new simulation run with proxy-aware per-IP rate limiting and concurrency caps."""
     if len(_ACTIVE_TASKS) >= MAX_CONCURRENT_RUNS:
         raise HTTPException(
             status_code=429,
             detail=f"Server busy ({len(_ACTIVE_TASKS)}/{MAX_CONCURRENT_RUNS} active simulations). Please wait a moment.",
         )
 
-    client_ip = request.client.host if request.client else "unknown"
-    has_byok = bool((x_gemini_key or "").strip() or (x_groq_key or "").strip())
-    limit = MAX_BYOK_RUNS_PER_IP_HOUR if has_byok else MAX_SERVER_RUNS_PER_IP_HOUR
     now = time.time()
-    recent = [ts for ts in _IP_RUN_TIMESTAMPS[client_ip] if now - ts < 3600.0]
+    _prune_ip_timestamps(now)
+    client_ip = get_client_ip(request)
+    full_byok = is_full_byok(x_gemini_key, x_groq_key)
+    limit = MAX_BYOK_RUNS_PER_IP_HOUR if full_byok else MAX_SERVER_RUNS_PER_IP_HOUR
+    recent = _IP_RUN_TIMESTAMPS.get(client_ip, [])
     if len(recent) >= limit:
         raise HTTPException(
             status_code=429,
-            detail="Hourly simulation limit reached for this IP. Pass your own BYOK API key or try again later.",
+            detail="Hourly simulation limit reached for this IP. Pass both BYOK API keys or try again later.",
         )
     recent.append(now)
     _IP_RUN_TIMESTAMPS[client_ip] = recent
