@@ -15,6 +15,8 @@ from groq import PermissionDeniedError as GroqPermissionError
 from groq import RateLimitError as GroqRateLimitError
 from pydantic import ValidationError
 
+from app.providers.budget import BudgetExceeded
+
 T = TypeVar("T")
 
 
@@ -32,9 +34,10 @@ class AsyncTokenBucket:
         self.updated_at = time.monotonic()
         self._lock = asyncio.Lock()
 
-    async def acquire(self, tokens: float = 1.0) -> float:
-        """Wait until `tokens` are available and return wait duration in seconds."""
+    async def acquire(self, tokens: float = 1.0, max_wait_sec: float | None = None) -> float:
+        """Wait until `tokens` are available (bounded by `max_wait_sec`) and return wait duration."""
         waited = 0.0
+        deadline = (time.monotonic() + max_wait_sec) if max_wait_sec is not None else None
         while True:
             async with self._lock:
                 now = time.monotonic()
@@ -46,6 +49,14 @@ class AsyncTokenBucket:
                     return waited
                 deficit = tokens - self.tokens
                 sleep_time = max(0.05, deficit / self.rate_per_sec)
+                if deadline is not None:
+                    remaining = deadline - now
+                    if remaining <= 0.01:
+                        raise BudgetExceeded("Rate-limiter wait would exceed remaining time budget.")
+                    if sleep_time > remaining:
+                        raise BudgetExceeded(
+                            f"Rate-limiter wait ({sleep_time:.2f}s) exceeds remaining budget ({remaining:.2f}s)."
+                        )
             await asyncio.sleep(sleep_time)
             waited += sleep_time
 
@@ -97,6 +108,7 @@ def is_permanent_error(exc: Exception) -> bool:
             json.JSONDecodeError,
             ValueError,
             NonRetryableLLMError,
+            BudgetExceeded,
             GroqAuthError,
             GroqPermissionError,
             GroqBadRequestError,
@@ -117,20 +129,37 @@ async def retry_with_backoff(
     max_retries: int = 3,
     base_delay: float = 0.6,
     timeout_sec: float = 25.0,
+    total_timeout_sec: float | None = None,
+    deadline: float | None = None,
 ) -> T:
-    """Retry transient errors (timeouts, 5xx, connection errors) with exponential backoff + jitter.
+    """Retry transient errors within an enforced overall deadline (attempts + backoff sleeps included)."""
+    eff_deadline = deadline
+    if eff_deadline is None and total_timeout_sec is not None:
+        eff_deadline = time.monotonic() + total_timeout_sec
 
-    Permanent errors (4xx/schema) and 429 rate limits break immediately so the router can fail over.
-    """
     last_exc: Exception | None = None
     for attempt in range(max_retries):
+        attempt_timeout = timeout_sec
+        if eff_deadline is not None:
+            rem = eff_deadline - time.monotonic()
+            if rem <= 0.01:
+                raise asyncio.TimeoutError("Overall retry deadline exceeded.")
+            attempt_timeout = min(timeout_sec, rem)
+
         try:
-            return await asyncio.wait_for(coro_factory(), timeout=timeout_sec)
+            return await asyncio.wait_for(coro_factory(), timeout=attempt_timeout)
         except Exception as exc:
             last_exc = exc
             if is_permanent_error(exc) or is_rate_limit_error(exc) or attempt == max_retries - 1:
                 break
             delay = base_delay * (2**attempt) + random.uniform(0.0, base_delay * 0.5)
+            if eff_deadline is not None:
+                rem_after = eff_deadline - time.monotonic()
+                if rem_after <= 0.05:
+                    break
+                delay = min(delay, rem_after - 0.02)
+                if delay <= 0.0:
+                    break
             await asyncio.sleep(delay)
     assert last_exc is not None
     raise last_exc

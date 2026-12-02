@@ -7,6 +7,7 @@ import uuid
 
 from pydantic import BaseModel
 
+from app.providers.budget import BudgetExceeded
 from app.providers.llm import LLMRouter
 from app.schemas import (
     AlignmentScore,
@@ -96,6 +97,8 @@ async def verify_constraint_satisfaction(
             else:
                 variant.constraint_note = chk.note
             return variant
+        except BudgetExceeded:
+            raise
         except Exception as exc:
             variant.constraint_status = "unverified"
             variant.constraint_note = f"Unverified: LLM constraint check failed ({type(exc).__name__})."

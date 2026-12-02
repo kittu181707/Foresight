@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import time
 import uuid
 from collections import OrderedDict
@@ -324,12 +325,30 @@ async def execute_run(
 
             current_best_variant = round0_variant
 
+            # Compute exact call cost per evaluation from real batch counts + Skeptic + constraint checks
+            panels_to_run = ["customer", "investor"] if req.mode == "dual" else [req.mode]
+            panel_batch_calls = sum(
+                math.ceil(sum(1 for p in personas if p.panel_type == pt) / 8)
+                for pt in panels_to_run
+            )
+            skeptic_calls = len(panels_to_run) if req.use_skeptic else 0
+            constraint_calls = 1 if (req.user_constraint and req.user_constraint.strip()) else 0
+            calls_per_eval = panel_batch_calls + skeptic_calls + constraint_calls
+            confirm_reserve = calls_per_eval * 2
+
             # 4. Closed-Loop Revision Rounds (evaluated on the EXACT SAME personas + paired CI early-stop)
             total_rounds = min(req.max_rounds, 3)
 
             for round_num in range(1, total_rounds):
-                if not llm.budget.has_budget(min_calls=4, min_seconds=12.0):
-                    await emit("warning", {"agent": "Orchestrator", "round": round_num, "message": "Stopped loop due to time/call budget cutoff."})
+                if not llm.budget.has_budget(min_calls=confirm_reserve + calls_per_eval + 1, min_seconds=20.0):
+                    await emit(
+                        "warning",
+                        {
+                            "agent": "Orchestrator",
+                            "round": round_num,
+                            "message": "Stopped revision loop early to reserve budget for confirmation or respect time/call cutoff.",
+                        },
+                    )
                     break
                 if (
                     current_best_variant.alignment
@@ -367,7 +386,15 @@ async def execute_run(
 
                 round_evaluated: list[StrategyVariant] = []
                 for variant in proposed:
-                    if not llm.budget.has_budget(min_calls=2, min_seconds=8.0):
+                    if not llm.budget.has_budget(min_calls=confirm_reserve + calls_per_eval, min_seconds=12.0):
+                        await emit(
+                            "warning",
+                            {
+                                "agent": "Orchestrator",
+                                "round": round_num,
+                                "message": "Skipped remaining variant in round to preserve confirmation budget.",
+                            },
+                        )
                         break
                     evaluated, v_rx = await _evaluate_variant(
                         run_id=run_id,
@@ -403,7 +430,7 @@ async def execute_run(
                     break
                 current_best_variant = round_best
 
-            # 5. Pure Winner Selection + Final Single-Pass Labeling + Confirmation Pass (B3/B4)
+            # 5. Pure Winner Selection + Final Single-Pass Labeling + Like-for-Like Confirmation Pass
             chosen = select_winning_variant(all_variants, min_effect_points=settings.min_effect_points)
             paired_vs_r0 = compute_paired_delta(r0_rx, variant_reactions[chosen.id], personas)
             improved_beyond_noise = (
@@ -424,53 +451,88 @@ async def execute_run(
 
             winner = next(v for v in labeled_variants if v.is_winner)
 
-            # Winner Confirmation Pass (winner's curse check) if budget allows
+            # Winner Confirmation Pass (like-for-like panels + Skeptic + targeted re-run) isolated in its own BudgetExceeded guard
             confirmation: ConfirmationResult | None = None
-            calls_per_eval = 2 if req.mode == "dual" else 1
-            needed_calls = calls_per_eval * (2 if winner.id != round0_variant.id else 1)
+            eval_count = 2 if winner.id != round0_variant.id else 1
+            needed_calls = calls_per_eval * eval_count
             if llm.budget.has_budget(min_calls=needed_calls, min_seconds=12.0):
-                await emit("agent_started", {"agent": "ConfirmationPass", "round": winner.round_num})
-                r0_score_1 = round0_variant.alignment.combined_alignment_score if round0_variant.alignment else 0.0
-                win_score_1 = winner.alignment.combined_alignment_score if winner.alignment else 0.0
+                try:
+                    await emit("agent_started", {"agent": "ConfirmationPass", "round": winner.round_num})
+                    r0_score_1 = round0_variant.alignment.combined_alignment_score if round0_variant.alignment else 0.0
+                    win_score_1 = winner.alignment.combined_alignment_score if winner.alignment else 0.0
 
-                r0_rx_2 = await _run_panels_only(
-                    run_id=run_id, round_num=round0_variant.round_num, personas=personas, mode=req.mode,
-                    company_profile=company_profile, baseline=baseline, strategy_text=round0_variant.strategy_text,
-                    llm=llm, tools=tools, emit=emit, persist_step=persist_step, shuffle_seed=2,
-                )
-                r0_a2 = _analyst_tool_wrapper(r0_rx_2, personas, req.mode)["alignment"]
-                r0_score_2 = r0_a2.combined_alignment_score
-
-                if winner.id == round0_variant.id:
-                    win_score_2 = r0_score_2
-                else:
-                    win_rx_2 = await _run_panels_only(
-                        run_id=run_id, round_num=winner.round_num, personas=personas, mode=req.mode,
-                        company_profile=company_profile, baseline=baseline, strategy_text=winner.strategy_text,
-                        llm=llm, tools=tools, emit=emit, persist_step=persist_step, shuffle_seed=2,
+                    r0_rx_2, _ = await _simulate_and_audit_panels(
+                        run_id=run_id,
+                        round_num=round0_variant.round_num,
+                        variant_label=f"{round0_variant.label} [Confirmation]",
+                        personas=personas,
+                        mode=req.mode,
+                        company_profile=company_profile,
+                        baseline=baseline,
+                        strategy_text=round0_variant.strategy_text,
+                        use_skeptic=req.use_skeptic,
+                        llm=llm,
+                        tools=tools,
+                        emit=emit,
+                        persist_step=persist_step,
+                        log_agent=log_agent,
+                        shuffle_seed=2,
                     )
-                    win_a2 = _analyst_tool_wrapper(win_rx_2, personas, req.mode)["alignment"]
-                    win_score_2 = win_a2.combined_alignment_score
+                    r0_a2 = _analyst_tool_wrapper(r0_rx_2, personas, req.mode)["alignment"]
+                    r0_score_2 = r0_a2.combined_alignment_score
 
-                r0_mean = round((r0_score_1 + r0_score_2) / 2.0, 2)
-                win_mean = round((win_score_1 + win_score_2) / 2.0, 2)
-                conf_delta = round(win_mean - r0_mean, 2)
-                confirmation = ConfirmationResult(
-                    run_count=2,
-                    round0_mean=r0_mean,
-                    winner_mean=win_mean,
-                    confirmed_delta=conf_delta,
-                    confirmed=(winner.id != round0_variant.id and win_mean > r0_mean and conf_delta >= settings.min_effect_points),
-                )
-                await emit(
-                    "tool_result",
-                    {
-                        "agent": "ConfirmationPass",
-                        "tool": "confirmation_pass",
-                        "round": winner.round_num,
-                        "confirmation": confirmation.model_dump(),
-                    },
-                )
+                    if winner.id == round0_variant.id:
+                        win_score_2 = r0_score_2
+                    else:
+                        win_rx_2, _ = await _simulate_and_audit_panels(
+                            run_id=run_id,
+                            round_num=winner.round_num,
+                            variant_label=f"{winner.label} [Confirmation]",
+                            personas=personas,
+                            mode=req.mode,
+                            company_profile=company_profile,
+                            baseline=baseline,
+                            strategy_text=winner.strategy_text,
+                            use_skeptic=req.use_skeptic,
+                            llm=llm,
+                            tools=tools,
+                            emit=emit,
+                            persist_step=persist_step,
+                            log_agent=log_agent,
+                            shuffle_seed=2,
+                        )
+                        win_a2 = _analyst_tool_wrapper(win_rx_2, personas, req.mode)["alignment"]
+                        win_score_2 = win_a2.combined_alignment_score
+
+                    r0_mean = round((r0_score_1 + r0_score_2) / 2.0, 2)
+                    win_mean = round((win_score_1 + win_score_2) / 2.0, 2)
+                    conf_delta = round(win_mean - r0_mean, 2)
+                    confirmation = ConfirmationResult(
+                        run_count=2,
+                        round0_mean=r0_mean,
+                        winner_mean=win_mean,
+                        confirmed_delta=conf_delta,
+                        confirmed=(winner.id != round0_variant.id and win_mean > r0_mean and conf_delta >= settings.min_effect_points),
+                    )
+                    await emit(
+                        "tool_result",
+                        {
+                            "agent": "ConfirmationPass",
+                            "tool": "confirmation_pass",
+                            "round": winner.round_num,
+                            "confirmation": confirmation.model_dump(),
+                        },
+                    )
+                except BudgetExceeded as conf_exc:
+                    confirmation = None
+                    await emit(
+                        "warning",
+                        {
+                            "agent": "ConfirmationPass",
+                            "round": winner.round_num,
+                            "message": f"Confirmation pass hit budget cutoff ({scrub_secrets(str(conf_exc))}); proceeding with unconfirmed (single run) completion.",
+                        },
+                    )
             else:
                 await emit(
                     "warning",
@@ -488,9 +550,13 @@ async def execute_run(
                 )
 
             constraint_warning = ""
-            if req.user_constraint and req.user_constraint.strip() and all(v.constraint_status == "violated" for v in labeled_variants):
-                constraint_warning = "No variant satisfied the constraint"
-                await emit("warning", {"agent": "Orchestrator", "message": constraint_warning})
+            if req.user_constraint and req.user_constraint.strip():
+                if all(v.constraint_status == "violated" for v in labeled_variants):
+                    constraint_warning = "No variant satisfied the constraint"
+                elif winner.constraint_status == "unverified":
+                    constraint_warning = "Winner's constraint could not be verified"
+                if constraint_warning:
+                    await emit("warning", {"agent": "Orchestrator", "message": constraint_warning})
 
             budget_summary = llm.budget.summary()
             await db.execute(
@@ -531,6 +597,7 @@ async def execute_run(
 
             partial_winner: StrategyVariant | None = None
             labeled_partial: list[StrategyVariant] = []
+            constraint_warning = ""
             if all_variants:
                 chosen = select_winning_variant(all_variants, min_effect_points=settings.min_effect_points)
                 for v in all_variants:
@@ -539,11 +606,16 @@ async def execute_run(
                     labeled_partial.append(vc)
                     await db.execute("UPDATE strategies SET is_winner = ? WHERE id = ?", (1 if vc.is_winner else 0, vc.id))
                 partial_winner = next(v for v in labeled_partial if v.is_winner)
+                if req.user_constraint and req.user_constraint.strip():
+                    if all(v.constraint_status == "violated" for v in labeled_partial):
+                        constraint_warning = "No variant satisfied the constraint"
+                    elif partial_winner.constraint_status == "unverified":
+                        constraint_warning = "Winner's constraint could not be verified"
 
             budget_summary = llm.budget.summary()
             await db.execute(
-                "UPDATE runs SET status = ?, budget_summary_json = ?, error_message = ? WHERE id = ?",
-                ("completed", json.dumps(budget_summary), msg, run_id),
+                "UPDATE runs SET status = ?, budget_summary_json = ?, constraint_warning = ?, error_message = ? WHERE id = ?",
+                ("completed", json.dumps(budget_summary), constraint_warning, msg, run_id),
             )
             await emit(
                 "complete",
@@ -552,6 +624,7 @@ async def execute_run(
                     "winner": partial_winner.model_dump() if partial_winner else None,
                     "all_variants": [v.model_dump() for v in labeled_partial],
                     "confirmation": None,
+                    "constraint_warning": constraint_warning,
                     "budget": budget_summary,
                     "trace_id": trace_id,
                 },
@@ -561,6 +634,7 @@ async def execute_run(
                 "winner": partial_winner,
                 "variants": labeled_partial,
                 "confirmation": None,
+                "constraint_warning": constraint_warning,
                 "budget": budget_summary,
             }
 
@@ -608,6 +682,113 @@ async def _run_panels_only(
     return [r for batch in panel_results for r in batch]
 
 
+async def _simulate_and_audit_panels(
+    *,
+    run_id: str,
+    round_num: int,
+    variant_label: str,
+    personas: list[Persona],
+    mode: str,
+    company_profile: Any,
+    baseline: FinancialBaseline,
+    strategy_text: str,
+    use_skeptic: bool,
+    llm: LLMRouter,
+    tools: ToolRegistry,
+    emit: Callable[[str, dict[str, Any]], Awaitable[None]],
+    persist_step: Callable[[AgentStepRecord], Awaitable[None]],
+    log_agent: Callable[..., Awaitable[None]],
+    shuffle_seed: int | None = None,
+) -> tuple[list[PersonaReaction], bool]:
+    """Run panels in parallel, audit each panel separately via Skeptic + targeted re-run + re-audit."""
+    panels_to_run = ["customer", "investor"] if mode == "dual" else [mode]
+
+    await emit("agent_started", {"agent": "Panels", "round": round_num, "variant": variant_label})
+    t0 = time.perf_counter()
+    reactions = await _run_panels_only(
+        run_id=run_id, round_num=round_num, personas=personas, mode=mode,
+        company_profile=company_profile, baseline=baseline, strategy_text=strategy_text,
+        llm=llm, tools=tools, emit=emit, persist_step=persist_step, shuffle_seed=shuffle_seed,
+    )
+    await log_agent(
+        "Panels",
+        round_num,
+        f"variant={variant_label}",
+        f"Collected {len(reactions)}/{len(personas)} reactions",
+        (time.perf_counter() - t0) * 1000.0,
+    )
+
+    audit_unresolved = False
+    if use_skeptic:
+        await emit("agent_started", {"agent": "Skeptic", "round": round_num, "variant": variant_label})
+        for p_type in panels_to_run:
+            t0 = time.perf_counter()
+            panel_rx = [r for r in reactions if r.panel_type == p_type]
+            critique = await audit_reactions(
+                panel_rx,
+                baseline,
+                panel_type=p_type,  # type: ignore[arg-type]
+                llm=llm,
+                use_llm_critique=True,
+                emit_event=emit,
+                round_num=round_num,
+            )
+
+            if not critique.passed and llm.budget.has_budget(min_calls=1, min_seconds=5.0):
+                rejected_set = set(critique.rejected_persona_ids)
+                panel_personas = [p for p in personas if p.panel_type == p_type]
+                retry_personas = [p for p in panel_personas if p.id in rejected_set] or panel_personas[:6]
+                fixed = await simulate_panel_batches(
+                    run_id=run_id,
+                    round_num=round_num,
+                    panel_type=p_type,  # type: ignore[arg-type]
+                    personas=retry_personas,
+                    company_profile=company_profile,
+                    baseline=baseline,
+                    strategy_text=strategy_text,
+                    llm=llm,
+                    tools=tools,
+                    emit_event=emit,
+                    persist_step=persist_step,
+                    extra_guidance=critique.summary,
+                    shuffle_seed=shuffle_seed,
+                )
+                fixed_map = {r.persona_id: r for r in fixed}
+                reactions = [fixed_map.get(r.persona_id, r) for r in reactions]
+
+                patched_rx = [r for r in reactions if r.panel_type == p_type]
+                re_critique = await audit_reactions(
+                    patched_rx,
+                    baseline,
+                    panel_type=p_type,  # type: ignore[arg-type]
+                    llm=llm,
+                    use_llm_critique=False,
+                )
+                critique.re_audit_passed = re_critique.passed
+                if not re_critique.passed:
+                    audit_unresolved = True
+                critique.summary = f"{critique.summary} | Re-audit: {'PASSED' if re_critique.passed else re_critique.summary}"
+
+            await log_agent(
+                "Skeptic",
+                round_num,
+                f"panel={p_type}, count={len(panel_rx)}",
+                critique.summary,
+                (time.perf_counter() - t0) * 1000.0,
+            )
+            await emit(
+                "critique",
+                {
+                    "round": round_num,
+                    "variant": variant_label,
+                    "audit_unresolved": audit_unresolved,
+                    **critique.model_dump(),
+                },
+            )
+
+    return reactions, audit_unresolved
+
+
 async def _evaluate_variant(
     *,
     run_id: str,
@@ -624,92 +805,23 @@ async def _evaluate_variant(
     persist_step: Callable[[AgentStepRecord], Awaitable[None]],
     log_agent: Callable[..., Awaitable[None]],
 ) -> tuple[StrategyVariant, list[PersonaReaction]]:
-    """Run panels in parallel, audit each panel separately via Skeptic + re-audit, and run deterministic Analyst."""
-    panels_to_run = ["customer", "investor"] if mode == "dual" else [mode]
-
-    await emit("agent_started", {"agent": "Panels", "round": variant.round_num, "variant": variant.label})
-    t0 = time.perf_counter()
-    reactions = await _run_panels_only(
-        run_id=run_id, round_num=variant.round_num, personas=personas, mode=mode,
-        company_profile=company_profile, baseline=baseline, strategy_text=variant.strategy_text,
-        llm=llm, tools=tools, emit=emit, persist_step=persist_step,
+    """Run panels + Skeptic audit and deterministic Analyst, then persist variant and reactions."""
+    reactions, audit_unresolved = await _simulate_and_audit_panels(
+        run_id=run_id,
+        round_num=variant.round_num,
+        variant_label=variant.label,
+        personas=personas,
+        mode=mode,
+        company_profile=company_profile,
+        baseline=baseline,
+        strategy_text=variant.strategy_text,
+        use_skeptic=use_skeptic,
+        llm=llm,
+        tools=tools,
+        emit=emit,
+        persist_step=persist_step,
+        log_agent=log_agent,
     )
-    await log_agent(
-        "Panels",
-        variant.round_num,
-        f"variant={variant.label}",
-        f"Collected {len(reactions)}/{len(personas)} reactions",
-        (time.perf_counter() - t0) * 1000.0,
-    )
-
-    # Per-panel Skeptic Audit + targeted re-run + mandatory re-audit
-    audit_unresolved = False
-    if use_skeptic:
-        await emit("agent_started", {"agent": "Skeptic", "round": variant.round_num, "variant": variant.label})
-        for p_type in panels_to_run:
-            t0 = time.perf_counter()
-            panel_rx = [r for r in reactions if r.panel_type == p_type]
-            critique = await audit_reactions(
-                panel_rx,
-                baseline,
-                panel_type=p_type,  # type: ignore[arg-type]
-                llm=llm,
-                use_llm_critique=True,
-                emit_event=emit,
-                round_num=variant.round_num,
-            )
-
-            if not critique.passed and llm.budget.has_budget(min_calls=1, min_seconds=5.0):
-                rejected_set = set(critique.rejected_persona_ids)
-                panel_personas = [p for p in personas if p.panel_type == p_type]
-                retry_personas = [p for p in panel_personas if p.id in rejected_set] or panel_personas[:6]
-                fixed = await simulate_panel_batches(
-                    run_id=run_id,
-                    round_num=variant.round_num,
-                    panel_type=p_type,  # type: ignore[arg-type]
-                    personas=retry_personas,
-                    company_profile=company_profile,
-                    baseline=baseline,
-                    strategy_text=variant.strategy_text,
-                    llm=llm,
-                    tools=tools,
-                    emit_event=emit,
-                    persist_step=persist_step,
-                    extra_guidance=critique.summary,
-                )
-                fixed_map = {r.persona_id: r for r in fixed}
-                reactions = [fixed_map.get(r.persona_id, r) for r in reactions]
-
-                # Re-audit the patched panel
-                patched_rx = [r for r in reactions if r.panel_type == p_type]
-                re_critique = await audit_reactions(
-                    patched_rx,
-                    baseline,
-                    panel_type=p_type,  # type: ignore[arg-type]
-                    llm=llm,
-                    use_llm_critique=False,
-                )
-                critique.re_audit_passed = re_critique.passed
-                if not re_critique.passed:
-                    audit_unresolved = True
-                critique.summary = f"{critique.summary} | Re-audit: {'PASSED' if re_critique.passed else re_critique.summary}"
-
-            await log_agent(
-                "Skeptic",
-                variant.round_num,
-                f"panel={p_type}, count={len(panel_rx)}",
-                critique.summary,
-                (time.perf_counter() - t0) * 1000.0,
-            )
-            await emit(
-                "critique",
-                {
-                    "round": variant.round_num,
-                    "variant": variant.label,
-                    "audit_unresolved": audit_unresolved,
-                    **critique.model_dump(),
-                },
-            )
 
     # Track coverage per variant (B1)
     covered_ids = sorted({r.persona_id for r in reactions})

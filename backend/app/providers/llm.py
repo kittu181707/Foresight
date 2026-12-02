@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import json
-from dataclasses import dataclass
+import time
+from dataclasses import dataclass, field
 from typing import Any, TypeVar
 
 from google import genai
@@ -54,6 +55,9 @@ class LLMRouter:
             "gemini": AsyncTokenBucket(settings.gemini_rpm_limit),
             "groq": AsyncTokenBucket(settings.groq_rpm_limit),
         }
+        self.provider_calls: dict[str, int] = {"gemini": 0, "groq": 0}
+        self.rate_limit_hits: int = 0
+        self.failover_count: int = 0
 
     def _resolve_key(self, provider: str) -> str:
         settings = get_settings()
@@ -98,16 +102,18 @@ class LLMRouter:
             )
 
         async def _invoke_provider(provider: str) -> LLMCallResult:
-            if not self.budget.has_budget(min_calls=1, min_seconds=1.0):
+            if not self.budget.has_budget(min_calls=1, min_seconds=0.5):
                 self.budget.partial = True
                 raise BudgetExceeded("Time or call budget exhausted mid-routing.")
             model = self.budget.select_model(provider, task_tier=task_tier)
-            call_timeout = min(25.0, max(1.0, self.budget.remaining_seconds))
+            call_cap = min(25.0, max(0.1, self.budget.remaining_seconds))
+            deadline = time.monotonic() + call_cap
             with traced_span(
                 f"llm.{provider}.generate_structured",
                 {"llm.provider": provider, "llm.model": model, "llm.schema": response_model.__name__},
             ):
-                await self._limiters[provider].acquire()
+                await self._limiters[provider].acquire(max_wait_sec=self.budget.remaining_seconds)
+                rem_after_limiter = max(0.05, deadline - time.monotonic())
                 if provider == "gemini":
                     result = await retry_with_backoff(
                         lambda: self._call_gemini(
@@ -119,7 +125,8 @@ class LLMRouter:
                             use_google_search=use_google_search,
                             temperature=temperature,
                         ),
-                        timeout_sec=call_timeout,
+                        timeout_sec=rem_after_limiter,
+                        deadline=deadline,
                     )
                 else:
                     result = await retry_with_backoff(
@@ -131,8 +138,10 @@ class LLMRouter:
                             response_model=response_model,
                             temperature=temperature,
                         ),
-                        timeout_sec=call_timeout,
+                        timeout_sec=rem_after_limiter,
+                        deadline=deadline,
                     )
+                self.provider_calls[provider] = self.provider_calls.get(provider, 0) + 1
                 self.budget.record(result.tokens_used)
                 return result
 
@@ -143,12 +152,19 @@ class LLMRouter:
             try:
                 return await _invoke_provider(provider)
             except BudgetExceeded:
+                self.budget.partial = True
                 raise
             except Exception as exc:
                 last_error = exc
-                if idx == 0 and is_rate_limit_error(exc):
-                    first_rate_limit = (provider, extract_retry_after_seconds(exc, cap_seconds=10.0))
-                # Fail over immediately to next provider
+                if is_rate_limit_error(exc):
+                    self.rate_limit_hits += 1
+                    if idx == 0:
+                        first_rate_limit = (provider, extract_retry_after_seconds(exc, cap_seconds=10.0))
+                if idx + 1 < len(providers):
+                    self.failover_count += 1
+                if not self.budget.has_budget(min_calls=1, min_seconds=0.5):
+                    self.budget.partial = True
+                    raise BudgetExceeded("Budget exhausted during provider failover.") from exc
                 continue
 
         # Only retry the first rate-limited provider AFTER fallback provider(s) also failed
@@ -160,6 +176,9 @@ class LLMRouter:
             if self.budget.has_budget(min_calls=1, min_seconds=1.0):
                 try:
                     return await _invoke_provider(first_provider)
+                except BudgetExceeded:
+                    self.budget.partial = True
+                    raise
                 except Exception as exc:
                     last_error = exc
 
