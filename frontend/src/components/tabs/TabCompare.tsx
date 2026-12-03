@@ -11,9 +11,10 @@ import {
 } from "recharts";
 import { downloadRunExport } from "../../api/client";
 import { useMarketMirrorStore } from "../../store/useMarketMirrorStore";
+import { VerdictPanel } from "../VerdictPanel";
+import { assessVerdictReliability, RELIABILITY_LABEL } from "../../utils/verdictReliability";
 
 export function TabCompare() {
-  const engineMode = useMarketMirrorStore((s) => s.engineMode);
   const runId = useMarketMirrorStore((s) => s.runId);
   const companyName = useMarketMirrorStore((s) => s.companyName);
   const variants = useMarketMirrorStore((s) => s.variants);
@@ -32,16 +33,24 @@ export function TabCompare() {
   }
 
   const handleDownloadBrief = async () => {
-    const isSandbox = Boolean((runId && runId.startsWith("sandbox-")) || engineMode === "sandbox");
+    const isSandbox = Boolean(runId && runId.startsWith("sandbox-"));
     let mdText = "";
     if (!isSandbox && runId) {
-      mdText = await downloadRunExport(runId);
-    } else {
+      try {
+        mdText = await downloadRunExport(runId);
+      } catch {
+        mdText = ""; // backend unavailable (e.g. static pre-recorded run): build the brief client-side below
+      }
+    }
+    if (!mdText) {
+      const reliability = assessVerdictReliability(compare, confirmation);
       mdText = [
         `# Market Mirror Strategy Brief — ${companyName}`,
         "",
-        "> **SAMPLE DATA — zero-token sandbox, not a real simulation.**",
-        "> **Disclaimer:** Synthetic behavioral simulation only. Not investment advice.",
+        isSandbox
+          ? "> **SAMPLE DATA — zero-token sandbox, not a real simulation.**"
+          : "> **Pre-recorded real run** (exported client-side from saved results).",
+        "> **Disclaimer:** Synthetic behavioral simulation only. Hypothesis, not a forecast. Not investment advice. Scenario is hypothetical.",
         "",
         `## Round 0: ${round0.label}`,
         round0.strategy_text,
@@ -49,7 +58,8 @@ export function TabCompare() {
         `## Winning Strategy: ${winner.label} (Round ${winner.round_num})`,
         winner.strategy_text,
         "",
-        `- **Final Verdict:** ${winner.alignment?.verdict} (${winner.alignment?.quadrant})`,
+        `- **Model verdict:** ${winner.alignment?.verdict} (${winner.alignment?.quadrant})`,
+        `- **Verdict reliability:** ${RELIABILITY_LABEL[reliability.status]} — ${reliability.summary}`,
         `- **Paired Delta:** ${compare ? `${compare.deltas.paired_delta >= 0 ? "+" : ""}${compare.deltas.paired_delta} (95% CI [${compare.deltas.paired_ci_low}, ${compare.deltas.paired_ci_high}])` : "N/A"}`,
         `- **Confirmation:** ${confirmation ? `2-run confirmed_delta=${confirmation.confirmed_delta}` : "unconfirmed (single run)"}`,
       ].join("\n");
@@ -93,12 +103,14 @@ export function TabCompare() {
         </div>
       )}
 
+      <VerdictPanel />
+
       {/* Brushed Metallic Verdict Banner */}
       <div className="metallic-surface flex flex-wrap items-center justify-between gap-4 rounded-2xl p-6 sm:p-7">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full bg-zinc-100 px-3 py-0.5 text-[10px] font-semibold tracking-wider text-zinc-950 uppercase">
-              Verdict: {winner.alignment?.verdict || "N/A"}
+              Model verdict: {winner.alignment?.verdict || "N/A"}
             </span>
             <span className="rounded-full border border-white/15 bg-black px-3 py-0.5 text-[11px] text-zinc-200">
               {winner.alignment?.quadrant}

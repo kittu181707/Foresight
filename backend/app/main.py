@@ -22,6 +22,7 @@ from app.db import get_db
 from app.providers.llm import BYOKKeys
 from app.schemas import CreateRunRequest, CreateRunResponse, Persona, PersonaReaction, RunSummary
 from app.telemetry import setup_telemetry
+from app.verdict_reliability import RUN_VARIANCE_REFERENCE, assess_verdict_reliability
 
 
 @asynccontextmanager
@@ -350,12 +351,22 @@ async def compare_round0_vs_winner(run_id: str) -> dict[str, Any]:
     confirmation = json.loads(run_row["confirmation_json"]) if (run_row and run_row.get("confirmation_json")) else None
     constraint_warning = run_row.get("constraint_warning", "") if run_row else ""
 
+    reliability = assess_verdict_reliability(
+        winner_is_round0=winner["id"] == round0["id"],
+        improved_beyond_noise=improved_beyond_noise,
+        confirmation=confirmation,
+        audit_unresolved=bool(winner.get("audit_unresolved", False)),
+        constraint_status=winner.get("constraint_status"),
+    )
+
     return {
         "round_0": round0,
         "winner": winner,
         "winner_audit_unresolved": bool(winner.get("audit_unresolved", False)),
         "confirmation": confirmation,
         "constraint_warning": constraint_warning,
+        "verdict_reliability": reliability,
+        "run_variance_reference": RUN_VARIANCE_REFERENCE,
         "deltas": {
             "paired_n": paired["paired_n"],
             "paired_delta": paired["paired_delta"],
@@ -421,6 +432,18 @@ async def export_markdown_brief(run_id: str) -> PlainTextResponse:
         md.append(f"- **Constraint Warning:** {compare['constraint_warning']}")
     if winner.get("audit_unresolved"):
         md.append("- **Audit Warning:** Skeptic re-audit remained unresolved on this variant.")
+    reliability = compare.get("verdict_reliability") or {}
+    if reliability:
+        md.append(f"- **Verdict reliability:** {str(reliability.get('status', '')).upper()} — {reliability.get('summary', '')}")
+        for reason in reliability.get("reasons", []):
+            md.append(f"  - {reason}")
+    variance_ref = compare.get("run_variance_reference") or {}
+    if variance_ref:
+        md.append(
+            f"- **Run-to-run noise reference:** {variance_ref.get('company')} n={variance_ref.get('n_runs')}: "
+            f"alignment SD {variance_ref.get('std_alignment_score')} pts, verdict stability {variance_ref.get('verdict_stability_pct')}% "
+            f"({variance_ref.get('source')})"
+        )
 
     md.extend([
         "",

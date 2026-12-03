@@ -1,5 +1,6 @@
 import { Activity, ArrowLeft, BarChart3, Building2, GitCompare, Users } from "lucide-react";
 import { useMarketMirrorStore, type DashboardTab } from "../store/useMarketMirrorStore";
+import { ExampleRuns } from "./ExampleRuns";
 import { SandboxBanner } from "./SandboxBanner";
 import { TabActivity } from "./tabs/TabActivity";
 import { TabCompare } from "./tabs/TabCompare";
@@ -7,12 +8,13 @@ import { TabIntel } from "./tabs/TabIntel";
 import { TabMetrics } from "./tabs/TabMetrics";
 import { TabPanels } from "./tabs/TabPanels";
 
+// Result first: the answer is what most viewers want; the rest is "how it got there".
 const TABS: { id: DashboardTab; label: string; icon: typeof Activity }[] = [
-  { id: "activity", label: "Agent Activity", icon: Activity },
-  { id: "intel", label: "Intel & TradingView", icon: Building2 },
+  { id: "compare", label: "Result", icon: GitCompare },
+  { id: "activity", label: "Watch the Agents", icon: Activity },
   { id: "panels", label: "Customer & Investor Panels", icon: Users },
   { id: "metrics", label: "Metrics & Clusters", icon: BarChart3 },
-  { id: "compare", label: "Alignment & Compare", icon: GitCompare },
+  { id: "intel", label: "Intel & TradingView", icon: Building2 },
 ];
 
 export function DashboardScreen() {
@@ -45,6 +47,9 @@ export function DashboardScreen() {
             <span className="rounded-full border border-white/15 bg-black px-2.5 py-0.5 text-[10px] text-zinc-300">
               Synthetic Simulation
             </span>
+            <span className="rounded-full border border-white/15 bg-black px-2.5 py-0.5 text-[10px] text-zinc-300">
+              Hypothetical scenario — not a company announcement
+            </span>
             {mode !== "customer" && (
               <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[10px] text-amber-300">
                 Not investment advice
@@ -61,9 +66,12 @@ export function DashboardScreen() {
       <SandboxBanner />
 
       {errorMessage && (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-xs text-rose-200">
-          {errorMessage}
-        </div>
+        <>
+          <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-xs text-rose-200">
+            {errorMessage}
+          </div>
+          <ExampleRuns fallbackReason="This live run did not finish (provider quota, timeout or an error). You can still explore a real recorded run." />
+        </>
       )}
 
       {/* Pill Tab Navigation */}

@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { ArrowRight, Layers, ShieldCheck, TrendingUp, Users } from "lucide-react";
 import { runLiveSimulation } from "../api/liveRunner";
+import { ExampleRuns } from "./ExampleRuns";
 import { useMarketMirrorStore } from "../store/useMarketMirrorStore";
 import type { SimulationMode } from "../types/api";
 import { runSandboxSimulation, SANDBOX_PRESETS, type SandboxPreset } from "../utils/sandboxSimulator";
@@ -134,6 +135,9 @@ export function SetupScreen() {
           </div>
         </div>
       </section>
+
+      {/* Real pre-recorded runs: works with no backend and no API key */}
+      <ExampleRuns fallbackReason={error ? `Live run could not start: ${error}` : null} />
 
       {/* Preset Scenarios */}
       <section className="space-y-3">
