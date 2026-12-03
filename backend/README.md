@@ -20,9 +20,9 @@ cp .env.example .env
 pytest tests/ -v
 ```
 
-## Running the Live Smoke Test (`ANT`)
+## Running the Live Smoke Test (`ANT` / Anthropic)
 
-Requires at least one real key (`GEMINI_API_KEY` and/or `GROQ_API_KEY`) in `backend/.env` or your shell environment. Runs a real dual-lens simulation against ticker `ANT` with no mocks and saves a timestamped JSON report under `evals/results/` (gitignored):
+Requires at least one real key (`GEMINI_API_KEY` and/or `GROQ_API_KEY`) in `backend/.env` or your shell environment. Runs a real dual-lens simulation against ticker `ANT` (Anthropic, Nasdaq IPO Nov 19, 2026) with no mocks, saving a report under `evals/results/` (gitignored) and `evals/reports/smoke_ant.json`:
 
 ```bash
 # Windows PowerShell

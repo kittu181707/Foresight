@@ -1,5 +1,6 @@
 import { Activity, ArrowLeft, BarChart3, Building2, GitCompare, Users } from "lucide-react";
 import { useMarketMirrorStore, type DashboardTab } from "../store/useMarketMirrorStore";
+import { SandboxBanner } from "./SandboxBanner";
 import { TabActivity } from "./tabs/TabActivity";
 import { TabCompare } from "./tabs/TabCompare";
 import { TabIntel } from "./tabs/TabIntel";
@@ -56,6 +57,8 @@ export function DashboardScreen() {
           <p className="mt-1 line-clamp-2 max-w-3xl text-xs text-zinc-400">{scenarioText}</p>
         </div>
       </div>
+
+      <SandboxBanner />
 
       {errorMessage && (
         <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-xs text-rose-200">

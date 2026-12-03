@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any, TypeVar
@@ -17,12 +19,14 @@ from app.config import get_settings
 from app.providers.budget import BudgetExceeded, BudgetManager
 from app.providers.rate_limiter import (
     AsyncTokenBucket,
+    classify_llm_error,
     extract_retry_after_seconds,
     is_rate_limit_error,
     retry_with_backoff,
 )
-from app.telemetry import traced_span
+from app.telemetry import scrub_secrets, traced_span
 
+logger = logging.getLogger(__name__)
 T = TypeVar("T", bound=BaseModel)
 
 
@@ -58,6 +62,40 @@ class LLMRouter:
         self.provider_calls: dict[str, int] = {"gemini": 0, "groq": 0}
         self.rate_limit_hits: int = 0
         self.failover_count: int = 0
+        self.call_logs: list[dict[str, Any]] = []
+
+    def _record_call_log(
+        self,
+        *,
+        provider: str,
+        model: str,
+        schema_name: str,
+        latency_ms: float,
+        outcome: str,
+        failure_class: str | None = None,
+        error_summary: str = "",
+    ) -> None:
+        safe_summary = scrub_secrets(error_summary)[:180] if error_summary else ""
+        entry = {
+            "provider": provider,
+            "model": model,
+            "schema": schema_name,
+            "latency_ms": round(latency_ms, 2),
+            "outcome": outcome,
+            "failure_class": failure_class,
+            "error_summary": safe_summary,
+        }
+        self.call_logs.append(entry)
+        if outcome == "success":
+            logger.info(
+                "llm_call provider=%s model=%s schema=%s latency_ms=%.1f outcome=success",
+                provider, model, schema_name, latency_ms,
+            )
+        else:
+            logger.warning(
+                "llm_call provider=%s model=%s schema=%s latency_ms=%.1f outcome=failed failure_class=%s err=%s",
+                provider, model, schema_name, latency_ms, failure_class, safe_summary,
+            )
 
     def _resolve_key(self, provider: str) -> str:
         settings = get_settings()
@@ -108,42 +146,70 @@ class LLMRouter:
             model = self.budget.select_model(provider, task_tier=task_tier)
             call_cap = min(25.0, max(0.1, self.budget.remaining_seconds))
             deadline = time.monotonic() + call_cap
+            t_attempt = time.perf_counter()
             with traced_span(
                 f"llm.{provider}.generate_structured",
                 {"llm.provider": provider, "llm.model": model, "llm.schema": response_model.__name__},
-            ):
-                await self._limiters[provider].acquire(max_wait_sec=self.budget.remaining_seconds)
-                rem_after_limiter = max(0.05, deadline - time.monotonic())
-                if provider == "gemini":
-                    result = await retry_with_backoff(
-                        lambda: self._call_gemini(
-                            api_key=self._resolve_key("gemini"),
-                            model=model,
-                            system_prompt=system_prompt,
-                            user_prompt=user_prompt,
-                            response_model=response_model,
-                            use_google_search=use_google_search,
-                            temperature=temperature,
-                        ),
-                        timeout_sec=rem_after_limiter,
-                        deadline=deadline,
+            ) as span:
+                try:
+                    await self._limiters[provider].acquire(max_wait_sec=self.budget.remaining_seconds)
+                    rem_after_limiter = max(0.05, deadline - time.monotonic())
+                    if provider == "gemini":
+                        result = await retry_with_backoff(
+                            lambda: self._call_gemini(
+                                api_key=self._resolve_key("gemini"),
+                                model=model,
+                                system_prompt=system_prompt,
+                                user_prompt=user_prompt,
+                                response_model=response_model,
+                                use_google_search=use_google_search,
+                                temperature=temperature,
+                            ),
+                            timeout_sec=rem_after_limiter,
+                            deadline=deadline,
+                        )
+                    else:
+                        result = await retry_with_backoff(
+                            lambda: self._call_groq(
+                                api_key=self._resolve_key("groq"),
+                                model=model,
+                                system_prompt=system_prompt,
+                                user_prompt=user_prompt,
+                                response_model=response_model,
+                                temperature=temperature,
+                            ),
+                            timeout_sec=rem_after_limiter,
+                            deadline=deadline,
+                        )
+                    elapsed_ms = (time.perf_counter() - t_attempt) * 1000.0
+                    span.set_attribute("llm.outcome", "success")
+                    span.set_attribute("llm.latency_ms", round(elapsed_ms, 2))
+                    self._record_call_log(
+                        provider=provider,
+                        model=result.model,
+                        schema_name=response_model.__name__,
+                        latency_ms=elapsed_ms,
+                        outcome="success",
                     )
-                else:
-                    result = await retry_with_backoff(
-                        lambda: self._call_groq(
-                            api_key=self._resolve_key("groq"),
-                            model=model,
-                            system_prompt=system_prompt,
-                            user_prompt=user_prompt,
-                            response_model=response_model,
-                            temperature=temperature,
-                        ),
-                        timeout_sec=rem_after_limiter,
-                        deadline=deadline,
+                    self.provider_calls[provider] = self.provider_calls.get(provider, 0) + 1
+                    self.budget.record(result.tokens_used, model=result.model)
+                    return result
+                except Exception as exc:
+                    elapsed_ms = (time.perf_counter() - t_attempt) * 1000.0
+                    f_class = classify_llm_error(exc)
+                    span.set_attribute("llm.outcome", "failed")
+                    span.set_attribute("llm.failure_class", f_class)
+                    span.set_attribute("llm.latency_ms", round(elapsed_ms, 2))
+                    self._record_call_log(
+                        provider=provider,
+                        model=model,
+                        schema_name=response_model.__name__,
+                        latency_ms=elapsed_ms,
+                        outcome="failed",
+                        failure_class=f_class,
+                        error_summary=f"{type(exc).__name__}: {exc}",
                     )
-                self.provider_calls[provider] = self.provider_calls.get(provider, 0) + 1
-                self.budget.record(result.tokens_used)
-                return result
+                    raise
 
         last_error: Exception | None = None
         first_rate_limit: tuple[str, float | None] | None = None
@@ -197,30 +263,47 @@ class LLMRouter:
         temperature: float,
     ) -> LLMCallResult:
         def _sync_call() -> LLMCallResult:
-            client = genai.Client(api_key=api_key)
-            tools = [genai_types.Tool(google_search=genai_types.GoogleSearch())] if use_google_search else None
-            config_kwargs: dict[str, Any] = {
-                "system_instruction": system_prompt,
-                "temperature": temperature,
-            }
-            if tools:
-                config_kwargs["tools"] = tools
-                # When google_search tool is attached, ask for JSON in prompt and parse cleanly
-                prompt_text = (
-                    f"{user_prompt}\n\n"
-                    f"Return ONLY valid JSON matching this schema:\n"
-                    f"{json.dumps(response_model.model_json_schema())}"
-                )
-            else:
-                config_kwargs["response_mime_type"] = "application/json"
-                config_kwargs["response_schema"] = response_model
-                prompt_text = user_prompt
+            client = genai.Client(api_key=api_key, http_options={"timeout": 20000})
 
-            resp = client.models.generate_content(
-                model=model,
-                contents=prompt_text,
-                config=genai_types.GenerateContentConfig(**config_kwargs),
-            )
+            def _invoke_once(with_search: bool) -> Any:
+                config_kwargs: dict[str, Any] = {
+                    "system_instruction": system_prompt,
+                    "temperature": temperature,
+                }
+                if with_search:
+                    config_kwargs["tools"] = [genai_types.Tool(google_search=genai_types.GoogleSearch())]
+                    prompt_text = (
+                        f"{user_prompt}\n\n"
+                        f"Return ONLY valid JSON matching this schema:\n"
+                        f"{json.dumps(response_model.model_json_schema())}"
+                    )
+                else:
+                    config_kwargs["response_mime_type"] = "application/json"
+                    config_kwargs["response_schema"] = response_model
+                    prompt_text = user_prompt
+
+                return client.models.generate_content(
+                    model=model,
+                    contents=prompt_text,
+                    config=genai_types.GenerateContentConfig(**config_kwargs),
+                )
+
+            if use_google_search:
+                try:
+                    resp = _invoke_once(True)
+                except Exception as gs_exc:
+                    if is_rate_limit_error(gs_exc) or "quota" in str(gs_exc).lower():
+                        logger.warning(
+                            "gemini_search_grounding_fallback model=%s err=%s",
+                            model,
+                            scrub_secrets(str(gs_exc))[:140],
+                        )
+                        resp = _invoke_once(False)
+                    else:
+                        raise
+            else:
+                resp = _invoke_once(False)
+
             raw_text = _extract_json_text(resp.text or "")
             parsed = response_model.model_validate_json(raw_text)
             usage = getattr(resp, "usage_metadata", None)
@@ -240,7 +323,7 @@ class LLMRouter:
         temperature: float,
     ) -> LLMCallResult:
         client = AsyncGroq(api_key=api_key)
-        schema_str = json.dumps(response_model.model_json_schema())
+        schema_str = json.dumps(response_model.model_json_schema(), separators=(",", ":"))
         full_system = (
             f"{system_prompt}\n\n"
             f"You MUST respond with valid JSON ONLY (no markdown fences) matching this JSON schema:\n{schema_str}"
@@ -288,8 +371,8 @@ class LLMRouter:
 
 
 def _extract_json_text(text: str) -> str:
-    """Strip optional markdown code fences or surrounding prose around a JSON object."""
-    cleaned = text.strip()
+    """Strip optional <think> blocks, markdown code fences, or surrounding prose around JSON."""
+    cleaned = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL | re.IGNORECASE).strip()
     if cleaned.startswith("```"):
         lines = cleaned.splitlines()
         if lines and lines[0].startswith("```"):

@@ -97,7 +97,7 @@ async def simulate_panel_batches(
                 f"Simulate each of these {len(batch)} personas:\n{persona_lines}"
             ),
             response_model=PersonaReactionBatch,
-            preferred_provider="groq",
+            preferred_provider=None,
             task_tier="fast",
             temperature=0.2,
         )

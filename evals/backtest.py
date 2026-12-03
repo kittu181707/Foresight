@@ -40,9 +40,11 @@ class BacktestCase:
     ticker: str
     as_of_date: str
     scenario_text: str
-    expected_customer_direction: str  # "positive" | "negative" | "mixed"
-    expected_investor_direction: str  # "positive" | "negative" | "mixed"
+    expected_customer_direction: str | None  # "positive" | "negative" | "mixed" | None (excluded)
+    expected_investor_direction: str | None  # "positive" | "negative" | "mixed" | None (excluded)
     actual_outcome_summary: str
+    source_citation: str
+    short_history_check_only: bool = False
 
 
 BACKTEST_CASES: list[BacktestCase] = [
@@ -51,10 +53,11 @@ BACKTEST_CASES: list[BacktestCase] = [
         company_name="Netflix",
         ticker="NFLX",
         as_of_date="2023-05-22",
-        scenario_text="Restrict password sharing outside primary household and charge $7.99/mo per extra member.",
+        scenario_text="Restrict password sharing outside primary household in the US and charge $7.99/mo per extra member.",
         expected_customer_direction="negative",
         expected_investor_direction="positive",
-        actual_outcome_summary="Sharers revolted initially while solo users stayed neutral; net subscriber additions surged (+9.33M) and shares rallied.",
+        actual_outcome_summary="Announced May 23, 2023 ($7.99/mo extra member); sharer backlash occurred alongside net subscriber growth and share rally.",
+        source_citation="Netflix US Paid Sharing launch, May 23, 2023 (about.netflix.com / Washington Post)",
     ),
     BacktestCase(
         case_id="spot-2023-hike",
@@ -64,7 +67,8 @@ BACKTEST_CASES: list[BacktestCase] = [
         scenario_text="Raise Spotify Premium Individual price from $9.99 to $10.99/month in the US.",
         expected_customer_direction="mixed",
         expected_investor_direction="positive",
-        actual_outcome_summary="Low churn despite mild grumbling; gross margin and subscriber ARPU expanded.",
+        actual_outcome_summary="Announced July 24, 2023 ($9.99 -> $10.99/mo US Individual); low churn and expanding ARPU/gross margin.",
+        source_citation="Spotify Newsroom, July 24, 2023 (newsroom.spotify.com)",
     ),
     BacktestCase(
         case_id="unity-2023-runtime",
@@ -74,37 +78,42 @@ BACKTEST_CASES: list[BacktestCase] = [
         scenario_text="Introduce a retroactive per-install Runtime Fee on games exceeding revenue and install thresholds.",
         expected_customer_direction="negative",
         expected_investor_direction="negative",
-        actual_outcome_summary="Severe developer boycott forced policy rollback, CEO departure, and sharp stock decline.",
+        actual_outcome_summary="Announced Sept 12, 2023; severe developer boycott forced policy revision/cancellation and CEO departure.",
+        source_citation="Unity Blog / Pricing Policy Update, Sept 12, 2023 (blog.unity.com)",
     ),
     BacktestCase(
         case_id="tsla-2023-cuts",
         company_name="Tesla",
         ticker="TSLA",
         as_of_date="2023-01-11",
-        scenario_text="Cut Model 3 and Model Y prices by up to 20% globally to defend delivery volume.",
+        scenario_text="Cut Model 3 and Model Y prices by up to 20% in the US and Europe to defend delivery volume and qualify for EV tax credits.",
         expected_customer_direction="positive",
         expected_investor_direction="negative",
-        actual_outcome_summary="Buyers welcomed lower EV pricing, while Wall Street initially punished automotive gross-margin compression.",
+        actual_outcome_summary="Implemented Jan 12-13, 2023 (up to 20% off Model Y Long Range); boosted buyer demand while pressuring automotive gross margin.",
+        source_citation="Tesla US Configurator Cuts, Jan 12-13, 2023 (Reuters / Business Insider / TechCrunch)",
     ),
     BacktestCase(
         case_id="pton-2022-repricing",
         company_name="Peloton Interactive",
         ticker="PTON",
         as_of_date="2022-04-13",
-        scenario_text="Cut Bike hardware price by $250 while raising monthly All-Access membership fee from $39 to $44.",
+        scenario_text="Cut original Peloton Bike price by $300 (from $1,745 to $1,445 including delivery) while raising monthly All-Access membership fee from $39 to $44.",
         expected_customer_direction="negative",
         expected_investor_direction="negative",
-        actual_outcome_summary="Turnaround remained pressured with weak demand and subscriber headwinds.",
+        actual_outcome_summary="Announced April 14, 2022 (effective June 1 for subscription); turnaround remained pressured with weak hardware demand and churn concerns.",
+        source_citation="Peloton Pricing Announcement, April 14, 2022 (onepeloton.com / TechCrunch)",
     ),
     BacktestCase(
         case_id="ant-2026-short-history",
-        company_name="Antalpha Platform Holding",
+        company_name="Anthropic",
         ticker="ANT",
         as_of_date="2026-11-28",
-        scenario_text="Introduce a 15% institutional risk-analytics add-on fee on top of core treasury platform.",
-        expected_customer_direction="mixed",
-        expected_investor_direction="positive",
-        actual_outcome_summary="Newly listed Nov 19 ticker used to verify short-history safe handling (<30 trading days, 1y returns omitted).",
+        scenario_text="Raise Claude Pro from $20/mo to $35/mo immediately and restrict flagship Opus model access exclusively to Enterprise seat contracts.",
+        expected_customer_direction=None,
+        expected_investor_direction=None,
+        actual_outcome_summary="Short-history handling check only: Nasdaq IPO Nov 19, 2026 (<30 trading days); no historical ground truth label.",
+        source_citation="Anthropic Nasdaq IPO (ANT), Nov 19, 2026 (anthropic.com / nasdaq.com)",
+        short_history_check_only=True,
     ),
 ]
 
@@ -133,7 +142,10 @@ async def run_backtest_suite(
     await db.init()
 
     results: list[dict[str, Any]] = []
+    short_history_checks: list[dict[str, Any]] = []
     hits = 0
+    customer_hits = 0
+    investor_hits = 0
     short_history_handled = 0
 
     for case in selected:
@@ -176,43 +188,79 @@ async def run_backtest_suite(
         pred_cust = _direction_from_score(r0.alignment.customer_score if r0.alignment else None)
         pred_inv = _direction_from_score(r0.alignment.investor_score if r0.alignment else None)
 
-        # Hit requires matching direction on both lenses (explicitly surfaces misses too!)
-        is_hit = (pred_cust == case.expected_customer_direction) and (pred_inv == case.expected_investor_direction)
-        if is_hit:
-            hits += 1
-
         run_row = await db.fetchone("SELECT financial_baseline_json FROM runs WHERE id = ?", (run_id,))
         baseline_json = json.loads(run_row["financial_baseline_json"]) if (run_row and run_row["financial_baseline_json"]) else {}
         if baseline_json.get("is_short_history"):
             short_history_handled += 1
 
+        if case.short_history_check_only:
+            short_history_checks.append(
+                {
+                    "case_id": case.case_id,
+                    "company_name": case.company_name,
+                    "ticker": case.ticker,
+                    "as_of_date": case.as_of_date,
+                    "label": "short-history handling check only",
+                    "predicted_customer_direction": pred_cust,
+                    "predicted_investor_direction": pred_inv,
+                    "customer_score": r0.alignment.customer_score if r0.alignment else None,
+                    "investor_score": r0.alignment.investor_score if r0.alignment else None,
+                    "verdict": r0.alignment.verdict if r0.alignment else None,
+                    "history_days": baseline_json.get("history_days"),
+                    "is_short_history": bool(baseline_json.get("is_short_history")),
+                    "short_history_note": baseline_json.get("short_history_note"),
+                    "source_citation": case.source_citation,
+                }
+            )
+            continue
+
+        cust_hit = pred_cust == case.expected_customer_direction
+        inv_hit = pred_inv == case.expected_investor_direction
+        is_hit = cust_hit and inv_hit
+        if cust_hit:
+            customer_hits += 1
+        if inv_hit:
+            investor_hits += 1
+        if is_hit:
+            hits += 1
+
         results.append(
             {
                 "case_id": case.case_id,
+                "company_name": case.company_name,
                 "ticker": case.ticker,
                 "as_of_date": case.as_of_date,
                 "predicted_customer_direction": pred_cust,
                 "expected_customer_direction": case.expected_customer_direction,
+                "customer_hit": cust_hit,
                 "predicted_investor_direction": pred_inv,
                 "expected_investor_direction": case.expected_investor_direction,
+                "investor_hit": inv_hit,
                 "customer_score": r0.alignment.customer_score if r0.alignment else None,
                 "investor_score": r0.alignment.investor_score if r0.alignment else None,
                 "verdict": r0.alignment.verdict if r0.alignment else None,
                 "is_short_history": bool(baseline_json.get("is_short_history")),
                 "hit": is_hit,
                 "actual_outcome_summary": case.actual_outcome_summary,
+                "source_citation": case.source_citation,
             }
         )
 
-    total = len(results)
+    evaluated_total = len(results)
     return {
         "eval_type": "backtest",
         "generated_at": datetime.now(timezone.utc).isoformat(),
-        "total_cases": total,
+        "note": "Sanity check across 5 historical announcements; excluded ANT from hit-rate math because post-IPO Nov 2026 outcome has no ground truth.",
+        "total_cases": evaluated_total,
         "hits": hits,
-        "misses": total - hits,
-        "hit_rate_pct": round((hits / max(total, 1)) * 100.0, 1),
+        "misses": evaluated_total - hits,
+        "hit_rate_pct": round((hits / max(evaluated_total, 1)) * 100.0, 1),
+        "customer_hits": customer_hits,
+        "customer_hit_rate_pct": round((customer_hits / max(evaluated_total, 1)) * 100.0, 1),
+        "investor_hits": investor_hits,
+        "investor_hit_rate_pct": round((investor_hits / max(evaluated_total, 1)) * 100.0, 1),
         "short_history_cases_handled": short_history_handled,
+        "short_history_checks": short_history_checks,
         "leakage_caveat": (
             "Pre-announcement yfinance price windows were enforced via as_of_date, "
             "but pre-trained LLMs may still retain parametric knowledge of historical public events."
@@ -237,12 +285,16 @@ async def _main() -> int:
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    reports_dir = REPO_ROOT / "evals" / "reports"
+    reports_dir.mkdir(parents=True, exist_ok=True)
     report = await run_backtest_suite(db_path=str(out_dir / "backtest.db"), keys=keys)
     ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     out_path = out_dir / f"backtest_{ts}.json"
     out_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    committed_path = reports_dir / "backtest_historical.json"
+    committed_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report, indent=2))
-    print(f"Saved: {out_path}")
+    print(f"Saved: {out_path} & {committed_path}")
     return 0
 
 

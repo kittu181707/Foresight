@@ -8,6 +8,11 @@ Start the server with `--proxy-headers` and **`--workers 1`** (the per-IP rate l
 uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --workers 1
 ```
 
+### Render Free-Tier & SQLite Persistence Notes
+- **Cold Start:** On Render's free web-service tier, inactive services spin down after ~15 minutes of idleness and take ~30–50 seconds to wake on the next request.
+- **Ephemeral Disk & Pre-Baked Seed:** Render free-tier containers use an ephemeral filesystem—new user runs stored in SQLite are cleared on container restarts or redeploys. On empty DB initialization, [`app/db.py`](../app/db.py) automatically loads pre-recorded real runs from `backend/data/prebaked_runs.db` using `PRAGMA journal_mode=WAL;`.
+- **Strict CORS:** Set `CORS_ORIGINS` to explicit origins (e.g., `https://market-mirror-ai.vercel.app,http://localhost:5173`). Wildcard `*` is stripped by default.
+
 ## 2. How `X-Forwarded-For` and `TRUSTED_PROXY_HOPS` Work
 
 Never trust the leftmost entry in `X-Forwarded-For`—any client can forge an arbitrary header like `X-Forwarded-For: 1.2.3.4` to bypass IP rate limits.

@@ -17,15 +17,16 @@ describe("Market Mirror Frontend", () => {
     expect(screen.getAllByRole("button", { name: /Run Zero-Token Sandbox/i }).length).toBeGreaterThanOrEqual(1);
   });
 
-  it("runs zero-token sandbox end-to-end and populates all 5 Finova-styled tabs including Segment Breakdown & Jump-to-Verdict", async () => {
+  it("runs zero-token sandbox end-to-end and populates all 5 Finova-styled tabs including persistent sandbox banner", async () => {
     render(<App />);
 
-    fireEvent.click(screen.getByText(/Antalpha \(ANT\)/i));
+    fireEvent.click(screen.getByText(/Anthropic \(ANT\)/i));
     fireEvent.click(screen.getAllByRole("button", { name: /Run Zero-Token Sandbox/i })[0]);
 
     await waitFor(() => {
       expect(screen.getByText(/Synthetic Simulation/i)).toBeInTheDocument();
       expect(screen.getByText(/Not investment advice/i)).toBeInTheDocument();
+      expect(screen.getByText(/SAMPLE DATA — zero-token sandbox, not a real simulation/i)).toBeInTheDocument();
     });
 
     await waitFor(
@@ -36,19 +37,38 @@ describe("Market Mirror Frontend", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: /Intel & TradingView/i }));
+    expect(screen.getByText(/SAMPLE DATA — zero-token sandbox, not a real simulation/i)).toBeInTheDocument();
     expect(screen.getByText(/Short-History Ticker Guard/i)).toBeInTheDocument();
     expect(screen.getByText(/TradingView Live Chart/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Customer & Investor Panels/i }));
+    expect(screen.getByText(/SAMPLE DATA — zero-token sandbox, not a real simulation/i)).toBeInTheDocument();
     expect(screen.getAllByText(/gross_margin=0\.72/i).length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole("button", { name: /Metrics & Clusters/i }));
+    expect(screen.getByText(/SAMPLE DATA — zero-token sandbox, not a real simulation/i)).toBeInTheDocument();
     expect(screen.getByText(/Customer NPS-Style/i)).toBeInTheDocument();
     expect(screen.getByText(/Segment-by-Segment Breakdown/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Alignment & Compare/i }));
+    expect(screen.getByText(/SAMPLE DATA — zero-token sandbox, not a real simulation/i)).toBeInTheDocument();
     expect(screen.getByText(/Paired Alignment Delta/i)).toBeInTheDocument();
     expect(screen.getByText(/Winner Confirmation Pass/i)).toBeInTheDocument();
+  });
+
+  it("does NOT render the sandbox banner for a live run", () => {
+    const store = useMarketMirrorStore.getState();
+    store.setEngineMode("live");
+    store.startNewRunState({
+      runId: "live-uuid-1234",
+      mode: "dual",
+      companyName: "Anthropic",
+      ticker: "ANT",
+      scenarioText: "Live enterprise seat pricing evaluation",
+      userConstraint: "",
+    });
+    render(<App />);
+    expect(screen.queryByText(/SAMPLE DATA — zero-token sandbox, not a real simulation/i)).not.toBeInTheDocument();
   });
 
   it("keeps BYOK keys in session memory only and opens History drawer with quick sandbox presets", () => {

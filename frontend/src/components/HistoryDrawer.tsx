@@ -75,24 +75,38 @@ export function HistoryDrawer({ open, onClose }: HistoryDrawerProps) {
               <div className="text-[10px] font-semibold tracking-widest text-zinc-500 uppercase">
                 Saved Runs ({history.length})
               </div>
-              {history.map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => handleLoadRun(r.id)}
-                  className="finova-card w-full rounded-xl p-3.5 text-left transition hover:border-white/30"
-                >
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-white">
-                      {r.company_name} {r.ticker ? `(${r.ticker})` : ""}
-                    </span>
-                    <span className="rounded-full border border-white/15 bg-black px-2 py-0.5 text-[10px] text-zinc-200">
-                      {r.verdict || r.status}
-                    </span>
-                  </div>
-                  <p className="mt-1 line-clamp-2 text-[11px] text-zinc-400">{r.scenario_text}</p>
-                </button>
-              ))}
+              {history.map((r) => {
+                const isSandboxEntry = r.id.startsWith("sandbox-");
+                const isPrebakedReal = r.is_prebaked && !isSandboxEntry;
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => handleLoadRun(r.id)}
+                    className="finova-card w-full rounded-xl p-3.5 text-left transition hover:border-white/30"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-white">
+                        {r.company_name} {r.ticker ? `(${r.ticker})` : ""}
+                      </span>
+                      <span className="rounded-full border border-white/15 bg-black px-2 py-0.5 text-[10px] text-zinc-200">
+                        {r.verdict || r.status}
+                      </span>
+                    </div>
+                    {isSandboxEntry && (
+                      <div className="mt-1.5 inline-block rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-bold text-black">
+                        SAMPLE DATA — zero-token sandbox, not a real simulation
+                      </div>
+                    )}
+                    {isPrebakedReal && (
+                      <div className="mt-1.5 inline-block rounded-full border border-sky-400/40 bg-sky-500/15 px-2 py-0.5 text-[10px] font-medium text-sky-200">
+                        Pre-recorded real run ({r.created_at.slice(0, 10)})
+                      </div>
+                    )}
+                    <p className="mt-1 line-clamp-2 text-[11px] text-zinc-400">{r.scenario_text}</p>
+                  </button>
+                );
+              })}
             </div>
           )}
 
@@ -100,6 +114,9 @@ export function HistoryDrawer({ open, onClose }: HistoryDrawerProps) {
           <div className="space-y-2.5">
             <div className="text-[10px] font-semibold tracking-widest text-zinc-500 uppercase">
               Quick Sandbox Samples (0 Tokens)
+            </div>
+            <div className="rounded-lg border border-amber-400/50 bg-amber-400/15 px-2.5 py-1.5 text-[10px] font-semibold text-amber-200">
+              SAMPLE DATA — zero-token sandbox, not a real simulation
             </div>
             {SANDBOX_PRESETS.map((p) => (
               <button

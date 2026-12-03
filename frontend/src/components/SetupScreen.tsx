@@ -18,7 +18,7 @@ export function SetupScreen() {
   const [scenarioText, setScenarioText] = useState(SANDBOX_PRESETS[0].req.scenario_text);
   const [userConstraint, setUserConstraint] = useState(SANDBOX_PRESETS[0].req.user_constraint || "");
   const [pastedContext, setPastedContext] = useState("");
-  const [populationSize, setPopulationSize] = useState(24);
+  const [populationSize, setPopulationSize] = useState(16);
   const [maxRounds, setMaxRounds] = useState(2);
   const [useSkeptic, setUseSkeptic] = useState(true);
   const [blindPersonas, setBlindPersonas] = useState(true);
@@ -175,7 +175,7 @@ export function SetupScreen() {
               required
               value={companyName}
               onChange={(e) => setCompanyName(e.target.value)}
-              placeholder="e.g., DevFlow Cloud, Netflix, Antalpha"
+              placeholder="e.g., DevFlow Cloud, Netflix, Anthropic"
               className="w-full rounded-xl border border-white/15 bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:border-white/40 focus:outline-none"
             />
           </div>

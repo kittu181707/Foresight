@@ -230,10 +230,18 @@ class StrategyVariant(BaseModel):
     is_winner: bool = False
 
 
+class ProposedStrategyVariant(BaseModel):
+    """Typed proposed variant for Gemini Developer API & Groq compatibility (no additionalProperties)."""
+
+    label: str
+    strategy_text: str
+    rationale: str = ""
+
+
 class StrategyProposals(BaseModel):
     """Structured output from Strategist agent."""
 
-    variants: list[dict[str, str]]
+    variants: list[ProposedStrategyVariant]
 
 
 class AgentStepRecord(BaseModel):
@@ -261,7 +269,7 @@ class CreateRunRequest(BaseModel):
     mode: SimulationMode = "dual"
     scenario_text: str = Field(min_length=5, max_length=2000)
     pasted_context: str = Field(default="", max_length=12000)
-    population_size: int = Field(default=32, ge=12, le=100)
+    population_size: int = Field(default=16, ge=12, le=100)
     max_rounds: int = Field(default=2, ge=1, le=3)
     use_skeptic: bool = True
     blind_personas: bool = True

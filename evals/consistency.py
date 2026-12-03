@@ -124,12 +124,16 @@ async def _main() -> int:
         return 1
 
     out_dir = Path(args.out_dir)
+    reports_dir = REPO_ROOT / "evals" / "reports"
+    reports_dir.mkdir(parents=True, exist_ok=True)
     report = await run_consistency_suite(work_dir=str(out_dir), n_runs=args.runs, keys=keys)
     ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     out_path = out_dir / f"consistency_{ts}.json"
     out_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    committed_path = reports_dir / "consistency_netflix.json"
+    committed_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report, indent=2))
-    print(f"Saved: {out_path}")
+    print(f"Saved: {out_path} & {committed_path}")
     return 0
 
 

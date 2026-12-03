@@ -23,6 +23,7 @@ class BudgetManager:
     tokens_used: int = 0
     started_at: float = field(default_factory=time.monotonic)
     downgraded_events: list[str] = field(default_factory=list)
+    models_used: list[str] = field(default_factory=list)
     partial: bool = False
 
     @property
@@ -73,9 +74,11 @@ class BudgetManager:
 
         return settings.gemini_fast_model
 
-    def record(self, tokens: int = 0) -> None:
+    def record(self, tokens: int = 0, model: str | None = None) -> None:
         self.calls_used += 1
         self.tokens_used += max(0, int(tokens))
+        if model and model not in self.models_used:
+            self.models_used.append(model)
 
     def summary(self) -> dict[str, object]:
         return {
@@ -88,4 +91,5 @@ class BudgetManager:
             "pressure_ratio": round(self.pressure_ratio, 3),
             "partial": self.partial,
             "downgrades": self.downgraded_events[-5:],
+            "models_used": list(self.models_used),
         }

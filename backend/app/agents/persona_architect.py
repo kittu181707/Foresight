@@ -55,6 +55,7 @@ async def run_persona_architect(
         else "\nNOTE: You are intentionally BLIND to the proposed decision so the population remains unbiased."
     )
 
+    compact_profile = company_profile.model_copy(update={"citations": []})
     llm_res = await llm.generate_structured(
         system_prompt=(
             "You are a Population Architect. Design realistic, balanced demographic archetypes "
@@ -63,12 +64,12 @@ async def run_persona_architect(
             "For investor panels, include Retail Value, Growth Fund, Institutional Long-Only, and Short/Skeptic archetypes."
         ),
         user_prompt=(
-            f"Company Profile:\n{company_profile.model_dump_json()}\n"
+            f"Company Profile:\n{compact_profile.model_dump_json()}\n"
             f"Panels needed: {panels_needed}{scenario_block}\n"
             "Generate 4 archetypes per requested panel whose share_pct sums to ~100 per panel."
         ),
         response_model=PersonaArchetypeList,
-        preferred_provider="groq",
+        preferred_provider=None,
         task_tier="fast",
         temperature=0.5,
     )

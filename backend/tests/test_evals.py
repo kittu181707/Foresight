@@ -113,14 +113,16 @@ def _offline_tools():
 async def test_ablation_consistency_and_backtest_runners(tmp_path) -> None:
     tools = _offline_tools()
 
-    # 1. Ablation runs all 4 cells cleanly
+    # 1. Ablation runs all 4 cells cleanly (default repeats >= 1 in offline test, mean +/- SD computed)
     ablation = await run_ablation_suite(
         db_path=str(tmp_path / "ablation.db"),
+        repeats=2,
         llm_factory=lambda _cfg: _EvalMockLLM(),
         tools_override=tools,
     )
-    assert len(ablation["cells"]) == 4
-    assert {c["config"] for c in ablation["cells"]} == {
+    assert len(ablation["summaries"]) == 4
+    assert len(ablation["cells"]) == 8
+    assert {c["config"] for c in ablation["summaries"]} == {
         "full_system", "no_skeptic", "non_blind_personas", "naive_baseline"
     }
 
@@ -135,9 +137,8 @@ async def test_ablation_consistency_and_backtest_runners(tmp_path) -> None:
     assert consistency["verdict_stability_pct"] == 100.0
     assert consistency["std_alignment_score"] == 0.0
 
-    # 3. Backtest handles 6 historical cases including explicit misses, ANT short history, and leakage caveat
+    # 3. Backtest handles 5 historical cases + ANT short-history check excluded from hit-rate math
     def case_llm(case: Any) -> _EvalMockLLM:
-        # Deliberately produce a hit on NFLX and a miss on Unity to verify hit/miss reporting!
         if case.ticker == "NFLX":
             return _EvalMockLLM(cust_score=-0.4, inv_score=0.4)
         return _EvalMockLLM(cust_score=0.3, inv_score=0.3)
@@ -148,8 +149,11 @@ async def test_ablation_consistency_and_backtest_runners(tmp_path) -> None:
         llm_factory=case_llm,
         tools_override=tools,
     )
-    assert bt["total_cases"] == 6
+    assert bt["total_cases"] == 5
     assert bt["hits"] >= 1
     assert bt["misses"] >= 1  # Explicitly includes misses!
+    assert "customer_hit_rate_pct" in bt and "investor_hit_rate_pct" in bt
     assert bt["short_history_cases_handled"] >= 1  # ANT handled cleanly!
+    assert len(bt["short_history_checks"]) == 1
+    assert bt["short_history_checks"][0]["label"] == "short-history handling check only"
     assert "pre-trained LLMs" in bt["leakage_caveat"]

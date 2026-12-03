@@ -28,6 +28,8 @@ interface MarketMirrorState {
 
   // Active run state
   runId: string | null;
+  isPrebaked: boolean;
+  runCreatedAt: string | null;
   status: "idle" | "running" | "completed" | "failed";
   mode: SimulationMode;
   companyName: string;
@@ -99,6 +101,8 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
   groqKey: "",
 
   runId: null,
+  isPrebaked: false,
+  runCreatedAt: null,
   status: "idle",
   mode: "dual",
   companyName: "",
@@ -134,6 +138,8 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       screen: "dashboard",
       activeTab: "activity",
       runId,
+      isPrebaked: false,
+      runCreatedAt: new Date().toISOString(),
       status: "running",
       mode,
       companyName,
@@ -240,6 +246,8 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       screen: "dashboard",
       activeTab: "compare",
       runId: String(run.id),
+      isPrebaked: Boolean(run.is_prebaked),
+      runCreatedAt: run.created_at ? String(run.created_at) : null,
       status: (run.status as "completed" | "failed" | "running") || "completed",
       mode: (run.mode as SimulationMode) || "dual",
       companyName: String(run.company_name || ""),

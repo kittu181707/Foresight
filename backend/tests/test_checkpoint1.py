@@ -28,10 +28,23 @@ async def test_database_schema_and_ttl_cache(tmp_path) -> None:
     await db.set_cache("company:expired", {"sector": "Old"}, ttl_seconds=-1)
     assert await db.get_cache("company:expired") is None
 
+    # Verify WAL journal mode is enabled
+    import aiosqlite
+    async with aiosqlite.connect(db_file) as conn:
+        async with conn.execute("PRAGMA journal_mode;") as cur:
+            row = await cur.fetchone()
+            assert row is not None and str(row[0]).lower() == "wal"
+
+    # Verify strict CORS default removes wildcard '*'
+    from app.config import get_settings
+    from app.main import origins
+    assert "*" not in origins
+    assert "*" not in get_settings().cors_origins
+
 
 def test_budget_manager_step_down() -> None:
     budget = BudgetManager(max_calls=10, max_tokens=10_000)
-    assert budget.select_model("gemini", task_tier="standard") == "gemini-3.5-flash"
+    assert budget.select_model("gemini", task_tier="standard") == "gemini-3.5-flash-lite"
     assert budget.select_model("groq", task_tier="standard") == "openai/gpt-oss-120b"
 
     for _ in range(7):
@@ -42,13 +55,44 @@ def test_budget_manager_step_down() -> None:
     assert budget.select_model("groq", task_tier="standard") == "qwen/qwen3.8-27b"
 
 
-def test_secret_scrubbing_redacts_keys() -> None:
+def test_secret_scrubbing_and_error_classification() -> None:
     gemini_fake = "AIzaSyD1234567890ABCDEFGHIJKLMN"
+    aq_fake = "AQ.Ab8RN6TestToken1234567890ABCDEFGHIJ"
     groq_fake = "gsk_1234567890abcdefghijklmnopqrstuv"
-    cleaned = scrub_secrets(f"Calling with X-Gemini-Key={gemini_fake} and {groq_fake}")
+    cleaned = scrub_secrets(f"Calling with X-Gemini-Key={gemini_fake}, {aq_fake}, and {groq_fake}")
     assert gemini_fake not in cleaned
+    assert aq_fake not in cleaned
     assert groq_fake not in cleaned
     assert "[REDACTED]" in cleaned
+
+    from app.providers.rate_limiter import classify_llm_error
+
+    class Fake429(Exception):
+        status_code = 429
+
+    class Fake404(Exception):
+        status_code = 404
+
+    assert classify_llm_error(Fake429("quota")) == "rate_limit"
+    assert classify_llm_error(Fake404("not found")) == "invalid_model"
+    assert classify_llm_error(TimeoutError()) == "timeout"
+    assert classify_llm_error(ValueError("additionalProperties invalid JSON")) == "json_parse"
+    assert classify_llm_error(RuntimeError("SAFETY blocked response")) == "safety"
+    assert classify_llm_error(RuntimeError("transient upstream reset")) == "other"
+
+
+@pytest.mark.asyncio
+async def test_prebaked_runs_autoload_on_empty_db(tmp_path) -> None:
+    from app.db import PREBAKED_DB_PATH
+
+    if not PREBAKED_DB_PATH.exists():
+        pytest.skip("prebaked_runs.db not built yet")
+    fresh_db = get_db(str(tmp_path / "fresh_autoload.db"))
+    await fresh_db.init()
+    runs = await fresh_db.fetchall("SELECT id, company_name, ticker, is_prebaked FROM runs")
+    assert len(runs) >= 1
+    assert all(bool(r["is_prebaked"]) for r in runs)
+    assert any(r["ticker"] == "ANT" and "Anthropic" in r["company_name"] for r in runs)
 
 
 def test_byok_router_prefers_request_keys() -> None:

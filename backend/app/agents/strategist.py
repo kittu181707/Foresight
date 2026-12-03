@@ -158,12 +158,15 @@ async def propose_strategy_variants(
 
     variants: list[StrategyVariant] = []
     for idx, item in enumerate(res.data.variants[:num_variants]):
+        label = item.get("label") if isinstance(item, dict) else item.label
+        strategy_text = item.get("strategy_text") if isinstance(item, dict) else item.strategy_text
+        rationale = item.get("rationale") if isinstance(item, dict) else item.rationale
         v = StrategyVariant(
             id=str(uuid.uuid4()),
             round_num=round_num,
-            label=item.get("label") or f"Variant {round_num}.{idx + 1}",
-            strategy_text=item.get("strategy_text") or current_strategy,
-            rationale=item.get("rationale") or "",
+            label=label or f"Variant {round_num}.{idx + 1}",
+            strategy_text=strategy_text or current_strategy,
+            rationale=rationale or "",
         )
         v = await verify_constraint_satisfaction(variant=v, user_constraint=user_constraint, llm=llm)
         variants.append(v)

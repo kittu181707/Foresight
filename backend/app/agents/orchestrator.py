@@ -197,6 +197,8 @@ async def execute_run(
 
         all_variants: list[StrategyVariant] = []
         variant_reactions: dict[str, list[PersonaReaction]] = {}
+        phase_timings_sec: dict[str, float] = {}
+        run_t0 = time.perf_counter()
 
         try:
             # 1. Researcher
@@ -216,12 +218,13 @@ async def execute_run(
                 emit_event=emit,
                 persist_step=persist_step,
             )
+            phase_timings_sec["researcher"] = round(time.perf_counter() - t0, 2)
             await log_agent(
                 "Researcher",
                 0,
                 f"company={req.company_name}, ticker={req.ticker}",
                 f"is_public={company_profile.is_public}, ticker={company_profile.ticker}, history_days={baseline.history_days}",
-                (time.perf_counter() - t0) * 1000.0,
+                phase_timings_sec["researcher"] * 1000.0,
             )
             await db.execute(
                 "UPDATE runs SET ticker = ?, company_profile_json = ?, financial_baseline_json = ? WHERE id = ?",
@@ -260,12 +263,13 @@ async def execute_run(
                 llm=llm,
                 db=db,
             )
+            phase_timings_sec["persona_architect"] = round(time.perf_counter() - t0, 2)
             await log_agent(
                 "PersonaArchitect",
                 0,
                 f"mode={req.mode}, size={req.population_size}, blind={req.blind_personas}",
                 f"Generated {len(personas)} personas across {len(archetypes)} archetypes",
-                (time.perf_counter() - t0) * 1000.0,
+                phase_timings_sec["persona_architect"] * 1000.0,
             )
             await db.executemany(
                 """
@@ -304,6 +308,7 @@ async def execute_run(
                 user_constraint=req.user_constraint,
                 llm=llm if llm.budget.has_budget(min_calls=1, min_seconds=3.0) else None,
             )
+            r0_t0 = time.perf_counter()
             round0_variant, r0_rx = await _evaluate_variant(
                 run_id=run_id,
                 variant=round0_variant,
@@ -319,6 +324,7 @@ async def execute_run(
                 persist_step=persist_step,
                 log_agent=log_agent,
             )
+            phase_timings_sec["round_0"] = round(time.perf_counter() - r0_t0, 2)
             all_variants.append(round0_variant)
             variant_reactions[round0_variant.id] = r0_rx
             await emit("round_complete", {"round": 0, "variants": [round0_variant.model_dump()]})
@@ -372,12 +378,14 @@ async def execute_run(
                     llm=llm,
                     num_variants=2,
                 )
+                strat_sec = round(time.perf_counter() - t0, 2)
+                phase_timings_sec[f"strategist_r{round_num}"] = strat_sec
                 await log_agent(
                     "Strategist",
                     round_num,
                     f"best_variant={current_best_variant.label}",
                     f"Proposed {len(proposed)} variant(s): {[v.label for v in proposed]}",
-                    (time.perf_counter() - t0) * 1000.0,
+                    strat_sec * 1000.0,
                 )
                 await emit(
                     "revision",
@@ -385,6 +393,7 @@ async def execute_run(
                 )
 
                 round_evaluated: list[StrategyVariant] = []
+                r_eval_t0 = time.perf_counter()
                 for variant in proposed:
                     if not llm.budget.has_budget(min_calls=confirm_reserve + calls_per_eval, min_seconds=12.0):
                         await emit(
@@ -415,6 +424,7 @@ async def execute_run(
                     all_variants.append(evaluated)
                     variant_reactions[evaluated.id] = v_rx
 
+                phase_timings_sec[f"round_{round_num}_panels"] = round(time.perf_counter() - r_eval_t0, 2)
                 await emit(
                     "round_complete",
                     {"round": round_num, "variants": [v.model_dump() for v in round_evaluated]},
@@ -456,6 +466,7 @@ async def execute_run(
             eval_count = 2 if winner.id != round0_variant.id else 1
             needed_calls = calls_per_eval * eval_count
             if llm.budget.has_budget(min_calls=needed_calls, min_seconds=12.0):
+                conf_t0 = time.perf_counter()
                 try:
                     await emit("agent_started", {"agent": "ConfirmationPass", "round": winner.round_num})
                     r0_score_1 = round0_variant.alignment.combined_alignment_score if round0_variant.alignment else 0.0
@@ -533,6 +544,8 @@ async def execute_run(
                             "message": f"Confirmation pass hit budget cutoff ({scrub_secrets(str(conf_exc))}); proceeding with unconfirmed (single run) completion.",
                         },
                     )
+                finally:
+                    phase_timings_sec["confirmation_pass"] = round(time.perf_counter() - conf_t0, 2)
             else:
                 await emit(
                     "warning",
@@ -558,7 +571,8 @@ async def execute_run(
                 if constraint_warning:
                     await emit("warning", {"agent": "Orchestrator", "message": constraint_warning})
 
-            budget_summary = llm.budget.summary()
+            phase_timings_sec["total_wall_clock_sec"] = round(time.perf_counter() - run_t0, 2)
+            budget_summary = {**llm.budget.summary(), "phase_timings_sec": phase_timings_sec}
             await db.execute(
                 "UPDATE runs SET status = ?, budget_summary_json = ?, confirmation_json = ?, constraint_warning = ? WHERE id = ?",
                 (
@@ -588,6 +602,7 @@ async def execute_run(
                 "confirmation": confirmation,
                 "constraint_warning": constraint_warning,
                 "budget": budget_summary,
+                "phase_timings_sec": phase_timings_sec,
             }
 
         except BudgetExceeded as exc:

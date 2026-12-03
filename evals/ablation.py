@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from dotenv import load_dotenv
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -50,61 +51,69 @@ async def run_ablation_suite(
     *,
     db_path: str,
     scenario: CreateRunRequest = DEFAULT_SCENARIO,
+    repeats: int = 3,
     keys: BYOKKeys | None = None,
     llm_factory: Any | None = None,
     tools_override: Any | None = None,
 ) -> dict[str, Any]:
-    """Run identical scenario across the 2x2 (Skeptic x Blind Personas) ablation matrix."""
-    db = get_db(db_path)
-    await db.init()
-
+    """Run identical scenario N times across the 2x2 (Skeptic x Blind Personas) ablation matrix."""
+    db_root = Path(db_path)
     cells: list[dict[str, Any]] = []
+    summaries: list[dict[str, Any]] = []
+
     for cfg in ABLATION_CONFIGS:
-        run_id = str(uuid.uuid4())
-        req = scenario.model_copy(
-            update={"use_skeptic": cfg["use_skeptic"], "blind_personas": cfg["blind_personas"], "max_rounds": 1}
-        )
-        await db.execute(
-            """
-            INSERT INTO runs
-                (id, created_at, company_name, ticker, mode, scenario_text, status, use_skeptic, blind_personas)
-            VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?)
-            """,
-            (
-                run_id,
-                datetime.now(timezone.utc).isoformat(),
-                req.company_name,
-                req.ticker,
-                req.mode,
-                req.scenario_text,
-                1 if req.use_skeptic else 0,
-                1 if req.blind_personas else 0,
-            ),
-        )
-        llm = llm_factory(cfg) if llm_factory else LLMRouter(keys=keys or BYOKKeys(), budget=BudgetManager())
-        out = await execute_run(
-            run_id=run_id,
-            req=req,
-            keys=keys or BYOKKeys(),
-            db=db,
-            llm_override=llm,
-            tools_override=tools_override,
-        )
-        r0 = out["variants"][0]
-        rx_rows = await db.fetchall(
-            "SELECT panel_type, cited_metrics_json FROM reactions WHERE run_id = ? AND strategy_id = ?",
-            (run_id, r0.id),
-        )
-        inv_rows = [r for r in rx_rows if r["panel_type"] == "investor"]
-        cited_inv = sum(1 for r in inv_rows if len(json.loads(r["cited_metrics_json"] or "[]")) > 0)
-        citation_pct = round((cited_inv / len(inv_rows)) * 100.0, 1) if inv_rows else 100.0
+        cfg_runs: list[dict[str, Any]] = []
+        for rep_idx in range(max(1, repeats)):
+            # Use isolated DB per repeat so blind persona/research caches do not leak across repeats
+            rep_db_path = str(db_root.with_name(f"{db_root.stem}_{cfg['name']}_{rep_idx}.db"))
+            db = get_db(rep_db_path)
+            await db.init()
 
-        crit_events = [e["data"] for e in event_bus._history.get(run_id, []) if e["event"] == "critique"]
-        rejections = sum(1 for c in crit_events if not c.get("passed", True))
+            run_id = str(uuid.uuid4())
+            req = scenario.model_copy(
+                update={"use_skeptic": cfg["use_skeptic"], "blind_personas": cfg["blind_personas"], "max_rounds": 1}
+            )
+            await db.execute(
+                """
+                INSERT INTO runs
+                    (id, created_at, company_name, ticker, mode, scenario_text, status, use_skeptic, blind_personas)
+                VALUES (?, ?, ?, ?, ?, ?, 'running', ?, ?)
+                """,
+                (
+                    run_id,
+                    datetime.now(timezone.utc).isoformat(),
+                    req.company_name,
+                    req.ticker,
+                    req.mode,
+                    req.scenario_text,
+                    1 if req.use_skeptic else 0,
+                    1 if req.blind_personas else 0,
+                ),
+            )
+            llm = llm_factory(cfg) if llm_factory else LLMRouter(keys=keys or BYOKKeys(), budget=BudgetManager())
+            out = await execute_run(
+                run_id=run_id,
+                req=req,
+                keys=keys or BYOKKeys(),
+                db=db,
+                llm_override=llm,
+                tools_override=tools_override,
+            )
+            r0 = out["variants"][0]
+            rx_rows = await db.fetchall(
+                "SELECT panel_type, cited_metrics_json FROM reactions WHERE run_id = ? AND strategy_id = ?",
+                (run_id, r0.id),
+            )
+            inv_rows = [r for r in rx_rows if r["panel_type"] == "investor"]
+            cited_inv = sum(1 for r in inv_rows if len(json.loads(r["cited_metrics_json"] or "[]")) > 0)
+            citation_pct = round((cited_inv / len(inv_rows)) * 100.0, 1) if inv_rows else 100.0
 
-        cells.append(
-            {
+            crit_events = [e["data"] for e in event_bus._history.get(run_id, []) if e["event"] == "critique"]
+            rejections = sum(1 for c in crit_events if not c.get("passed", True))
+
+            entry = {
                 "config": cfg["name"],
+                "repeat": rep_idx + 1,
                 "run_id": run_id,
                 "use_skeptic": cfg["use_skeptic"],
                 "blind_personas": cfg["blind_personas"],
@@ -116,19 +125,55 @@ async def run_ablation_suite(
                 "skeptic_rejections": rejections,
                 "verdict": r0.alignment.verdict if r0.alignment else None,
             }
+            cells.append(entry)
+            cfg_runs.append(entry)
+
+        def _mean_sd(field: str) -> dict[str, float]:
+            vals = [float(r[field]) for r in cfg_runs if r.get(field) is not None]
+            if not vals:
+                return {"mean": 0.0, "sd": 0.0}
+            ddof = 1 if len(vals) >= 2 else 0
+            return {
+                "mean": round(float(np.mean(vals)), 3),
+                "sd": round(float(np.std(vals, ddof=ddof)), 3),
+            }
+
+        verdict_counts: dict[str, int] = {}
+        for r in cfg_runs:
+            v = str(r.get("verdict") or "Unknown")
+            verdict_counts[v] = verdict_counts.get(v, 0) + 1
+
+        summaries.append(
+            {
+                "config": cfg["name"],
+                "repeats": len(cfg_runs),
+                "use_skeptic": cfg["use_skeptic"],
+                "blind_personas": cfg["blind_personas"],
+                "customer_polarization": _mean_sd("customer_polarization"),
+                "customer_indifferent_pct": _mean_sd("customer_indifferent_pct"),
+                "investor_polarization": _mean_sd("investor_polarization"),
+                "investor_citation_compliance_pct": _mean_sd("investor_citation_compliance_pct"),
+                "combined_alignment_score": _mean_sd("combined_alignment_score"),
+                "skeptic_rejections_total": sum(int(r["skeptic_rejections"]) for r in cfg_runs),
+                "verdict_counts": verdict_counts,
+            }
         )
 
     return {
         "eval_type": "ablation",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "company": scenario.company_name,
+        "ticker": scenario.ticker,
         "scenario_text": scenario.scenario_text,
+        "repeats_per_config": repeats,
+        "summaries": summaries,
         "cells": cells,
     }
 
 
 async def _main() -> int:
     parser = argparse.ArgumentParser(description="Run Market Mirror ablation suite.")
+    parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--out-dir", default=str(REPO_ROOT / "evals" / "results"))
     args = parser.parse_args()
 
@@ -143,12 +188,17 @@ async def _main() -> int:
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    report = await run_ablation_suite(db_path=str(out_dir / "ablation.db"), keys=keys)
+    reports_dir = REPO_ROOT / "evals" / "reports"
+    reports_dir.mkdir(parents=True, exist_ok=True)
+
+    report = await run_ablation_suite(db_path=str(out_dir / "ablation.db"), repeats=args.repeats, keys=keys)
     ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     out_path = out_dir / f"ablation_{ts}.json"
     out_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    committed_path = reports_dir / "ablation_spotify.json"
+    committed_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report, indent=2))
-    print(f"Saved: {out_path}")
+    print(f"Saved: {out_path} & {committed_path}")
     return 0
 
 

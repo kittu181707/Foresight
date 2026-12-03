@@ -220,6 +220,7 @@ export interface BudgetSummary {
   pressure_ratio: number;
   partial: boolean;
   downgrades: string[];
+  models_used?: string[];
 }
 
 export interface ActivityEvent {

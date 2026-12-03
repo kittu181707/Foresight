@@ -39,10 +39,10 @@ MAX_SERVER_RUNS_PER_IP_HOUR = 10
 MAX_BYOK_RUNS_PER_IP_HOUR = 30
 
 settings = get_settings()
-origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
+origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip() and o.strip() != "*"]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins or ["*"],
+    allow_origins=origins or ["http://localhost:5173"],
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -405,10 +405,18 @@ async def export_markdown_brief(run_id: str) -> PlainTextResponse:
         "",
         "> **Disclaimer:** Synthetic behavioral simulation only. Not investment advice.",
         "",
+    ]
+    if run.get("is_prebaked"):
+        models_list = (run.get("budget_summary") or {}).get("models_used") or []
+        models_label = ", ".join(models_list) if models_list else "Gemini + Groq"
+        date_label = str(run.get("created_at") or "")[:10] or "unknown date"
+        md.append(f"> **Pre-recorded real run ({date_label}, {models_label})**")
+        md.append("")
+    md.extend([
         f"- **Run ID:** `{run['id']}`",
         f"- **OTel Trace ID:** `{run['trace_id'] or 'N/A'}`",
         f"- **Mode:** `{run['mode']}` | **Ticker:** `{run['ticker'] or 'Private'}`",
-    ]
+    ])
     if compare.get("constraint_warning"):
         md.append(f"- **Constraint Warning:** {compare['constraint_warning']}")
     if winner.get("audit_unresolved"):

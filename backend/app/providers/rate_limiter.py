@@ -99,6 +99,23 @@ def is_rate_limit_error(exc: Exception) -> bool:
     return type(exc).__name__ in ("RateLimitError", "ResourceExhausted", "TooManyRequestsError")
 
 
+def classify_llm_error(exc: Exception) -> str:
+    """Classify an LLM failure into standardized telemetry categories."""
+    if is_rate_limit_error(exc):
+        return "rate_limit"
+    status = extract_status_code(exc)
+    if isinstance(exc, (asyncio.TimeoutError, TimeoutError, httpx.TimeoutException)) or status in (408, 504):
+        return "timeout"
+    msg_low = str(exc).lower()
+    if status == 404 or "not_found" in msg_low or "no longer available" in msg_low or "model_not_found" in msg_low:
+        return "invalid_model"
+    if isinstance(exc, (ValidationError, json.JSONDecodeError)) or "json" in msg_low or "additionalproperties" in msg_low:
+        return "json_parse"
+    if any(tok in msg_low for tok in ("safety", "prohibited", "blocked", "recitation")):
+        return "safety"
+    return "other"
+
+
 def is_permanent_error(exc: Exception) -> bool:
     """Detect schema/validation/auth/4xx errors that must NOT be retried with the same prompt."""
     if isinstance(

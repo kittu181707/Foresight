@@ -32,13 +32,15 @@ export function TabCompare() {
   }
 
   const handleDownloadBrief = async () => {
+    const isSandbox = Boolean((runId && runId.startsWith("sandbox-")) || engineMode === "sandbox");
     let mdText = "";
-    if (engineMode === "live" && runId && !runId.startsWith("sandbox-")) {
+    if (!isSandbox && runId) {
       mdText = await downloadRunExport(runId);
     } else {
       mdText = [
         `# Market Mirror Strategy Brief — ${companyName}`,
         "",
+        "> **SAMPLE DATA — zero-token sandbox, not a real simulation.**",
         "> **Disclaimer:** Synthetic behavioral simulation only. Not investment advice.",
         "",
         `## Round 0: ${round0.label}`,

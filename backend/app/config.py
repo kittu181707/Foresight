@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     groq_api_key: str = ""
 
-    gemini_primary_model: str = "gemini-3.5-flash"
+    gemini_primary_model: str = "gemini-3.5-flash-lite"
     gemini_fast_model: str = "gemini-3.5-flash-lite"
     gemini_embed_model: str = "gemini-embedding-001"
 
@@ -42,7 +42,7 @@ class Settings(BaseSettings):
     min_effect_points: float = 3.0
     skeptic_llm_polarization_threshold: float = 0.65
 
-    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,*"
+    cors_origins: str = "https://market-mirror-ai.vercel.app,http://localhost:5173,http://127.0.0.1:5173"
 
 
 @lru_cache

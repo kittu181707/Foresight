@@ -40,14 +40,14 @@ export const SANDBOX_PRESETS: SandboxPreset[] = [
   {
     id: "ant-short-history",
     badge: "Short-History Ticker (ANT)",
-    title: "Antalpha (ANT) — Institutional Tiered Fee",
+    title: "Anthropic (ANT) — Claude Pro & Opus Packaging",
     req: {
-      company_name: "Antalpha Platform Holding",
+      company_name: "Anthropic",
       ticker: "ANT",
       mode: "dual",
       scenario_text:
-        "Introduce a 15% premium risk-analytics add-on for institutional crypto treasury clients while keeping core custody fees flat.",
-      user_constraint: "keep core custody free",
+        "Raise Claude Pro from $20/mo to $35/mo immediately and restrict flagship Opus model access exclusively to Enterprise seat contracts.",
+      user_constraint: "keep free tier available",
       population_size: 20,
       max_rounds: 2,
       use_skeptic: true,
@@ -146,12 +146,16 @@ export async function runSandboxSimulation(req: CreateRunRequest): Promise<void>
     company_name: req.company_name,
     ticker,
     is_public: Boolean(ticker),
-    sector: isAnt ? "Financial Services" : "Technology",
-    business_model: "B2B/Consumer recurring SaaS & platform monetization (Sandbox fixture)",
-    core_products: ["Starter Plan", "Pro Tier", "Enterprise Add-on"],
-    pricing_summary: "Tiered monthly & annual subscriptions (Sandbox fixture)",
+    sector: "Technology",
+    business_model: isAnt
+      ? "Frontier AI foundation models, API platform, and Claude subscriptions (Sandbox fixture)"
+      : "B2B/Consumer recurring SaaS & platform monetization (Sandbox fixture)",
+    core_products: isAnt ? ["Claude Free", "Claude Pro", "Claude Enterprise & API"] : ["Starter Plan", "Pro Tier", "Enterprise Add-on"],
+    pricing_summary: isAnt
+      ? "Consumer tiers + usage-based API tokens + enterprise seat contracts (Sandbox fixture)"
+      : "Tiered monthly & annual subscriptions (Sandbox fixture)",
     target_segments: ["Indie / SMB Founders", "Mid-Market Teams", "Enterprise Accounts"],
-    competitors: ["Peer A", "Peer B"],
+    competitors: isAnt ? ["OpenAI", "Google DeepMind"] : ["Peer A", "Peer B"],
     citations: [
       {
         title: `${req.company_name} Public Profile (Sandbox Fixture)`,
@@ -166,8 +170,8 @@ export async function runSandboxSimulation(req: CreateRunRequest): Promise<void>
     ticker,
     as_of_date: null,
     currency: "USD",
-    current_price: isAnt ? 11.8 : ticker ? 142.5 : null,
-    market_cap: isAnt ? 520_000_000 : ticker ? 48_000_000_000 : null,
+    current_price: isAnt ? 108.78 : ticker ? 142.5 : null,
+    market_cap: isAnt ? 210_000_000_000 : ticker ? 48_000_000_000 : null,
     pe_ratio: isAnt ? null : ticker ? 34.2 : null,
     forward_pe: isAnt ? null : ticker ? 28.4 : null,
     price_to_sales: ticker ? 9.1 : null,
@@ -181,7 +185,7 @@ export async function runSandboxSimulation(req: CreateRunRequest): Promise<void>
     history_days: isAnt ? 9 : ticker ? 252 : 0,
     is_short_history: isAnt || !ticker,
     short_history_note: isAnt
-      ? "Short trading history (9 trading days available since Nov 19 listing). Long-window returns omitted safely."
+      ? "Short trading history (9 trading days available since Nov 19, 2026 Nasdaq IPO). Long-window returns omitted safely."
       : null,
     peers: ticker
       ? [
@@ -612,7 +616,7 @@ export async function runSandboxSimulation(req: CreateRunRequest): Promise<void>
     mode: req.mode,
     scenario_text: req.scenario_text,
     status: "completed",
-    is_prebaked: true,
+    is_prebaked: false,
     winning_alignment_score: finalWinner.alignment!.combined_alignment_score,
     verdict: finalWinner.alignment!.verdict,
   };
