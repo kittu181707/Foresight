@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ArrowRight, Play, ShieldCheck } from "lucide-react";
+import { ExampleRuns } from "./ExampleRuns";
 import { useMarketMirrorStore } from "../store/useMarketMirrorStore";
 import { runSandboxSimulation, SANDBOX_PRESETS, type SandboxPreset } from "../utils/sandboxSimulator";
 
@@ -118,6 +119,9 @@ export function LandingScreen() {
           </div>
         </form>
       </section>
+
+      {/* Real pre-recorded runs: works with no backend and no API key */}
+      <ExampleRuns />
 
       {/* Preset Scenarios -> Direct Hand-off to Screen 2 Setup */}
       <section className="space-y-3">

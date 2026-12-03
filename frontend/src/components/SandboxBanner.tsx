@@ -3,12 +3,12 @@ import { useMarketMirrorStore } from "../store/useMarketMirrorStore";
 
 export function SandboxBanner() {
   const runId = useMarketMirrorStore((s) => s.runId);
-  const engineMode = useMarketMirrorStore((s) => s.engineMode);
   const isPrebaked = useMarketMirrorStore((s) => s.isPrebaked);
   const runCreatedAt = useMarketMirrorStore((s) => s.runCreatedAt);
   const budgetSummary = useMarketMirrorStore((s) => s.budgetSummary);
 
-  const isSandbox = Boolean((runId && runId.startsWith("sandbox-")) || engineMode === "sandbox");
+  // Sample data is determined by the loaded run itself, never by the engine toggle (a real pre-recorded run can be viewed in sandbox mode).
+  const isSandbox = Boolean(runId && runId.startsWith("sandbox-"));
 
   if (isSandbox) {
     return (

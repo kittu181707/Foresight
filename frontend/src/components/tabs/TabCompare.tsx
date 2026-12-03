@@ -14,6 +14,8 @@ import { downloadRunExport } from "../../api/client";
 import { runLiveSimulation } from "../../api/liveRunner";
 import { useMarketMirrorStore } from "../../store/useMarketMirrorStore";
 import { runSandboxSimulation } from "../../utils/sandboxSimulator";
+import { assessVerdictReliability, RELIABILITY_LABEL } from "../../utils/verdictReliability";
+import { VerdictPanel } from "../VerdictPanel";
 
 export function TabCompare() {
   const engineMode = useMarketMirrorStore((s) => s.engineMode);
@@ -66,16 +68,24 @@ export function TabCompare() {
   };
 
   const handleDownloadBrief = async () => {
-    const isSandbox = Boolean((runId && runId.startsWith("sandbox-")) || engineMode === "sandbox");
+    const isSandbox = Boolean(runId && runId.startsWith("sandbox-"));
     let mdText = "";
     if (!isSandbox && runId) {
-      mdText = await downloadRunExport(runId);
-    } else {
+      try {
+        mdText = await downloadRunExport(runId);
+      } catch {
+        mdText = "";
+      }
+    }
+    if (!mdText) {
+      const reliability = assessVerdictReliability(compare, confirmation);
       mdText = [
         `# Market Mirror Strategy Brief — ${companyName}`,
         "",
-        "> **SAMPLE DATA — zero-token sandbox, not a real simulation.**",
-        "> **Disclaimer:** Synthetic behavioral simulation only. Not investment advice.",
+        isSandbox
+          ? "> **SAMPLE DATA — zero-token sandbox, not a real simulation.**"
+          : "> **Pre-recorded real run** (exported client-side from saved results).",
+        "> **Disclaimer:** Synthetic behavioral simulation only. Hypothesis, not a forecast. Not investment advice. Scenario is hypothetical.",
         "",
         `## Round 0: ${round0.label}`,
         round0.strategy_text,
@@ -83,7 +93,8 @@ export function TabCompare() {
         `## Winning Strategy: ${winner.label} (Round ${winner.round_num})`,
         winner.strategy_text,
         "",
-        `- **Final Verdict:** ${winner.alignment?.verdict} (${winner.alignment?.quadrant})`,
+        `- **Model Verdict:** ${winner.alignment?.verdict} (${winner.alignment?.quadrant})`,
+        `- **Verdict Reliability:** ${RELIABILITY_LABEL[reliability.status]} — ${reliability.summary}`,
         `- **Paired Delta:** ${compare ? `${compare.deltas.paired_delta >= 0 ? "+" : ""}${compare.deltas.paired_delta} (95% CI [${compare.deltas.paired_ci_low}, ${compare.deltas.paired_ci_high}])` : "N/A"}`,
         `- **Confirmation:** ${confirmation ? `2-run confirmed_delta=${confirmation.confirmed_delta}` : "unconfirmed (single run)"}`,
       ].join("\n");
@@ -106,15 +117,11 @@ export function TabCompare() {
     }));
 
   const deltas = compare?.deltas;
-  const customerScore = winner.alignment?.customer_score;
-  const investorScore = winner.alignment?.investor_score;
-  const scoreGap = customerScore != null && investorScore != null ? Math.abs(customerScore - investorScore) : null;
-  const honestVerdict = !confirmation?.confirmed || Boolean(deltas && deltas.paired_ci_low <= 0 && deltas.paired_ci_high >= 0)
-    ? "Inconclusive"
-    : winner.alignment?.verdict || "Inconclusive";
 
   return (
     <div className="space-y-6">
+      <VerdictPanel />
+
       {constraintWarning && (
         <div className="flex items-start gap-2.5 rounded-2xl border border-rose-500/40 bg-rose-500/10 p-4 text-xs text-rose-200">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
@@ -138,7 +145,7 @@ export function TabCompare() {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full bg-zinc-100 px-3 py-0.5 text-[10px] font-semibold tracking-wider text-zinc-950 uppercase">
-              Verdict: {honestVerdict}
+              Verdict: {winner.alignment?.verdict || "N/A"}
             </span>
             <span className="rounded-full border border-white/15 bg-black px-3 py-0.5 text-[11px] text-zinc-200">
               {winner.alignment?.quadrant}
@@ -148,14 +155,7 @@ export function TabCompare() {
             </span>
           </div>
           <h2 className="font-editorial mt-3 text-2xl text-white sm:text-3xl">{winner.label}</h2>
-          <div className="mt-4 grid gap-2 sm:grid-cols-3">
-            <div className="rounded-xl border border-white/10 bg-black/60 p-3"><div className="text-[10px] uppercase tracking-wider text-zinc-500">Customer score</div><div className="mt-1 font-mono text-xl text-white">{customerScore == null ? "—" : `${customerScore >= 0 ? "+" : ""}${customerScore}`}</div></div>
-            <div className="rounded-xl border border-white/10 bg-black/60 p-3"><div className="text-[10px] uppercase tracking-wider text-zinc-500">Investor score</div><div className="mt-1 font-mono text-xl text-white">{investorScore == null ? "—" : `${investorScore >= 0 ? "+" : ""}${investorScore}`}</div></div>
-            <div className="rounded-xl border border-white/10 bg-black/60 p-3"><div className="text-[10px] uppercase tracking-wider text-zinc-500">Score gap</div><div className="mt-1 font-mono text-xl text-amber-200">{scoreGap == null ? "—" : scoreGap}</div></div>
-          </div>
-          <p className="mt-2 text-xs text-zinc-400">Combined score: <span className="font-mono text-zinc-200">{winner.alignment?.combined_alignment_score ?? "—"}</span> · Objective: <span className="capitalize">{winner.alignment?.objective || "balanced"}</span></p>
           <p className="mt-1.5 max-w-2xl text-sm text-zinc-300">{winner.strategy_text}</p>
-          <div className="mt-3 rounded-xl border border-amber-500/25 bg-amber-500/5 p-3 text-xs text-amber-100"><strong>Hypothesis, not a forecast.</strong> What would change our mind: observe real retention, revenue, margin, and market response after launch.</div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -177,11 +177,6 @@ export function TabCompare() {
             Export Markdown Brief
           </button>
         </div>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="finova-card rounded-2xl p-4"><div className="text-[11px] uppercase tracking-wider text-zinc-500">Run-to-run variance</div><div className="mt-1 font-mono text-xl text-white">SD 11.06</div><div className="mt-1 text-[11px] text-zinc-500">Netflix, n=3 · consistency_netflix.json</div></div>
-        <div className="finova-card rounded-2xl p-4"><div className="text-[11px] uppercase tracking-wider text-zinc-500">Evidence status</div><div className="mt-1 text-sm text-zinc-200">{honestVerdict === "Inconclusive" ? "Confirmation or paired CI is insufficient for a confident verdict." : "Confirmation passed and the paired interval excludes zero."}</div></div>
       </div>
 
       {/* Paired Comparison Cards */}

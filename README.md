@@ -55,8 +55,8 @@ Strategy + Ticker + Context + Optional Constraint
 ## Automated Verification & Root-Cause Failover Fixes
 
 ### Automated Test Suites
-- **Backend (`pytest tests/ -v` in `backend/`):** **41 passed, 1 warning in 228.59s** (standard Windows `aiosqlite` thread shutdown warning). Covers DB schema migrations, `PRAGMA journal_mode=WAL`, strict CORS defaults, `prebaked_runs.db` auto-loading, `LLMRouter` error classification & secret scrubbing, short-history `yfinance` handling, paired intersection math, and offline eval runners.
-- **Frontend (`npm test -- --run && npm run build` in `frontend/`):** **4 passed** (`Vitest`, including asserting `"SAMPLE DATA — zero-token sandbox, not a real simulation"` renders on `DashboardScreen` across all tabs and does *not* render on live runs), Vite production build clean in `6.09s`.
+- **Backend (`pytest tests/ -v` in `backend/`):** **47 passed in ~91s** on Linux/Python 3.13 (an earlier Windows run reported 41 passed in 228.59s before the verdict-reliability tests were added; an `aiosqlite` event-loop shutdown warning appears at teardown). Covers DB schema migrations, `PRAGMA journal_mode=WAL`, strict CORS defaults, `prebaked_runs.db` auto-loading, `LLMRouter` error classification & secret scrubbing, short-history `yfinance` handling, paired intersection math, and offline eval runners.
+- **Frontend (`npm test -- --run && npm run build` in `frontend/`):** **8 passed** (`Vitest`, including asserting `"SAMPLE DATA — zero-token sandbox, not a real simulation"` renders on `DashboardScreen` across all tabs and does *not* render on live runs), Vite production build clean. Added tests cover loading real pre-recorded runs from static JSON without a backend, the Inconclusive headline, and the objective re-ranking.
 
 ### LLM Failover Diagnosis & Fixes
 Earlier smoke runs experienced multiple failovers without `429` errors (`failover_count=8, rate_limit_429s=0`) and high panel latency (`~197s`). Per-call diagnostics added to `LLMRouter` (`provider`, `model`, `schema`, `latency_ms`, `outcome`, `failure_class`) isolated four concrete root causes and fixed them directly:
@@ -99,16 +99,26 @@ Scenario: `"Increase Individual Premium price by $3/month immediately with no le
 | `non_blind_personas` | No | Yes | `0.409 ± 0.023` | `50.00% ± 12.50%` | `0.431 ± 0.067` | `100.0% ± 0.0%` | `-11.76 ± 1.64` | `Pivot` ×3 |
 | `naive_baseline` | No | No | `0.316 ± 0.150` | `66.67% ± 19.09%` | `0.452 ± 0.068` | `100.0% ± 0.0%` | `-12.40 ± 8.16` | `Pivot` ×2, `Abandon` ×1 |
 
-**What the data supports (and what is within noise):**
-- Enabling both **blind persona generation + Skeptic** (`full_system`) lowered customer polarization compared to `non_blind_personas` (`0.254 ± 0.031` vs `0.409 ± 0.023`) and preserved a higher neutral/indifferent share (`75.93% ± 1.61%` vs `50.00% ± 12.50%`) with tighter run-to-run variance than un-audited runs.
-- Removing Skeptic (`no_skeptic`, `naive_baseline`) increased variance on customer indifference (`±26.8%` and `±19.1%`) and produced `Abandon` outcomes in 1 of 3 repeats.
-- Differences in **`combined_alignment_score`** across all four configurations (`-10.27 ± 8.50` through `-17.60 ± 15.00`) **fall well within run-to-run standard deviation (noise)** at `n=3` and do not establish a reliable mean score shift.
+**What the data supports (and what is within noise)** — `n=3` per configuration, one scenario:
+- **Blind personas look useful for customer-panel spread:** `non_blind_personas` had higher customer polarization than `full_system` (`0.409 ± 0.023` vs `0.254 ± 0.031`) and a lower indifferent share (`50.0% ± 12.5%` vs `75.9% ± 1.6%`). This is the one contrast with a gap clearly larger than the run-to-run SD, but it is a single scenario.
+- **The Skeptic's effect is not distinguishable at this sample size:** `full_system` vs `no_skeptic` customer polarization (`0.254 ± 0.031` vs `0.333 ± 0.119`) overlap within noise. The wider SDs without the Skeptic (and 1 `Abandon` in 3 repeats) are an observation, not evidence.
+- **Alignment scores do not separate the configurations:** `-10.27 ± 8.50` through `-17.60 ± 15.00` all fall within run-to-run SD. We do **not** claim any configuration produces a better score.
+- **Lower polarization is not automatically "better":** very bland personas also score low. We therefore report these as descriptive spread metrics, not as a quality score. A stronger quality metric (e.g. distinct objection clusters) is future work.
 
 ### 3. Multi-Run Consistency Check (`n=3`, Netflix Paid Sharing)
 Source report: [`evals/reports/consistency_netflix.json`](evals/reports/consistency_netflix.json)
 
 - **Mean Alignment Score:** **`11.50`** | **Std Dev:** **`11.06`** | **Range:** `-4.05` to `20.73`
 - **Verdict Stability:** **`33.3%`** across 3 runs (`Best Trade-Off` `17.82`, `Proceed` `20.73`, `Pivot` `-4.05`) — demonstrating meaningful stochastic variance across end-to-end multi-round LLM runs.
+- **Which run is pre-recorded in the app:** the Netflix example shipped with the app is **repeat #1** (`Best Trade-Off`, `17.82`, run id `7158d27f…`) — the first run executed, not the best-looking one. The other two runs are listed above; the UI shows this run-to-run noise reference next to every verdict.
+
+### How to read a verdict (reliability labels)
+Every result carries a deterministic reliability label computed from evidence already in the run (`backend/app/verdict_reliability.py`):
+- **Confirmed in re-run:** the improvement is beyond persona-level noise *and* reproduced by the confirmation pass. Still a hypothesis, not a forecast.
+- **Unconfirmed:** single run, baseline kept, or the Skeptic's flags were not fully resolved.
+- **Inconclusive:** the confirmation re-run failed, the gain is within noise, or the winner violates the stated constraint. The UI then headlines "Inconclusive" instead of the model verdict.
+
+The UI also shows the Main Street score, Wall Street score and the gap as the headline numbers, flags one-sided results as **trade-offs** (not failures), and lets you choose an objective (balanced / retention / margin). The objective selector only re-ranks variants from the existing run; it does not re-simulate.
 
 ### 4. Historical Pre-Announcement Sanity Check (5 Grounded Cases + Excluded `ANT` Short-History Check)
 Source report: [`evals/reports/backtest_historical.json`](evals/reports/backtest_historical.json)
@@ -165,6 +175,7 @@ cp .env.example .env
 uvicorn app.main:app --reload --port 8000
 ```
 
+- **Real example runs without a backend:** the same two real runs are exported to [`frontend/public/prebaked/`](frontend/public/prebaked/) (`backend/scripts/export_prebaked_static.py`, derived through the same API handlers; no hand-edited numbers). The "See a real run" cards on the home screen load them directly in the browser, so the demo still works if the backend is asleep, rate-limited or not deployed. If a live run fails, the UI offers the same replay.
 - **Pre-baked Database Auto-Load:** [`backend/data/prebaked_runs.db`](backend/data/prebaked_runs.db) ships **two pre-recorded real runs** (`Anthropic / ANT` and `Netflix / NFLX`) generated from live execution (`scripts/build_prebaked_db.py`). When `Database.init()` initializes a fresh empty SQLite file, it enables `PRAGMA journal_mode=WAL;` and automatically seeds those runs with `is_prebaked=1`.
 - **Render Deployment Notes (`render.yaml` + `backend/Dockerfile`):**
   - Free-tier Render instances spin down after ~15 minutes of inactivity and experience a **~30–50 second cold start** on wake-up.

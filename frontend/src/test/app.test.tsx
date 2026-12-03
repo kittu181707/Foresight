@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import { useMarketMirrorStore } from "../store/useMarketMirrorStore";
 
@@ -69,9 +69,10 @@ describe("Market Mirror Frontend", () => {
     expect(screen.getByText(/K-Means Theme Clusters & Representative Voices/i)).toBeInTheDocument();
     expect(screen.getByText(/Multi-Agent & Skeptic Audit Timeline/i)).toBeInTheDocument();
 
-    // Tab 6: Strategic Playbook (Verdict, Paired Delta, Confirmation, Quadrant, Re-Simulate)
+    // Tab 6: Strategic Playbook (VerdictPanel, Paired Delta, Confirmation, Quadrant, Re-Simulate)
     fireEvent.click(screen.getByRole("button", { name: /^Strategic Playbook$/i }));
     expect(screen.getByText(/SAMPLE DATA — zero-token sandbox, not a real simulation/i)).toBeInTheDocument();
+    expect(screen.getByTestId("verdict-panel")).toBeInTheDocument();
     expect(screen.getByText(/Paired Alignment Delta/i)).toBeInTheDocument();
     expect(screen.getByText(/Winner Confirmation Pass/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Re-Simulate Winner/i })).toBeInTheDocument();
@@ -108,5 +109,66 @@ describe("Market Mirror Frontend", () => {
     fireEvent.click(screen.getByRole("button", { name: /^History$/i }));
     expect(screen.getByText(/Simulation History/i)).toBeInTheDocument();
     expect(screen.getByText(/Quick Sandbox Samples/i)).toBeInTheDocument();
+  });
+
+  describe("real pre-recorded runs (no backend)", () => {
+    const files = import.meta.glob("../../public/prebaked/*.json", { eager: true, import: "default" }) as Record<string, any>;
+    const index = (files["../../public/prebaked/index.json"] || []) as Array<{ id: string }>;
+    const byId = (id: string) => files[`../../public/prebaked/${id}.json`] as { detail: any; compare: any };
+    const antId = index.find((e: any) => e.ticker === "ANT")?.id as string;
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it("ships at least one real run with a reliability assessment", () => {
+      expect(index.length).toBeGreaterThanOrEqual(1);
+      expect(antId).toBeTruthy();
+      expect(byId(antId).compare.verdict_reliability.status).toMatch(/confirmed|unconfirmed|inconclusive/);
+    });
+
+    it("loads a real run from static JSON while in sandbox mode without calling it SAMPLE DATA", async () => {
+      vi.stubGlobal("fetch", async (url: string) => {
+        const u = String(url);
+        const body = u.endsWith("/prebaked/index.json") ? index : byId(decodeURIComponent(u.split("/prebaked/")[1].replace(".json", "")));
+        return { ok: true, status: 200, json: async () => body } as Response;
+      });
+      render(<App />);
+      const section = await screen.findByTestId("example-runs");
+      const exampleButton = within(section).getAllByRole("button").find((b) => /Anthropic/i.test(b.textContent || ""))!;
+      fireEvent.click(exampleButton);
+
+      await waitFor(() => expect(screen.getByTestId("verdict-panel")).toBeInTheDocument());
+      expect(screen.getByTestId("prebaked-banner")).toBeInTheDocument();
+      expect(screen.queryByTestId("sandbox-banner")).not.toBeInTheDocument();
+      expect(screen.getByText(/Hypothetical scenario/i)).toBeInTheDocument();
+    });
+
+    it("shows Inconclusive (not the model verdict) when the confirmation re-run fails", () => {
+      const { detail, compare } = byId(antId);
+      const failed = JSON.parse(JSON.stringify(compare));
+      failed.confirmation = { ...failed.confirmation, confirmed: false };
+      failed.verdict_reliability = undefined; // force client-side assessment
+      useMarketMirrorStore.getState().hydrateLoadedRun(detail, failed);
+      render(<App />);
+      expect(screen.getByTestId("headline-verdict")).toHaveTextContent(/Inconclusive/i);
+      expect(screen.getByTestId("reliability-chip")).toHaveTextContent(/Inconclusive/i);
+    });
+
+    it("re-ranks the pick by objective without a new simulation", () => {
+      const { detail, compare } = byId(antId);
+      useMarketMirrorStore.getState().hydrateLoadedRun(detail, compare);
+      render(<App />);
+      const eligible = (detail.strategies as any[]).filter(
+        (v) => v.alignment?.customer_score != null && v.alignment?.investor_score != null && v.constraint_status !== "violated"
+      );
+      const bestCustomer = [...eligible].sort((a, b) => b.alignment.customer_score - a.alignment.customer_score)[0];
+      const bestInvestor = [...eligible].sort((a, b) => b.alignment.investor_score - a.alignment.investor_score)[0];
+
+      fireEvent.click(screen.getByRole("button", { name: /Retention \(Main Street\)/i }));
+      expect(screen.getByTestId("objective-pick")).toHaveTextContent(bestCustomer.label);
+      fireEvent.click(screen.getByRole("button", { name: /Margin \(Wall Street\)/i }));
+      expect(screen.getByTestId("objective-pick")).toHaveTextContent(bestInvestor.label);
+    });
   });
 });

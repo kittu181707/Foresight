@@ -163,12 +163,41 @@ export interface StrategyVariant {
   is_winner: boolean;
 }
 
+export type ReliabilityStatus = "confirmed" | "unconfirmed" | "inconclusive";
+
+export interface VerdictReliability {
+  status: ReliabilityStatus;
+  reasons: string[];
+  summary: string;
+}
+
+export interface RunVarianceReference {
+  source: string;
+  company: string;
+  n_runs: number;
+  std_alignment_score: number;
+  verdict_stability_pct: number;
+  note: string;
+}
+
+export interface StaticExampleSummary {
+  id: string;
+  company_name: string;
+  ticker: string | null;
+  created_at: string;
+  scenario_text: string;
+  verdict: string | null;
+  verdict_reliability: ReliabilityStatus;
+}
+
 export interface CompareResponse {
   round_0: StrategyVariant;
   winner: StrategyVariant;
   winner_audit_unresolved: boolean;
   confirmation: ConfirmationResult | null;
   constraint_warning: string;
+  verdict_reliability?: VerdictReliability;
+  run_variance_reference?: RunVarianceReference;
   deltas: {
     paired_n: number;
     paired_delta: number;

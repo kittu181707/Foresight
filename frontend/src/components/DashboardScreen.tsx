@@ -1,5 +1,6 @@
 import { ArrowLeft, ArrowRight, BarChart3, Building2, Compass, GitCompare, RefreshCw, Sparkles, Users } from "lucide-react";
 import { useMarketMirrorStore, type DashboardTab } from "../store/useMarketMirrorStore";
+import { ExampleRuns } from "./ExampleRuns";
 import { SandboxBanner } from "./SandboxBanner";
 import { TabCompare } from "./tabs/TabCompare";
 import { TabDeepAnalysis } from "./tabs/TabDeepAnalysis";
@@ -52,6 +53,9 @@ export function DashboardScreen() {
             </span>
             <span className="rounded-full border border-white/15 bg-black px-2.5 py-0.5 text-[10px] text-zinc-300">
               Synthetic Simulation
+            </span>
+            <span className="rounded-full border border-white/15 bg-black px-2.5 py-0.5 text-[10px] text-zinc-300">
+              Hypothetical scenario — not a company announcement
             </span>
             {mode !== "customer" && (
               <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[10px] text-amber-300">
@@ -114,9 +118,12 @@ export function DashboardScreen() {
       )}
 
       {errorMessage && (
-        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-xs text-rose-200">
-          {errorMessage}
-        </div>
+        <>
+          <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-xs text-rose-200">
+            {errorMessage}
+          </div>
+          <ExampleRuns fallbackReason="This live run did not finish (provider quota, timeout or an error). You can still explore a real recorded run." />
+        </>
       )}
 
       {/* Oracus-Structured 6-Tab Pill Navigation */}
