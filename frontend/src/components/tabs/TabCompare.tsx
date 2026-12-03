@@ -1,4 +1,5 @@
-import { AlertTriangle, CheckCircle2, Download, ShieldAlert } from "lucide-react";
+import { useState } from "react";
+import { AlertTriangle, CheckCircle2, Download, RotateCcw, ShieldAlert } from "lucide-react";
 import {
   CartesianGrid,
   ReferenceLine,
@@ -10,26 +11,59 @@ import {
   YAxis,
 } from "recharts";
 import { downloadRunExport } from "../../api/client";
+import { runLiveSimulation } from "../../api/liveRunner";
 import { useMarketMirrorStore } from "../../store/useMarketMirrorStore";
+import { runSandboxSimulation } from "../../utils/sandboxSimulator";
 
 export function TabCompare() {
   const engineMode = useMarketMirrorStore((s) => s.engineMode);
   const runId = useMarketMirrorStore((s) => s.runId);
   const companyName = useMarketMirrorStore((s) => s.companyName);
+  const ticker = useMarketMirrorStore((s) => s.ticker);
+  const mode = useMarketMirrorStore((s) => s.mode);
+  const personas = useMarketMirrorStore((s) => s.personas);
+  const userConstraint = useMarketMirrorStore((s) => s.userConstraint);
+  const geminiKey = useMarketMirrorStore((s) => s.geminiKey);
+  const groqKey = useMarketMirrorStore((s) => s.groqKey);
   const variants = useMarketMirrorStore((s) => s.variants);
   const winner = useMarketMirrorStore((s) => s.winner) || variants.find((v) => v.is_winner) || variants[variants.length - 1] || null;
   const round0 = variants[0] || null;
   const compare = useMarketMirrorStore((s) => s.compareData);
   const confirmation = compare?.confirmation ?? useMarketMirrorStore((s) => s.confirmation);
   const constraintWarning = compare?.constraint_warning || useMarketMirrorStore((s) => s.constraintWarning);
+  const [resimulating, setResimulating] = useState(false);
 
   if (!winner || !round0) {
     return (
       <div className="finova-card rounded-2xl p-8 text-center text-xs text-zinc-500">
-        Alignment Matrix and Round 0 vs. Winner paired comparison will appear once the loop completes.
+        Strategic Playbook, Alignment Quadrant, and Round 0 vs. Winner comparison will appear once the loop completes.
       </div>
     );
   }
+
+  const handleResimulateWinner = async () => {
+    setResimulating(true);
+    try {
+      const req = {
+        company_name: companyName,
+        ticker,
+        mode,
+        scenario_text: winner.strategy_text,
+        population_size: Math.max(16, personas.length || 16),
+        max_rounds: 2,
+        use_skeptic: true,
+        blind_personas: true,
+        user_constraint: userConstraint || null,
+      };
+      if (engineMode === "live") {
+        await runLiveSimulation(req, { geminiKey, groqKey });
+      } else {
+        await runSandboxSimulation(req);
+      }
+    } finally {
+      setResimulating(false);
+    }
+  };
 
   const handleDownloadBrief = async () => {
     const isSandbox = Boolean((runId && runId.startsWith("sandbox-")) || engineMode === "sandbox");
@@ -72,6 +106,12 @@ export function TabCompare() {
     }));
 
   const deltas = compare?.deltas;
+  const customerScore = winner.alignment?.customer_score;
+  const investorScore = winner.alignment?.investor_score;
+  const scoreGap = customerScore != null && investorScore != null ? Math.abs(customerScore - investorScore) : null;
+  const honestVerdict = !confirmation?.confirmed || Boolean(deltas && deltas.paired_ci_low <= 0 && deltas.paired_ci_high >= 0)
+    ? "Inconclusive"
+    : winner.alignment?.verdict || "Inconclusive";
 
   return (
     <div className="space-y-6">
@@ -98,7 +138,7 @@ export function TabCompare() {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full bg-zinc-100 px-3 py-0.5 text-[10px] font-semibold tracking-wider text-zinc-950 uppercase">
-              Verdict: {winner.alignment?.verdict || "N/A"}
+              Verdict: {honestVerdict}
             </span>
             <span className="rounded-full border border-white/15 bg-black px-3 py-0.5 text-[11px] text-zinc-200">
               {winner.alignment?.quadrant}
@@ -108,17 +148,40 @@ export function TabCompare() {
             </span>
           </div>
           <h2 className="font-editorial mt-3 text-2xl text-white sm:text-3xl">{winner.label}</h2>
+          <div className="mt-4 grid gap-2 sm:grid-cols-3">
+            <div className="rounded-xl border border-white/10 bg-black/60 p-3"><div className="text-[10px] uppercase tracking-wider text-zinc-500">Customer score</div><div className="mt-1 font-mono text-xl text-white">{customerScore == null ? "—" : `${customerScore >= 0 ? "+" : ""}${customerScore}`}</div></div>
+            <div className="rounded-xl border border-white/10 bg-black/60 p-3"><div className="text-[10px] uppercase tracking-wider text-zinc-500">Investor score</div><div className="mt-1 font-mono text-xl text-white">{investorScore == null ? "—" : `${investorScore >= 0 ? "+" : ""}${investorScore}`}</div></div>
+            <div className="rounded-xl border border-white/10 bg-black/60 p-3"><div className="text-[10px] uppercase tracking-wider text-zinc-500">Score gap</div><div className="mt-1 font-mono text-xl text-amber-200">{scoreGap == null ? "—" : scoreGap}</div></div>
+          </div>
+          <p className="mt-2 text-xs text-zinc-400">Combined score: <span className="font-mono text-zinc-200">{winner.alignment?.combined_alignment_score ?? "—"}</span> · Objective: <span className="capitalize">{winner.alignment?.objective || "balanced"}</span></p>
           <p className="mt-1.5 max-w-2xl text-sm text-zinc-300">{winner.strategy_text}</p>
+          <div className="mt-3 rounded-xl border border-amber-500/25 bg-amber-500/5 p-3 text-xs text-amber-100"><strong>Hypothesis, not a forecast.</strong> What would change our mind: observe real retention, revenue, margin, and market response after launch.</div>
         </div>
 
-        <button
-          type="button"
-          onClick={handleDownloadBrief}
-          className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-black transition hover:bg-zinc-200"
-        >
-          <Download className="h-3.5 w-3.5" />
-          Export Markdown Brief
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleResimulateWinner}
+            disabled={resimulating}
+            className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-black px-4 py-2.5 text-xs font-semibold text-white transition hover:border-white/50 disabled:opacity-50"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Re-Simulate Winner
+          </button>
+          <button
+            type="button"
+            onClick={handleDownloadBrief}
+            className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-black transition hover:bg-zinc-200"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Export Markdown Brief
+          </button>
+        </div>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="finova-card rounded-2xl p-4"><div className="text-[11px] uppercase tracking-wider text-zinc-500">Run-to-run variance</div><div className="mt-1 font-mono text-xl text-white">SD 11.06</div><div className="mt-1 text-[11px] text-zinc-500">Netflix, n=3 · consistency_netflix.json</div></div>
+        <div className="finova-card rounded-2xl p-4"><div className="text-[11px] uppercase tracking-wider text-zinc-500">Evidence status</div><div className="mt-1 text-sm text-zinc-200">{honestVerdict === "Inconclusive" ? "Confirmation or paired CI is insufficient for a confident verdict." : "Confirmation passed and the paired interval excludes zero."}</div></div>
       </div>
 
       {/* Paired Comparison Cards */}

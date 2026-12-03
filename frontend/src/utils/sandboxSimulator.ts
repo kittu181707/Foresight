@@ -35,6 +35,7 @@ export const SANDBOX_PRESETS: SandboxPreset[] = [
       max_rounds: 2,
       use_skeptic: true,
       blind_personas: true,
+      optimize_for: "balanced",
     },
   },
   {
@@ -52,6 +53,7 @@ export const SANDBOX_PRESETS: SandboxPreset[] = [
       max_rounds: 2,
       use_skeptic: true,
       blind_personas: true,
+      optimize_for: "balanced",
     },
   },
   {
@@ -69,6 +71,7 @@ export const SANDBOX_PRESETS: SandboxPreset[] = [
       max_rounds: 2,
       use_skeptic: true,
       blind_personas: true,
+      optimize_for: "balanced",
     },
   },
 ];

@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { ArrowRight, Layers, ShieldCheck, TrendingUp, Users } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowLeft, ArrowRight, Layers, ShieldCheck, TrendingUp, Users } from "lucide-react";
 import { runLiveSimulation } from "../api/liveRunner";
 import { useMarketMirrorStore } from "../store/useMarketMirrorStore";
 import type { SimulationMode } from "../types/api";
@@ -9,14 +9,18 @@ export function SetupScreen() {
   const engineMode = useMarketMirrorStore((s) => s.engineMode);
   const geminiKey = useMarketMirrorStore((s) => s.geminiKey);
   const groqKey = useMarketMirrorStore((s) => s.groqKey);
+  const draftCompanyName = useMarketMirrorStore((s) => s.draftCompanyName);
+  const draftTicker = useMarketMirrorStore((s) => s.draftTicker);
+  const draftPresetId = useMarketMirrorStore((s) => s.draftPresetId);
+  const setScreen = useMarketMirrorStore((s) => s.setScreen);
 
-  const formRef = useRef<HTMLFormElement>(null);
+  const initialPreset = SANDBOX_PRESETS.find((p) => p.id === draftPresetId) || SANDBOX_PRESETS[0];
 
-  const [companyName, setCompanyName] = useState(SANDBOX_PRESETS[0].req.company_name);
-  const [ticker, setTicker] = useState(SANDBOX_PRESETS[0].req.ticker || "");
-  const [mode, setMode] = useState<SimulationMode>("dual");
-  const [scenarioText, setScenarioText] = useState(SANDBOX_PRESETS[0].req.scenario_text);
-  const [userConstraint, setUserConstraint] = useState(SANDBOX_PRESETS[0].req.user_constraint || "");
+  const [companyName, setCompanyName] = useState(draftCompanyName || initialPreset.req.company_name);
+  const [ticker, setTicker] = useState(draftTicker || initialPreset.req.ticker || "");
+  const [mode, setMode] = useState<SimulationMode>(initialPreset.req.mode);
+  const [scenarioText, setScenarioText] = useState(initialPreset.req.scenario_text);
+  const [userConstraint, setUserConstraint] = useState(initialPreset.req.user_constraint || "");
   const [pastedContext, setPastedContext] = useState("");
   const [populationSize, setPopulationSize] = useState(16);
   const [maxRounds, setMaxRounds] = useState(2);
@@ -25,13 +29,29 @@ export function SetupScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (draftPresetId) {
+      const preset = SANDBOX_PRESETS.find((p) => p.id === draftPresetId);
+      if (preset) {
+        setCompanyName(preset.req.company_name);
+        setTicker(preset.req.ticker || "");
+        setMode(preset.req.mode);
+        setScenarioText(preset.req.scenario_text);
+        setUserConstraint(preset.req.user_constraint || "");
+        return;
+      }
+    }
+    if (draftCompanyName) setCompanyName(draftCompanyName);
+    setTicker(draftTicker || "");
+  }, [draftCompanyName, draftTicker, draftPresetId]);
+
   const applyPreset = (preset: SandboxPreset) => {
     setCompanyName(preset.req.company_name);
     setTicker(preset.req.ticker || "");
     setMode(preset.req.mode);
     setScenarioText(preset.req.scenario_text);
     setUserConstraint(preset.req.user_constraint || "");
-    setPopulationSize(preset.req.population_size);
+    setPopulationSize(Math.min(preset.req.population_size, 24));
     setMaxRounds(preset.req.max_rounds);
   };
 
@@ -70,101 +90,45 @@ export function SetupScreen() {
   };
 
   return (
-    <div className="mx-auto max-w-5xl space-y-10">
-      {/* Finova-Inspired Editorial Hero on Pure Black */}
-      <section className="flex flex-col items-center pt-4 text-center">
-        <span className="inline-flex items-center rounded-full bg-zinc-100 px-3.5 py-1 text-[10px] font-semibold tracking-[0.16em] text-zinc-950 uppercase">
-          Autonomous Strategy-Review Crew
-        </span>
-
-        <h1 className="font-editorial mt-5 max-w-3xl text-4xl leading-[1.04] tracking-tight text-white sm:text-6xl">
-          Stress-test pricing &amp; packaging
-          <span className="block text-zinc-300 italic">before Main Street or Wall Street reacts</span>
-        </h1>
-
-        <p className="mt-4 max-w-2xl text-sm leading-relaxed text-zinc-400 sm:text-base">
-          Built for <strong className="font-medium text-zinc-200">startup founders and product leaders</strong> testing pricing changes —
-          and for strategy consultants and analysts watching public-market reactions.
-        </p>
-
-        {/* Dual Monochrome CTAs */}
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+    <div className="mx-auto max-w-5xl space-y-8">
+      {/* Screen 2 Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
           <button
             type="button"
-            onClick={() => formRef.current?.scrollIntoView({ behavior: "smooth" })}
-            className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-black transition hover:bg-zinc-200"
+            onClick={() => setScreen("landing")}
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black px-3 py-1 text-xs font-medium text-zinc-300 transition hover:border-white/40 hover:text-white"
           >
-            Configure Decision
-            <ArrowRight className="h-3.5 w-3.5" />
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to Target
           </button>
-          <button
-            type="button"
-            onClick={launchCurrent}
-            disabled={submitting}
-            className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-black px-5 py-2.5 text-xs font-medium text-white transition hover:border-white/50 disabled:opacity-50"
-          >
-            {engineMode === "sandbox" ? "Run Zero-Token Sandbox" : "Launch Live Review"}
-            <ArrowRight className="h-3.5 w-3.5 text-zinc-400" />
-          </button>
+          <span className="ml-3 rounded-full bg-zinc-100 px-3 py-0.5 text-[10px] font-semibold tracking-wider text-zinc-950 uppercase">
+            Step 02 of 03 · Strategy Setup
+          </span>
         </div>
 
-        {/* Brushed Metallic Closed-Loop Card */}
-        <div className="metallic-surface mt-8 w-full rounded-2xl p-5 text-left sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
-            <span className="text-[11px] font-medium tracking-widest text-zinc-400 uppercase">
-              Closed-Loop Multi-Agent Architecture
-            </span>
-            <span className="font-mono text-[11px] text-zinc-400">
-              Up to 3 rounds · Paired Bootstrap CI · 2-Run Confirmation
-            </span>
-          </div>
-          <div className="mt-4 grid gap-3 sm:grid-cols-4">
-            {[
-              { step: "01", title: "Research + TradingView", desc: "yfinance fundamentals, peer multiples & citations" },
-              { step: "02", title: "Blind Panels", desc: "Debiased Customers & Investors react in parallel" },
-              { step: "03", title: "Skeptic Self-Audit", desc: "Catches polarization & missing citations, forces re-run" },
-              { step: "04", title: "Strategist & Confirm", desc: "Rewrites strategy & verifies paired delta beyond noise" },
-            ].map((item) => (
-              <div key={item.step} className="rounded-xl border border-white/10 bg-black/60 p-3.5">
-                <div className="font-mono text-[11px] text-zinc-500">{item.step}</div>
-                <div className="mt-1 text-xs font-semibold text-white">{item.title}</div>
-                <div className="mt-1 text-[11px] leading-relaxed text-zinc-400">{item.desc}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Preset Scenarios */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xs font-medium tracking-widest text-zinc-400 uppercase">Quick-Load Scenarios</h2>
-          <span className="text-[11px] text-zinc-500">Click any scenario to populate the builder</span>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-3">
+        {/* Preset Strip */}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[11px] text-zinc-500">Presets:</span>
           {SANDBOX_PRESETS.map((p) => (
             <button
               key={p.id}
               type="button"
               onClick={() => applyPreset(p)}
-              className="finova-card group rounded-2xl p-4 text-left transition hover:border-white/30"
+              className="rounded-full border border-white/15 bg-black px-3 py-1 text-[11px] text-zinc-300 transition hover:border-white/40 hover:text-white"
             >
-              <span className="inline-block rounded-full border border-white/15 bg-zinc-900 px-2.5 py-0.5 text-[10px] font-medium text-zinc-300">
-                {p.badge}
-              </span>
-              <p className="mt-2.5 text-sm font-semibold text-white group-hover:text-zinc-100">{p.title}</p>
-              <p className="mt-1 line-clamp-2 text-xs text-zinc-400">{p.req.scenario_text}</p>
+              {p.req.company_name} {p.req.ticker ? `(${p.req.ticker})` : ""}
             </button>
           ))}
         </div>
-      </section>
+      </div>
 
       {/* Strategy Builder Form */}
-      <form ref={formRef} onSubmit={handleSubmit} className="finova-card space-y-6 rounded-2xl p-6 sm:p-8">
+      <form onSubmit={handleSubmit} className="finova-card space-y-6 rounded-2xl p-6 sm:p-8">
         <div className="border-b border-white/10 pb-4">
-          <h2 className="font-editorial text-2xl text-white">Configure Simulation</h2>
-          <p className="mt-0.5 text-xs text-zinc-400">
-            Specify the company, optional public ticker for TradingView + yfinance grounding, and proposed decision.
+          <h1 className="font-editorial text-3xl text-white">Configure Simulation Decision</h1>
+          <p className="mt-1 text-xs text-zinc-400">
+            Specify the decision under test, simulation lens, constraints, and population depth before launching the 6-tab review.
           </p>
         </div>
 

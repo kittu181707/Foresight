@@ -5,55 +5,76 @@ import { useMarketMirrorStore } from "../store/useMarketMirrorStore";
 
 describe("Market Mirror Frontend", () => {
   beforeEach(() => {
-    useMarketMirrorStore.getState().resetToSetup();
+    useMarketMirrorStore.getState().resetToLanding();
+    useMarketMirrorStore.getState().setDraftTarget("DevFlow Cloud", "DDOG", "saas-pricing");
     useMarketMirrorStore.getState().setEngineMode("sandbox");
     useMarketMirrorStore.getState().setBYOKKeys("", "");
   });
 
-  it("renders Finova-inspired Setup screen leading with startup pricing & zero-token sandbox CTA", () => {
+  it("renders Screen 1 Landing and transitions into Screen 2 Setup with company & preset hand-off", () => {
     render(<App />);
+    expect(screen.getByText(/Step 01 of 03/i)).toBeInTheDocument();
     expect(screen.getByText(/Stress-test pricing & packaging/i)).toBeInTheDocument();
-    expect(screen.getByText(/startup founders and product leaders/i)).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: /Run Zero-Token Sandbox/i }).length).toBeGreaterThanOrEqual(1);
-  });
-
-  it("runs zero-token sandbox end-to-end and populates all 5 Finova-styled tabs including persistent sandbox banner", async () => {
-    render(<App />);
 
     fireEvent.click(screen.getByText(/Anthropic \(ANT\)/i));
-    fireEvent.click(screen.getAllByRole("button", { name: /Run Zero-Token Sandbox/i })[0]);
+    expect(screen.getByText(/Step 02 of 03/i)).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Anthropic")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("ANT")).toBeInTheDocument();
+  });
+
+  it("runs zero-token sandbox through Screen 1 -> Screen 2 -> Screen 3 across all 6 Oracus-structured tabs and shows persistent sandbox banner", async () => {
+    render(<App />);
+
+    // Screen 1 -> Screen 2 via Anthropic (ANT) preset
+    fireEvent.click(screen.getByText(/Anthropic \(ANT\)/i));
+    fireEvent.click(screen.getByRole("button", { name: /Run Zero-Token Sandbox/i }));
 
     await waitFor(() => {
       expect(screen.getByText(/Synthetic Simulation/i)).toBeInTheDocument();
-      expect(screen.getByText(/Not investment advice/i)).toBeInTheDocument();
       expect(screen.getByText(/SAMPLE DATA — zero-token sandbox, not a real simulation/i)).toBeInTheDocument();
     });
 
     await waitFor(
       () => {
-        expect(screen.getByRole("button", { name: /View Winning Verdict & Compare/i })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: /View Strategic Playbook/i })).toBeInTheDocument();
       },
       { timeout: 6000 }
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Intel & TradingView/i }));
-    expect(screen.getByText(/SAMPLE DATA — zero-token sandbox, not a real simulation/i)).toBeInTheDocument();
+    // Tab 1: Company Intel (TradingView Logo + Technicals Gauge + Grounded Baseline)
+    expect(screen.getByText(/TradingView Symbol Identity & Logo/i)).toBeInTheDocument();
+    expect(screen.getByText(/TradingView Technicals Gauge/i)).toBeInTheDocument();
     expect(screen.getByText(/Short-History Ticker Guard/i)).toBeInTheDocument();
-    expect(screen.getByText(/TradingView Live Chart/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /Customer & Investor Panels/i }));
+    // Tab 2: Market Landscape (Blind Archetypes + Competitors)
+    fireEvent.click(screen.getByRole("button", { name: /^Market Landscape$/i }));
+    expect(screen.getByText(/SAMPLE DATA — zero-token sandbox, not a real simulation/i)).toBeInTheDocument();
+    expect(screen.getByText(/Blind Persona Landscape/i)).toBeInTheDocument();
+    expect(screen.getByText(/Competitive Alternatives Considered/i)).toBeInTheDocument();
+
+    // Tab 3: Focus Group (Customer & Investor Panels)
+    fireEvent.click(screen.getByRole("button", { name: /^Focus Group$/i }));
     expect(screen.getByText(/SAMPLE DATA — zero-token sandbox, not a real simulation/i)).toBeInTheDocument();
     expect(screen.getAllByText(/gross_margin=0\.72/i).length).toBeGreaterThan(0);
 
-    fireEvent.click(screen.getByRole("button", { name: /Metrics & Clusters/i }));
+    // Tab 4: Simulation Results (KPIs, Chart, Segment Breakdown)
+    fireEvent.click(screen.getByRole("button", { name: /^Simulation Results$/i }));
     expect(screen.getByText(/SAMPLE DATA — zero-token sandbox, not a real simulation/i)).toBeInTheDocument();
     expect(screen.getByText(/Customer NPS-Style/i)).toBeInTheDocument();
     expect(screen.getByText(/Segment-by-Segment Breakdown/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /Alignment & Compare/i }));
+    // Tab 5: Deep Analysis (K-Means Clusters + Live Pipeline & Trace)
+    fireEvent.click(screen.getByRole("button", { name: /^Deep Analysis$/i }));
+    expect(screen.getByText(/SAMPLE DATA — zero-token sandbox, not a real simulation/i)).toBeInTheDocument();
+    expect(screen.getByText(/K-Means Theme Clusters & Representative Voices/i)).toBeInTheDocument();
+    expect(screen.getByText(/Multi-Agent & Skeptic Audit Timeline/i)).toBeInTheDocument();
+
+    // Tab 6: Strategic Playbook (Verdict, Paired Delta, Confirmation, Quadrant, Re-Simulate)
+    fireEvent.click(screen.getByRole("button", { name: /^Strategic Playbook$/i }));
     expect(screen.getByText(/SAMPLE DATA — zero-token sandbox, not a real simulation/i)).toBeInTheDocument();
     expect(screen.getByText(/Paired Alignment Delta/i)).toBeInTheDocument();
     expect(screen.getByText(/Winner Confirmation Pass/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Re-Simulate Winner/i })).toBeInTheDocument();
   });
 
   it("does NOT render the sandbox banner for a live run", () => {

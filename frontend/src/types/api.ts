@@ -3,7 +3,8 @@ export type PanelType = "customer" | "investor";
 export type SentimentLabel = "positive" | "neutral" | "negative";
 export type ActionIntent = "adopt_or_buy" | "hold_or_indifferent" | "churn_or_sell";
 export type ConstraintStatus = "satisfied" | "violated" | "unverified";
-export type VerdictType = "Proceed" | "Pivot" | "Abandon" | "Best Trade-Off";
+export type VerdictType = "Proceed" | "Pivot" | "Abandon" | "Best Trade-Off" | "Inconclusive" | "Trade-off: choose by objective";
+export type OptimizeFor = "retention" | "margin" | "balanced";
 
 export interface Citation {
   title: string;
@@ -133,6 +134,7 @@ export interface AlignmentScore {
   quadrant: string;
   verdict: VerdictType;
   summary: string;
+  objective?: OptimizeFor;
 }
 
 export interface ConfirmationResult {
@@ -195,6 +197,7 @@ export interface CreateRunRequest {
   use_skeptic: boolean;
   blind_personas: boolean;
   user_constraint?: string | null;
+  optimize_for?: OptimizeFor;
 }
 
 export interface RunSummary {

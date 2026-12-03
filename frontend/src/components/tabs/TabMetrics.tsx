@@ -166,32 +166,6 @@ export function TabMetrics() {
           </div>
         </div>
       )}
-
-      {/* K-Means Clusters */}
-      <div className="finova-card rounded-2xl p-5">
-        <h3 className="font-editorial mb-3 text-xl text-white">K-Means Theme Clusters &amp; Representative Voices</h3>
-        {winner.themes.length === 0 ? (
-          <p className="text-xs text-zinc-500">No theme clusters available.</p>
-        ) : (
-          <div className="grid gap-3 md:grid-cols-2">
-            {winner.themes.map((t, idx) => (
-              <div key={idx} className="rounded-xl border border-white/10 bg-black p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="rounded-full border border-white/15 px-2.5 py-0.5 text-[10px] tracking-wider text-zinc-300 uppercase">
-                    {t.panel_type}
-                  </span>
-                  <span className="font-mono text-xs font-medium text-zinc-300">
-                    {t.share_pct}% share · avg {t.avg_sentiment >= 0 ? "+" : ""}
-                    {t.avg_sentiment}
-                  </span>
-                </div>
-                <div className="mt-2.5 text-sm font-semibold text-white">{t.label}</div>
-                <p className="mt-1.5 text-xs italic text-zinc-400">&ldquo;{t.representative_quote}&rdquo;</p>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
     </div>
   );
 }

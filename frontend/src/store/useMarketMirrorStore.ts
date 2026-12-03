@@ -14,13 +14,18 @@ import type {
   StrategyVariant,
 } from "../types/api";
 
-export type AppScreen = "setup" | "dashboard";
-export type DashboardTab = "activity" | "intel" | "panels" | "metrics" | "compare";
+export type AppScreen = "landing" | "setup" | "dashboard";
+export type DashboardTab = "intel" | "landscape" | "panels" | "metrics" | "analysis" | "compare";
 
 interface MarketMirrorState {
   screen: AppScreen;
   activeTab: DashboardTab;
   engineMode: "sandbox" | "live";
+
+  // Draft values handed from Screen 1 Landing -> Screen 2 Setup
+  draftCompanyName: string;
+  draftTicker: string;
+  draftPresetId: string | null;
 
   // BYOK kept strictly in memory (never localStorage)
   geminiKey: string;
@@ -59,6 +64,7 @@ interface MarketMirrorState {
   setScreen: (screen: AppScreen) => void;
   setActiveTab: (tab: DashboardTab) => void;
   setEngineMode: (engineMode: "sandbox" | "live") => void;
+  setDraftTarget: (companyName: string, ticker: string, presetId?: string | null) => void;
   setBYOKKeys: (geminiKey: string, groqKey: string) => void;
   startNewRunState: (params: {
     runId: string;
@@ -90,12 +96,17 @@ interface MarketMirrorState {
   setHistory: (runs: RunSummary[]) => void;
   hydrateLoadedRun: (detail: Record<string, unknown>, compare: CompareResponse | null) => void;
   resetToSetup: () => void;
+  resetToLanding: () => void;
 }
 
 export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
-  screen: "setup",
-  activeTab: "activity",
+  screen: "landing",
+  activeTab: "intel",
   engineMode: "sandbox",
+
+  draftCompanyName: "DevFlow Cloud",
+  draftTicker: "DDOG",
+  draftPresetId: "saas-pricing",
 
   geminiKey: "",
   groqKey: "",
@@ -131,12 +142,14 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
   setScreen: (screen) => set({ screen }),
   setActiveTab: (activeTab) => set({ activeTab }),
   setEngineMode: (engineMode) => set({ engineMode }),
+  setDraftTarget: (draftCompanyName, draftTicker, draftPresetId = null) =>
+    set({ draftCompanyName, draftTicker, draftPresetId }),
   setBYOKKeys: (geminiKey, groqKey) => set({ geminiKey, groqKey }),
 
   startNewRunState: ({ runId, mode, companyName, ticker, scenarioText, userConstraint }) =>
     set({
       screen: "dashboard",
-      activeTab: "activity",
+      activeTab: "intel",
       runId,
       isPrebaked: false,
       runCreatedAt: new Date().toISOString(),
@@ -273,6 +286,13 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
   resetToSetup: () =>
     set({
       screen: "setup",
+      status: "idle",
+      errorMessage: null,
+    }),
+
+  resetToLanding: () =>
+    set({
+      screen: "landing",
       status: "idle",
       errorMessage: null,
     }),

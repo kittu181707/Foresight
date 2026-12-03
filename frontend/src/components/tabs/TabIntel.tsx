@@ -1,18 +1,21 @@
 import { AlertCircle, ExternalLink } from "lucide-react";
 import { useMarketMirrorStore } from "../../store/useMarketMirrorStore";
-import { TradingViewChartWidget, TradingViewFinancialsWidget } from "../TradingViewWidgets";
+import {
+  TradingViewCompactOverviewWidget,
+  TradingViewSymbolInfoWidget,
+  TradingViewTechnicalsWidget,
+} from "../TradingViewWidgets";
 
 export function TabIntel() {
   const profile = useMarketMirrorStore((s) => s.companyProfile);
   const baseline = useMarketMirrorStore((s) => s.financialBaseline);
   const ticker = useMarketMirrorStore((s) => s.ticker);
+  const activeSymbol = profile?.ticker || ticker;
 
   return (
     <div className="space-y-6">
-      <div className="finova-card rounded-2xl px-4 py-3 text-xs text-zinc-300">
-        <strong className="text-white">Market &amp; TradingView Grounding:</strong> Real financial snapshots via Yahoo Finance paired with live TradingView widgets.{" "}
-        <span className="text-amber-300">Not investment advice.</span>
-      </div>
+      {/* TradingView Company Logo + Live Quote Banner */}
+      <TradingViewSymbolInfoWidget ticker={activeSymbol} />
 
       {baseline?.short_history_note && (
         <div className="flex items-start gap-2.5 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 text-xs text-amber-200">
@@ -23,7 +26,15 @@ export function TabIntel() {
         </div>
       )}
 
-      {/* Company Profile + Fundamentals */}
+      {/* Interactive Technicals Speedometer Gauge + Compact Price/Financials Switcher */}
+      {activeSymbol && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <TradingViewTechnicalsWidget ticker={activeSymbol} />
+          <TradingViewCompactOverviewWidget ticker={activeSymbol} />
+        </div>
+      )}
+
+      {/* Company Profile + Grounded Financial Baseline */}
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="finova-card rounded-2xl p-5">
           <h3 className="font-editorial text-xl text-white">Company Profile</h3>
@@ -87,7 +98,10 @@ export function TabIntel() {
         </div>
 
         <div className="finova-card rounded-2xl p-5">
-          <h3 className="font-editorial text-xl text-white">Grounded Financial Baseline</h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-editorial text-xl text-white">Grounded Financial Baseline</h3>
+            <span className="text-[10px] text-amber-300">yfinance · Not investment advice</span>
+          </div>
           {!baseline ? (
             <p className="mt-3 text-xs text-zinc-500">Waiting for yfinance fundamentals...</p>
           ) : (
@@ -149,12 +163,6 @@ export function TabIntel() {
             </div>
           )}
         </div>
-      </div>
-
-      {/* TradingView Widgets */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <TradingViewChartWidget ticker={profile?.ticker || ticker} />
-        <TradingViewFinancialsWidget ticker={profile?.ticker || ticker} />
       </div>
     </div>
   );
