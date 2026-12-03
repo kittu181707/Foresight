@@ -359,6 +359,16 @@ describe("Market Mirror Live Frontend", () => {
           json: async () => [],
         } as Response;
       }
+      if (String(url).includes("/api/symbols")) {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({ "content-type": "application/json" }),
+          json: async () => [
+            { symbol: "ACME", name: "Acme Cloud Corp.", exchange: "NASDAQ", type: "EQUITY" },
+          ],
+        } as Response;
+      }
       return { ok: false, status: 404, headers: new Headers(), json: async () => ({}) } as Response;
     });
   });
@@ -367,25 +377,28 @@ describe("Market Mirror Live Frontend", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders Screen 1 Landing with blank un-hardcoded inputs and zero sandbox/demo presets", () => {
+  it("renders Screen 1 Landing with TradingView-style symbol autocomplete and zero optional ticker input", async () => {
     render(<App />);
     expect(screen.getByText(/Step 01 of 03/i)).toBeInTheDocument();
     expect(screen.queryByText(/Zero-Token Sandbox/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Quick-Load Scenarios/i)).not.toBeInTheDocument();
-    expect(screen.queryByTestId("example-runs")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Ticker \(Optional\)/i)).not.toBeInTheDocument();
 
-    const companyInput = screen.getByLabelText(/Enter your company or product name/i) as HTMLInputElement;
-    const tickerInput = screen.getByLabelText(/Ticker \(Optional\)/i) as HTMLInputElement;
+    const companyInput = screen.getByLabelText(/Company \/ Product Name/i) as HTMLInputElement;
     expect(companyInput.value).toBe("");
-    expect(tickerInput.value).toBe("");
 
-    fireEvent.change(companyInput, { target: { value: "Acme Cloud" } });
-    fireEvent.change(tickerInput, { target: { value: "ACME" } });
+    fireEvent.focus(companyInput);
+    fireEvent.change(companyInput, { target: { value: "Acme" } });
+
+    const option = await screen.findByRole("option", { name: /Acme Cloud Corp\./i });
+    fireEvent.click(option);
+
+    expect(screen.getByTestId("selected-symbol-badge")).toHaveTextContent("ACME");
     fireEvent.click(screen.getByRole("button", { name: /Configure Decision & Strategy/i }));
 
     expect(screen.getByText(/Step 02 of 03/i)).toBeInTheDocument();
-    expect(screen.getByDisplayValue("Acme Cloud")).toBeInTheDocument();
-    expect(screen.getByDisplayValue("ACME")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Acme Cloud Corp.")).toBeInTheDocument();
+    expect(screen.getByTestId("selected-symbol-badge")).toHaveTextContent("ACME");
   });
 
   it("navigates all 6 tabs cleanly for a live hydrated run without any sandbox banner", () => {

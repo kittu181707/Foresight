@@ -4,6 +4,7 @@ import { isBackendConfiguredForHost } from "../api/client";
 import { runLiveSimulation } from "../api/liveRunner";
 import { useMarketMirrorStore } from "../store/useMarketMirrorStore";
 import type { OptimizeFor, SimulationMode } from "../types/api";
+import { CompanySymbolInput } from "./CompanySymbolInput";
 
 export function SetupScreen() {
   const backendStatus = useMarketMirrorStore((s) => s.backendStatus);
@@ -113,27 +114,16 @@ export function SetupScreen() {
           </p>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div className="sm:col-span-2">
-            <label className="mb-1.5 block text-xs font-medium text-zinc-300">Company / Product Name</label>
-            <input
-              required
-              value={companyName}
-              onChange={(e) => setCompanyName(e.target.value)}
-              placeholder="Enter company or product name"
-              className="w-full rounded-xl border border-white/15 bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:border-white/40 focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="mb-1.5 block text-xs font-medium text-zinc-300">Public Ticker (TradingView)</label>
-            <input
-              value={ticker}
-              onChange={(e) => setTicker(e.target.value.toUpperCase())}
-              placeholder="Optional public symbol"
-              className="w-full rounded-xl border border-white/15 bg-black px-3.5 py-2.5 font-mono text-sm uppercase text-white placeholder:text-zinc-600 focus:border-white/40 focus:outline-none"
-            />
-          </div>
-        </div>
+        <CompanySymbolInput
+          id="setupCompany"
+          label="Company / Product Name (live symbol search for public companies)"
+          companyName={companyName}
+          ticker={ticker}
+          onChange={(nextCompany, nextTicker) => {
+            setCompanyName(nextCompany);
+            setTicker(nextTicker);
+          }}
+        />
 
         {/* Lens Switcher */}
         <div>

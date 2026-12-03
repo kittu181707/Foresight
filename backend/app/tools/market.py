@@ -7,6 +7,7 @@ import logging
 from datetime import datetime, timedelta
 from typing import Any
 
+import httpx
 import pandas as pd
 import yfinance as yf
 
@@ -195,3 +196,43 @@ def _fetch_peer_multiples_sync(ticker: str, sector: str = "", limit: int = 3) ->
 async def fetch_peer_multiples(ticker: str, sector: str = "", limit: int = 3) -> list[PeerMultiple]:
     """Fetch valuation multiples for comparable public peers."""
     return await asyncio.to_thread(_fetch_peer_multiples_sync, ticker, sector, limit)
+
+
+async def search_market_symbols(query: str, limit: int = 8) -> list[dict[str, str]]:
+    """Query live ticker/company matches from Yahoo Finance search API (no hardcoded symbol tables)."""
+    q = query.strip()
+    if len(q) < 1:
+        return []
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            resp = await client.get(
+                "https://query2.finance.yahoo.com/v1/finance/search",
+                params={"q": q, "quotesCount": max(limit * 2, 12), "newsCount": 0},
+                headers={"User-Agent": "Mozilla/5.0"},
+            )
+        if resp.status_code != 200:
+            return []
+        quotes = (resp.json() or {}).get("quotes") or []
+    except Exception as exc:
+        logger.debug("search_market_symbols error q=%r: %s", q, exc)
+        return []
+
+    equities: list[dict[str, str]] = []
+    others: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for item in quotes:
+        sym = str(item.get("symbol") or "").strip().upper()
+        name = str(item.get("shortname") or item.get("longname") or "").strip()
+        qtype = str(item.get("quoteType") or "").strip().upper()
+        exch = str(item.get("exchDisp") or item.get("exchange") or "").strip()
+        if not sym or not name or sym in seen:
+            continue
+        if qtype not in {"EQUITY", "ETF"}:
+            continue
+        seen.add(sym)
+        entry = {"symbol": sym, "name": name, "exchange": exch, "type": qtype}
+        if qtype == "EQUITY":
+            equities.append(entry)
+        else:
+            others.append(entry)
+    return (equities + others)[:limit]

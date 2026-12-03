@@ -2,6 +2,7 @@ import { useState } from "react";
 import { AlertCircle, ArrowRight, Server, ShieldCheck } from "lucide-react";
 import { isBackendConfiguredForHost } from "../api/client";
 import { useMarketMirrorStore } from "../store/useMarketMirrorStore";
+import { CompanySymbolInput } from "./CompanySymbolInput";
 
 export function LandingScreen() {
   const draftCompanyName = useMarketMirrorStore((s) => s.draftCompanyName);
@@ -31,9 +32,9 @@ export function LandingScreen() {
           Step 01 of 03 · Target Identification
         </span>
 
-        <h1 className="font-editorial mt-5 max-w-3xl text-4xl leading-[1.04] tracking-tight text-white sm:text-6xl">
+        <h1 className="font-editorial mt-5 max-w-3xl text-4xl leading-[1.08] tracking-tight text-white sm:text-6xl">
           Stress-test pricing &amp; packaging
-          <span className="block text-zinc-300 italic">before Main Street or Wall Street reacts</span>
+          <span className="block text-zinc-400">before Main Street or Wall Street reacts</span>
         </h1>
 
         <p className="mt-4 max-w-2xl text-sm leading-relaxed text-zinc-400 sm:text-base">
@@ -70,33 +71,16 @@ export function LandingScreen() {
           onSubmit={handleContinueToSetup}
           className="finova-card mt-8 w-full max-w-3xl space-y-4 rounded-2xl p-6 text-left sm:p-7"
         >
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="sm:col-span-2">
-              <label htmlFor="landingCompany" className="mb-1.5 block text-xs font-medium text-zinc-300">
-                Enter your company or product name
-              </label>
-              <input
-                id="landingCompany"
-                required
-                value={companyInput}
-                onChange={(e) => setCompanyInput(e.target.value)}
-                placeholder="Enter company or product name"
-                className="w-full rounded-xl border border-white/15 bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:border-white/40 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label htmlFor="landingTicker" className="mb-1.5 block text-xs font-medium text-zinc-300">
-                Ticker (Optional)
-              </label>
-              <input
-                id="landingTicker"
-                value={tickerInput}
-                onChange={(e) => setTickerInput(e.target.value.toUpperCase())}
-                placeholder="Optional symbol"
-                className="w-full rounded-xl border border-white/15 bg-black px-3.5 py-2.5 font-mono text-sm uppercase text-white placeholder:text-zinc-600 focus:border-white/40 focus:outline-none"
-              />
-            </div>
-          </div>
+          <CompanySymbolInput
+            id="landingCompany"
+            label="Company / Product Name (live symbol search for public companies)"
+            companyName={companyInput}
+            ticker={tickerInput}
+            onChange={(nextCompany, nextTicker) => {
+              setCompanyInput(nextCompany);
+              setTickerInput(nextTicker);
+            }}
+          />
 
           <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
             <button

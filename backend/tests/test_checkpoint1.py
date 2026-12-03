@@ -262,6 +262,38 @@ async def test_create_run_compat_header_and_optimize_for(tmp_path, monkeypatch) 
         main_mod.get_db = orig_get_db
 
 
+@pytest.mark.asyncio
+async def test_symbols_search_endpoint_uses_live_lookup_and_caches(tmp_path, monkeypatch) -> None:
+    from httpx import ASGITransport, AsyncClient
+    import app.main as main_mod
+    from app.main import app
+
+    db = get_db(str(tmp_path / "symbols_api.db"))
+    await db.init()
+
+    calls = 0
+
+    async def fake_search(q: str, limit: int = 8):
+        nonlocal calls
+        calls += 1
+        return [{"symbol": "NFLX", "name": "Netflix, Inc.", "exchange": "NASDAQ", "type": "EQUITY"}]
+
+    monkeypatch.setattr(main_mod, "search_market_symbols", fake_search)
+    orig_get_db = main_mod.get_db
+    main_mod.get_db = lambda: db
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            r1 = await client.get("/api/symbols?q=Netflix")
+            assert r1.status_code == 200
+            assert r1.json()[0]["symbol"] == "NFLX"
+
+            r2 = await client.get("/api/symbols?q=Netflix")
+            assert r2.status_code == 200
+            assert calls == 1  # Served cleanly from TTL cache on repeat query
+    finally:
+        main_mod.get_db = orig_get_db
+
+
 def test_short_history_handling_for_recent_listings() -> None:
     # Simulate a recent IPO like ANT listed with only 8 trading days
     short_df = pd.DataFrame({"Close": [10.0, 10.4, 10.2, 10.8, 11.0, 11.1, 10.9, 11.5]})

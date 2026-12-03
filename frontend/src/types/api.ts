@@ -266,3 +266,10 @@ export interface ActivityEvent {
   detail: string;
   payload?: Record<string, unknown>;
 }
+
+export interface SymbolMatch {
+  symbol: string;
+  name: string;
+  exchange: string;
+  type: string;
+}

@@ -47,7 +47,7 @@ export function TradingViewSymbolInfoWidget({ ticker }: TradingViewProps) {
   if (!ticker) {
     return (
       <div className="finova-card flex items-center justify-between rounded-2xl px-5 py-4 text-xs text-zinc-400">
-        <span>Private / un-listed company — TradingView live ticker widgets activate when a public symbol (e.g., ANT, NFLX, DDOG) is supplied.</span>
+        <span>Private / un-listed company — TradingView live ticker widgets activate automatically when a public symbol is selected.</span>
       </div>
     );
   }

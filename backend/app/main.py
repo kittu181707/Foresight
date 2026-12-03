@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any, AsyncIterator
 
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse, StreamingResponse
 
@@ -22,6 +22,7 @@ from app.db import get_db
 from app.providers.llm import BYOKKeys
 from app.schemas import CreateRunRequest, CreateRunResponse, Persona, PersonaReaction, RunSummary
 from app.telemetry import setup_telemetry
+from app.tools.market import search_market_symbols
 from app.verdict_reliability import RUN_VARIANCE_REFERENCE, assess_verdict_reliability
 
 
@@ -53,6 +54,24 @@ app.add_middleware(
 @app.get("/api/health")
 async def health() -> dict[str, str]:
     return {"status": "ok", "service": "market-mirror"}
+
+
+@app.get("/api/symbols")
+async def search_symbols(
+    q: str = Query(..., min_length=1, max_length=60),
+    limit: int = Query(default=8, ge=1, le=15),
+) -> list[dict[str, str]]:
+    """Live TradingView-style company/ticker autocomplete backed by Yahoo Finance search."""
+    db = get_db()
+    await db.init()
+    cache_key = f"symbols:{q.strip().lower()}:{limit}"
+    cached = await db.get_cache(cache_key)
+    if isinstance(cached, list):
+        return cached
+    matches = await search_market_symbols(q, limit=limit)
+    if matches:
+        await db.set_cache(cache_key, matches, ttl_seconds=3600)
+    return matches
 
 
 _DUMMY_KEY_TOKENS = {"dummy", "test", "changeme", "none", "null", "placeholder", "fake", "xxx"}
