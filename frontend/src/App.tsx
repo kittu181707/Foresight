@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { ArrowRight, Clock, KeyRound, Layers } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowRight, Clock, KeyRound, Layers, Server } from "lucide-react";
+import { checkBackendHealth, isBackendConfiguredForHost } from "./api/client";
 import { BYOKModal } from "./components/BYOKModal";
 import { DashboardScreen } from "./components/DashboardScreen";
 import { HistoryDrawer } from "./components/HistoryDrawer";
@@ -10,8 +11,9 @@ import { useMarketMirrorStore } from "./store/useMarketMirrorStore";
 export function App() {
   const screen = useMarketMirrorStore((s) => s.screen);
   const setScreen = useMarketMirrorStore((s) => s.setScreen);
-  const engineMode = useMarketMirrorStore((s) => s.engineMode);
-  const setEngineMode = useMarketMirrorStore((s) => s.setEngineMode);
+  const apiBaseUrl = useMarketMirrorStore((s) => s.apiBaseUrl);
+  const backendStatus = useMarketMirrorStore((s) => s.backendStatus);
+  const setBackendStatus = useMarketMirrorStore((s) => s.setBackendStatus);
   const resetToLanding = useMarketMirrorStore((s) => s.resetToLanding);
   const runId = useMarketMirrorStore((s) => s.runId);
   const geminiKey = useMarketMirrorStore((s) => s.geminiKey);
@@ -19,16 +21,40 @@ export function App() {
   const compatKey = useMarketMirrorStore((s) => s.compatKey);
 
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [byokOpen, setByokOpen] = useState(false);
+  const settingsModalOpen = useMarketMirrorStore((s) => s.settingsModalOpen);
+  const setSettingsModalOpen = useMarketMirrorStore((s) => s.setSettingsModalOpen);
 
   const keyCount = [geminiKey, groqKey, compatKey].filter((k) => Boolean(k.trim())).length;
   const keyDenom = compatKey.trim() ? 3 : 2;
+  const configuredForHost = isBackendConfiguredForHost();
+
+  useEffect(() => {
+    if (!configuredForHost) {
+      setBackendStatus("unreachable");
+      return;
+    }
+    let cancelled = false;
+    checkBackendHealth(apiBaseUrl).then((res) => {
+      if (!cancelled) setBackendStatus(res.ok ? "connected" : "unreachable");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiBaseUrl, configuredForHost, setBackendStatus]);
 
   const steps = [
     { id: "landing" as const, num: "01", label: "Target" },
     { id: "setup" as const, num: "02", label: "Setup" },
     { id: "dashboard" as const, num: "03", label: "6-Tab Results" },
   ];
+
+  const statusLabel = !configuredForHost
+    ? "Backend URL Unset"
+    : backendStatus === "connected"
+      ? "Live Backend Connected"
+      : backendStatus === "unreachable"
+        ? "Backend Unreachable"
+        : "Checking Backend…";
 
   return (
     <div className="min-h-screen bg-black text-zinc-100">
@@ -78,35 +104,22 @@ export function App() {
           </nav>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            {/* Engine Switcher */}
-            <div className="inline-flex rounded-full border border-white/10 bg-zinc-950 p-0.5 text-xs">
-              <button
-                type="button"
-                onClick={() => setEngineMode("sandbox")}
-                className={`rounded-full px-3 py-1 font-medium transition ${
-                  engineMode === "sandbox"
-                    ? "bg-white text-black"
-                    : "text-zinc-400 hover:text-white"
-                }`}
-              >
-                Sandbox (0 Tokens)
-              </button>
-              <button
-                type="button"
-                onClick={() => setEngineMode("live")}
-                className={`rounded-full px-3 py-1 font-medium transition ${
-                  engineMode === "live"
-                    ? "bg-white text-black"
-                    : "text-zinc-400 hover:text-white"
-                }`}
-              >
-                Live Backend
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setSettingsModalOpen(true)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-medium transition ${
+                backendStatus === "connected"
+                  ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200 hover:border-emerald-400/70"
+                  : "border-amber-500/40 bg-amber-500/10 text-amber-200 hover:border-amber-400/70"
+              }`}
+            >
+              <Server className="h-3.5 w-3.5" />
+              {statusLabel}
+            </button>
 
             <button
               type="button"
-              onClick={() => setByokOpen(true)}
+              onClick={() => setSettingsModalOpen(true)}
               className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-white/40 hover:text-white"
             >
               <KeyRound className="h-3.5 w-3.5 text-zinc-400" />
@@ -133,7 +146,7 @@ export function App() {
       </main>
 
       <HistoryDrawer open={historyOpen} onClose={() => setHistoryOpen(false)} />
-      <BYOKModal open={byokOpen} onClose={() => setByokOpen(false)} />
+      <BYOKModal open={settingsModalOpen} onClose={() => setSettingsModalOpen(false)} />
     </div>
   );
 }

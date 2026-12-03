@@ -180,16 +180,6 @@ export interface RunVarianceReference {
   note: string;
 }
 
-export interface StaticExampleSummary {
-  id: string;
-  company_name: string;
-  ticker: string | null;
-  created_at: string;
-  scenario_text: string;
-  verdict: string | null;
-  verdict_reliability: ReliabilityStatus;
-}
-
 export interface CompareResponse {
   round_0: StrategyVariant;
   winner: StrategyVariant;

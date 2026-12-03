@@ -4,7 +4,28 @@ import type {
   RunSummary,
 } from "../types/api";
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) || "";
+export const ENV_API_BASE = (
+  (import.meta.env.VITE_API_BASE_URL as string | undefined) || ""
+)
+  .trim()
+  .replace(/\/+$/, "");
+
+let runtimeApiBase = ENV_API_BASE;
+
+export function getApiBase(): string {
+  return runtimeApiBase;
+}
+
+export function setApiBase(url: string): void {
+  runtimeApiBase = url.trim().replace(/\/+$/, "");
+}
+
+export function isBackendConfiguredForHost(): boolean {
+  if (runtimeApiBase) return true;
+  if (typeof window === "undefined") return true;
+  const host = window.location.hostname;
+  return host === "localhost" || host === "127.0.0.1";
+}
 
 export interface BYOKHeaders {
   geminiKey?: string;
@@ -28,11 +49,46 @@ function buildHeaders(byok?: BYOKHeaders): Record<string, string> {
   return headers;
 }
 
+function assertBackendAvailable(): string {
+  if (!isBackendConfiguredForHost()) {
+    throw new Error(
+      "Live backend API URL is not configured for this deployment. Open 'Backend & Keys' to set your backend URL (e.g. AWS or Render API) or configure VITE_API_BASE_URL."
+    );
+  }
+  return runtimeApiBase;
+}
+
+async function parseJsonSafe<T>(resp: Response): Promise<T> {
+  const ctype = resp.headers.get("content-type") || "";
+  if (!ctype.includes("application/json")) {
+    throw new Error(
+      "Backend returned non-JSON response (verify VITE_API_BASE_URL / Backend API URL points to the FastAPI server)."
+    );
+  }
+  return (await resp.json()) as T;
+}
+
+export async function checkBackendHealth(baseOverride?: string): Promise<{ ok: boolean; error?: string }> {
+  const base = (baseOverride !== undefined ? baseOverride : runtimeApiBase).trim().replace(/\/+$/, "");
+  if (!base && !isBackendConfiguredForHost()) {
+    return { ok: false, error: "Backend API URL not configured" };
+  }
+  try {
+    const resp = await fetch(`${base}/api/health`);
+    if (!resp.ok) return { ok: false, error: `HTTP ${resp.status}` };
+    const data = await parseJsonSafe<{ status?: string }>(resp);
+    return data.status === "ok" ? { ok: true } : { ok: false, error: "Unexpected health payload" };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Connection failed" };
+  }
+}
+
 export async function createLiveRun(
   req: CreateRunRequest,
   byok?: BYOKHeaders
 ): Promise<{ run_id: string; status: string; stream_url: string }> {
-  const resp = await fetch(`${API_BASE}/api/runs`, {
+  const base = assertBackendAvailable();
+  const resp = await fetch(`${base}/api/runs`, {
     method: "POST",
     headers: buildHeaders(byok),
     body: JSON.stringify(req),
@@ -41,33 +97,37 @@ export async function createLiveRun(
     const err = await resp.json().catch(() => ({ detail: resp.statusText }));
     throw new Error(err.detail || `HTTP ${resp.status}`);
   }
-  return resp.json();
+  return parseJsonSafe(resp);
 }
 
 export function getStreamUrl(runId: string): string {
-  return `${API_BASE}/api/runs/${runId}/stream`;
+  return `${runtimeApiBase}/api/runs/${runId}/stream`;
 }
 
 export async function listLiveRuns(): Promise<RunSummary[]> {
-  const resp = await fetch(`${API_BASE}/api/runs`);
+  const base = assertBackendAvailable();
+  const resp = await fetch(`${base}/api/runs`);
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-  return resp.json();
+  return parseJsonSafe(resp);
 }
 
 export async function fetchRunDetail(runId: string): Promise<Record<string, unknown>> {
-  const resp = await fetch(`${API_BASE}/api/runs/${runId}`);
+  const base = assertBackendAvailable();
+  const resp = await fetch(`${base}/api/runs/${runId}`);
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-  return resp.json();
+  return parseJsonSafe(resp);
 }
 
 export async function fetchRunCompare(runId: string): Promise<CompareResponse> {
-  const resp = await fetch(`${API_BASE}/api/runs/${runId}/compare`);
+  const base = assertBackendAvailable();
+  const resp = await fetch(`${base}/api/runs/${runId}/compare`);
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-  return resp.json();
+  return parseJsonSafe(resp);
 }
 
 export async function downloadRunExport(runId: string): Promise<string> {
-  const resp = await fetch(`${API_BASE}/api/runs/${runId}/export`);
+  const base = assertBackendAvailable();
+  const resp = await fetch(`${base}/api/runs/${runId}/export`);
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   return resp.text();
 }

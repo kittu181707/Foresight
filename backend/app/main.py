@@ -207,10 +207,10 @@ async def stream_run(run_id: str) -> StreamingResponse:
 
 @app.get("/api/runs", response_model=list[RunSummary])
 async def list_runs() -> list[RunSummary]:
-    """List saved and pre-baked runs ordered newest first."""
+    """List saved live runs ordered newest first."""
     db = get_db()
     await db.init()
-    rows = await db.fetchall("SELECT * FROM runs ORDER BY is_prebaked DESC, created_at DESC LIMIT 50")
+    rows = await db.fetchall("SELECT * FROM runs ORDER BY created_at DESC LIMIT 50")
     summaries: list[RunSummary] = []
     for r in rows:
         winner = await db.fetchone(
@@ -421,12 +421,6 @@ async def export_markdown_brief(run_id: str) -> PlainTextResponse:
         "> **Disclaimer:** Synthetic behavioral simulation only. Not investment advice.",
         "",
     ]
-    if run.get("is_prebaked"):
-        models_list = (run.get("budget_summary") or {}).get("models_used") or []
-        models_label = ", ".join(models_list) if models_list else "Gemini + Groq"
-        date_label = str(run.get("created_at") or "")[:10] or "unknown date"
-        md.append(f"> **Pre-recorded real run ({date_label}, {models_label})**")
-        md.append("")
     md.extend([
         f"- **Run ID:** `{run['id']}`",
         f"- **OTel Trace ID:** `{run['trace_id'] or 'N/A'}`",

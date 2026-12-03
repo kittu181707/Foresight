@@ -1,29 +1,26 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, Layers, ShieldCheck, TrendingUp, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, Layers, Server, ShieldCheck, TrendingUp, Users } from "lucide-react";
+import { isBackendConfiguredForHost } from "../api/client";
 import { runLiveSimulation } from "../api/liveRunner";
-import { ExampleRuns } from "./ExampleRuns";
 import { useMarketMirrorStore } from "../store/useMarketMirrorStore";
 import type { OptimizeFor, SimulationMode } from "../types/api";
-import { runSandboxSimulation, SANDBOX_PRESETS, type SandboxPreset } from "../utils/sandboxSimulator";
 
 export function SetupScreen() {
-  const engineMode = useMarketMirrorStore((s) => s.engineMode);
+  const backendStatus = useMarketMirrorStore((s) => s.backendStatus);
   const geminiKey = useMarketMirrorStore((s) => s.geminiKey);
   const groqKey = useMarketMirrorStore((s) => s.groqKey);
   const compatKey = useMarketMirrorStore((s) => s.compatKey);
   const draftCompanyName = useMarketMirrorStore((s) => s.draftCompanyName);
   const draftTicker = useMarketMirrorStore((s) => s.draftTicker);
-  const draftPresetId = useMarketMirrorStore((s) => s.draftPresetId);
   const setScreen = useMarketMirrorStore((s) => s.setScreen);
+  const setSettingsModalOpen = useMarketMirrorStore((s) => s.setSettingsModalOpen);
 
-  const initialPreset = SANDBOX_PRESETS.find((p) => p.id === draftPresetId) || SANDBOX_PRESETS[0];
-
-  const [companyName, setCompanyName] = useState(draftCompanyName || initialPreset.req.company_name);
-  const [ticker, setTicker] = useState(draftTicker || initialPreset.req.ticker || "");
-  const [mode, setMode] = useState<SimulationMode>(initialPreset.req.mode);
+  const [companyName, setCompanyName] = useState(draftCompanyName || "");
+  const [ticker, setTicker] = useState(draftTicker || "");
+  const [mode, setMode] = useState<SimulationMode>("dual");
   const [optimizeFor, setOptimizeFor] = useState<OptimizeFor>("balanced");
-  const [scenarioText, setScenarioText] = useState(initialPreset.req.scenario_text);
-  const [userConstraint, setUserConstraint] = useState(initialPreset.req.user_constraint || "");
+  const [scenarioText, setScenarioText] = useState("");
+  const [userConstraint, setUserConstraint] = useState("");
   const [pastedContext, setPastedContext] = useState("");
   const [populationSize, setPopulationSize] = useState(16);
   const [maxRounds, setMaxRounds] = useState(2);
@@ -33,30 +30,11 @@ export function SetupScreen() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (draftPresetId) {
-      const preset = SANDBOX_PRESETS.find((p) => p.id === draftPresetId);
-      if (preset) {
-        setCompanyName(preset.req.company_name);
-        setTicker(preset.req.ticker || "");
-        setMode(preset.req.mode);
-        setScenarioText(preset.req.scenario_text);
-        setUserConstraint(preset.req.user_constraint || "");
-        return;
-      }
-    }
-    if (draftCompanyName) setCompanyName(draftCompanyName);
+    setCompanyName(draftCompanyName || "");
     setTicker(draftTicker || "");
-  }, [draftCompanyName, draftTicker, draftPresetId]);
+  }, [draftCompanyName, draftTicker]);
 
-  const applyPreset = (preset: SandboxPreset) => {
-    setCompanyName(preset.req.company_name);
-    setTicker(preset.req.ticker || "");
-    setMode(preset.req.mode);
-    setScenarioText(preset.req.scenario_text);
-    setUserConstraint(preset.req.user_constraint || "");
-    setPopulationSize(Math.min(preset.req.population_size, 24));
-    setMaxRounds(preset.req.max_rounds);
-  };
+  const configuredForHost = isBackendConfiguredForHost();
 
   const launchCurrent = async () => {
     setError(null);
@@ -76,13 +54,9 @@ export function SetupScreen() {
     };
 
     try {
-      if (engineMode === "sandbox") {
-        await runSandboxSimulation(req);
-      } else {
-        await runLiveSimulation(req, { geminiKey, groqKey, compatKey });
-      }
+      await runLiveSimulation(req, { geminiKey, groqKey, compatKey });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to start simulation");
+      setError(err instanceof Error ? err.message : "Failed to start live simulation");
     } finally {
       setSubmitting(false);
     }
@@ -110,32 +84,32 @@ export function SetupScreen() {
             Step 02 of 03 · Strategy Setup
           </span>
         </div>
-
-        {/* Preset Strip */}
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[11px] text-zinc-500">Presets:</span>
-          {SANDBOX_PRESETS.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => applyPreset(p)}
-              className="rounded-full border border-white/15 bg-black px-3 py-1 text-[11px] text-zinc-300 transition hover:border-white/40 hover:text-white"
-            >
-              {p.req.company_name} {p.req.ticker ? `(${p.req.ticker})` : ""}
-            </button>
-          ))}
-        </div>
       </div>
 
-      {/* Real pre-recorded runs: works with no backend and no API key */}
-      <ExampleRuns fallbackReason={error ? `Live run could not start: ${error}` : null} />
+      {(!configuredForHost || backendStatus === "unreachable") && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+          <span>
+            {!configuredForHost
+              ? "Live backend URL is not configured for this host yet. Set your backend API URL before launching."
+              : "Backend health check could not be reached. Verify your server URL or provider keys."}
+          </span>
+          <button
+            type="button"
+            onClick={() => setSettingsModalOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/50 bg-black px-3 py-1 text-[11px] font-semibold text-amber-200 hover:border-amber-300"
+          >
+            <Server className="h-3.5 w-3.5" />
+            Configure Backend &amp; Keys
+          </button>
+        </div>
+      )}
 
       {/* Strategy Builder Form */}
       <form onSubmit={handleSubmit} className="finova-card space-y-6 rounded-2xl p-6 sm:p-8">
         <div className="border-b border-white/10 pb-4">
           <h1 className="font-editorial text-3xl text-white">Configure Simulation Decision</h1>
           <p className="mt-1 text-xs text-zinc-400">
-            Specify the decision under test, simulation lens, constraints, and population depth before launching the 6-tab review.
+            Specify the decision under test, simulation lens, constraints, and population depth before launching the live 6-tab review.
           </p>
         </div>
 
@@ -146,7 +120,7 @@ export function SetupScreen() {
               required
               value={companyName}
               onChange={(e) => setCompanyName(e.target.value)}
-              placeholder="e.g., DevFlow Cloud, Netflix, Anthropic"
+              placeholder="Enter company or product name"
               className="w-full rounded-xl border border-white/15 bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:border-white/40 focus:outline-none"
             />
           </div>
@@ -155,7 +129,7 @@ export function SetupScreen() {
             <input
               value={ticker}
               onChange={(e) => setTicker(e.target.value.toUpperCase())}
-              placeholder="e.g., NFLX, ANT, DDOG"
+              placeholder="Optional public symbol"
               className="w-full rounded-xl border border-white/15 bg-black px-3.5 py-2.5 font-mono text-sm uppercase text-white placeholder:text-zinc-600 focus:border-white/40 focus:outline-none"
             />
           </div>
@@ -312,21 +286,27 @@ export function SetupScreen() {
             disabled={submitting}
             className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-2.5 text-xs font-semibold text-black transition hover:bg-zinc-200 disabled:opacity-50"
           >
-            {engineMode === "sandbox" ? "Run Zero-Token Sandbox" : "Launch Live Strategy Review"}
+            Launch Live Strategy Review
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
 
         {error && (
-          <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-300">
-            {error}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-300">
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={() => setSettingsModalOpen(true)}
+              className="underline decoration-rose-300/60 hover:text-white"
+            >
+              Configure Backend &amp; Keys
+            </button>
           </div>
         )}
 
         <div className="flex items-center gap-2 text-[11px] text-zinc-500">
           <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-          Synthetic behavioral simulation only. Investor outputs are not investment advice.
-          {engineMode === "sandbox" && " Currently running in Zero-Token UI Sandbox Mode."}
+          Live AI multi-agent simulation only. Investor outputs are not investment advice.
         </div>
       </form>
     </div>

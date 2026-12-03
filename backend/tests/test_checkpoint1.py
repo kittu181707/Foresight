@@ -87,17 +87,11 @@ def test_secret_scrubbing_and_error_classification() -> None:
 
 
 @pytest.mark.asyncio
-async def test_prebaked_runs_autoload_on_empty_db(tmp_path) -> None:
-    from app.db import PREBAKED_DB_PATH
-
-    if not PREBAKED_DB_PATH.exists():
-        pytest.skip("prebaked_runs.db not built yet")
-    fresh_db = get_db(str(tmp_path / "fresh_autoload.db"))
+async def test_empty_db_starts_without_hardcoded_demo_runs(tmp_path) -> None:
+    fresh_db = get_db(str(tmp_path / "fresh_empty.db"))
     await fresh_db.init()
-    runs = await fresh_db.fetchall("SELECT id, company_name, ticker, is_prebaked FROM runs")
-    assert len(runs) >= 1
-    assert all(bool(r["is_prebaked"]) for r in runs)
-    assert any(r["ticker"] == "ANT" and "Anthropic" in r["company_name"] for r in runs)
+    runs = await fresh_db.fetchall("SELECT id FROM runs")
+    assert runs == []
 
 
 def test_byok_router_prefers_request_keys() -> None:

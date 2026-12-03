@@ -1,7 +1,5 @@
 import { ArrowLeft, ArrowRight, BarChart3, Building2, Compass, GitCompare, RefreshCw, Sparkles, Users } from "lucide-react";
 import { useMarketMirrorStore, type DashboardTab } from "../store/useMarketMirrorStore";
-import { ExampleRuns } from "./ExampleRuns";
-import { SandboxBanner } from "./SandboxBanner";
 import { TabCompare } from "./tabs/TabCompare";
 import { TabDeepAnalysis } from "./tabs/TabDeepAnalysis";
 import { TabIntel } from "./tabs/TabIntel";
@@ -31,6 +29,7 @@ export function DashboardScreen() {
   const setActiveTab = useMarketMirrorStore((s) => s.setActiveTab);
   const resetToSetup = useMarketMirrorStore((s) => s.resetToSetup);
   const errorMessage = useMarketMirrorStore((s) => s.errorMessage);
+  const setSettingsModalOpen = useMarketMirrorStore((s) => s.setSettingsModalOpen);
 
   const latestEvent = events[events.length - 1];
 
@@ -52,7 +51,7 @@ export function DashboardScreen() {
               {mode} mode
             </span>
             <span className="rounded-full border border-white/15 bg-black px-2.5 py-0.5 text-[10px] text-zinc-300">
-              Synthetic Simulation
+              Live Multi-Agent Run
             </span>
             <span className="rounded-full border border-white/15 bg-black px-2.5 py-0.5 text-[10px] text-zinc-300">
               Hypothetical scenario — not a company announcement
@@ -75,8 +74,6 @@ export function DashboardScreen() {
           <span>{personas.length > 0 ? `${personas.length} AI Personas Active` : "Initializing Personas..."}</span>
         </div>
       </div>
-
-      <SandboxBanner />
 
       {/* Live Progress / Verdict Strip */}
       {status === "running" && latestEvent && (
@@ -118,12 +115,16 @@ export function DashboardScreen() {
       )}
 
       {errorMessage && (
-        <>
-          <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-xs text-rose-200">
-            {errorMessage}
-          </div>
-          <ExampleRuns fallbackReason="This live run did not finish (provider quota, timeout or an error). You can still explore a real recorded run." />
-        </>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-xs text-rose-200">
+          <span>{errorMessage}</span>
+          <button
+            type="button"
+            onClick={() => setSettingsModalOpen(true)}
+            className="underline decoration-rose-300/60 hover:text-white"
+          >
+            Configure Backend &amp; Keys
+          </button>
+        </div>
       )}
 
       {/* Oracus-Structured 6-Tab Pill Navigation */}

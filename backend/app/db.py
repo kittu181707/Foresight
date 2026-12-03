@@ -160,11 +160,8 @@ EXPECTED_COLUMNS: dict[str, dict[str, str]] = {
 }
 
 
-PREBAKED_DB_PATH = Path(__file__).resolve().parent.parent / "data" / "prebaked_runs.db"
-
-
 class Database:
-    """Async SQLite wrapper with WAL mode, schema bootstrap, migrations, and pre-baked seed loading."""
+    """Async SQLite wrapper with WAL mode, schema bootstrap, migrations, and SQLite helpers."""
 
     def __init__(self, db_path: str | None = None) -> None:
         settings = get_settings()
@@ -178,39 +175,7 @@ class Database:
             await conn.execute("PRAGMA foreign_keys = ON;")
             await conn.executescript(SCHEMA_SQL)
             await self._migrate_schema(conn)
-            await self._load_prebaked_if_empty(conn)
             await conn.commit()
-
-    async def _load_prebaked_if_empty(self, conn: aiosqlite.Connection) -> None:
-        """Auto-load real pre-recorded runs into a fresh empty DB when prebaked_runs.db exists."""
-        if not PREBAKED_DB_PATH.exists():
-            return
-        try:
-            if Path(self.db_path).resolve() == PREBAKED_DB_PATH.resolve():
-                return
-        except OSError:
-            pass
-        async with conn.execute("SELECT COUNT(*) FROM runs;") as cur:
-            row = await cur.fetchone()
-            if row and int(row[0]) > 0:
-                return
-
-        async with aiosqlite.connect(str(PREBAKED_DB_PATH)) as src:
-            src.row_factory = aiosqlite.Row
-            for table in ("runs", "personas", "strategies", "reactions", "agent_steps"):
-                async with src.execute(f"SELECT * FROM {table};") as cur:
-                    src_rows = await cur.fetchall()
-                if not src_rows:
-                    continue
-                cols = list(src_rows[0].keys())
-                placeholders = ", ".join("?" for _ in cols)
-                col_list = ", ".join(cols)
-                values = [tuple(r[c] for c in cols) for r in src_rows]
-                await conn.executemany(
-                    f"INSERT OR IGNORE INTO {table} ({col_list}) VALUES ({placeholders});",
-                    values,
-                )
-            await conn.execute("UPDATE runs SET is_prebaked = 1;")
 
     async def _migrate_schema(self, conn: aiosqlite.Connection) -> None:
         """Idempotently add any missing columns to pre-existing SQLite tables and bump user_version."""

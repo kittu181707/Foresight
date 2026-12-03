@@ -1,49 +1,26 @@
 import { useState } from "react";
-import { ArrowRight, Play, ShieldCheck } from "lucide-react";
-import { ExampleRuns } from "./ExampleRuns";
+import { AlertCircle, ArrowRight, Server, ShieldCheck } from "lucide-react";
+import { isBackendConfiguredForHost } from "../api/client";
 import { useMarketMirrorStore } from "../store/useMarketMirrorStore";
-import { runSandboxSimulation, SANDBOX_PRESETS, type SandboxPreset } from "../utils/sandboxSimulator";
 
 export function LandingScreen() {
-  const engineMode = useMarketMirrorStore((s) => s.engineMode);
   const draftCompanyName = useMarketMirrorStore((s) => s.draftCompanyName);
   const draftTicker = useMarketMirrorStore((s) => s.draftTicker);
+  const backendStatus = useMarketMirrorStore((s) => s.backendStatus);
   const setDraftTarget = useMarketMirrorStore((s) => s.setDraftTarget);
   const setScreen = useMarketMirrorStore((s) => s.setScreen);
+  const setSettingsModalOpen = useMarketMirrorStore((s) => s.setSettingsModalOpen);
 
   const [companyInput, setCompanyInput] = useState(draftCompanyName || "");
   const [tickerInput, setTickerInput] = useState(draftTicker || "");
-  const [launching, setLaunching] = useState(false);
+
+  const configuredForHost = isBackendConfiguredForHost();
 
   const handleContinueToSetup = (e: React.FormEvent) => {
     e.preventDefault();
     if (!companyInput.trim()) return;
-    setDraftTarget(companyInput.trim(), tickerInput.trim().toUpperCase(), null);
+    setDraftTarget(companyInput.trim(), tickerInput.trim().toUpperCase());
     setScreen("setup");
-  };
-
-  const handleSelectPreset = (preset: SandboxPreset) => {
-    setDraftTarget(preset.req.company_name, preset.req.ticker || "", preset.id);
-    setScreen("setup");
-  };
-
-  const handleQuickSandbox = async () => {
-    setLaunching(true);
-    try {
-      const matched = SANDBOX_PRESETS.find(
-        (p) => p.req.company_name.toLowerCase() === companyInput.trim().toLowerCase()
-      );
-      const req = matched
-        ? matched.req
-        : {
-            ...SANDBOX_PRESETS[0].req,
-            company_name: companyInput.trim() || SANDBOX_PRESETS[0].req.company_name,
-            ticker: tickerInput.trim().toUpperCase() || null,
-          };
-      await runSandboxSimulation(req);
-    } finally {
-      setLaunching(false);
-    }
   };
 
   return (
@@ -64,7 +41,31 @@ export function LandingScreen() {
           and for strategy teams benchmarking public-market reactions.
         </p>
 
-        {/* Oracus-style Screen 1 Target Entry Card styled in Finova Pure Black */}
+        {(!configuredForHost || backendStatus === "unreachable") && (
+          <div
+            data-testid="backend-status-banner"
+            className="mt-6 flex w-full max-w-3xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-left text-xs text-amber-200"
+          >
+            <div className="flex items-center gap-2.5">
+              <AlertCircle className="h-4 w-4 shrink-0 text-amber-400" />
+              <span>
+                {!configuredForHost
+                  ? "No live backend API URL is configured for this host yet. Connect your deployed backend URL (e.g. AWS / Render) before launching a run."
+                  : "Live backend health check did not respond. Verify your backend server or update the Backend API URL."}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSettingsModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/50 bg-black px-3 py-1 text-[11px] font-semibold text-amber-200 transition hover:border-amber-300 hover:text-white"
+            >
+              <Server className="h-3.5 w-3.5" />
+              Configure Backend URL
+            </button>
+          </div>
+        )}
+
+        {/* Screen 1 Target Entry Card */}
         <form
           onSubmit={handleContinueToSetup}
           className="finova-card mt-8 w-full max-w-3xl space-y-4 rounded-2xl p-6 text-left sm:p-7"
@@ -79,7 +80,7 @@ export function LandingScreen() {
                 required
                 value={companyInput}
                 onChange={(e) => setCompanyInput(e.target.value)}
-                placeholder="e.g., DevFlow Cloud, Netflix, Anthropic"
+                placeholder="Enter company or product name"
                 className="w-full rounded-xl border border-white/15 bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:border-white/40 focus:outline-none"
               />
             </div>
@@ -91,23 +92,13 @@ export function LandingScreen() {
                 id="landingTicker"
                 value={tickerInput}
                 onChange={(e) => setTickerInput(e.target.value.toUpperCase())}
-                placeholder="ANT, NFLX, DDOG"
+                placeholder="Optional symbol"
                 className="w-full rounded-xl border border-white/15 bg-black px-3.5 py-2.5 font-mono text-sm uppercase text-white placeholder:text-zinc-600 focus:border-white/40 focus:outline-none"
               />
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <button
-              type="button"
-              onClick={handleQuickSandbox}
-              disabled={launching}
-              className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-black px-5 py-2.5 text-xs font-medium text-white transition hover:border-white/50 disabled:opacity-50"
-            >
-              <Play className="h-3.5 w-3.5 text-zinc-300" />
-              Run Zero-Token Sandbox
-            </button>
-
+          <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
             <button
               type="submit"
               disabled={!companyInput.trim()}
@@ -118,33 +109,6 @@ export function LandingScreen() {
             </button>
           </div>
         </form>
-      </section>
-
-      {/* Real pre-recorded runs: works with no backend and no API key */}
-      <ExampleRuns />
-
-      {/* Preset Scenarios -> Direct Hand-off to Screen 2 Setup */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xs font-medium tracking-widest text-zinc-400 uppercase">Quick-Load Scenarios</h2>
-          <span className="text-[11px] text-zinc-500">Select a scenario to customize on Screen 2</span>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-3">
-          {SANDBOX_PRESETS.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => handleSelectPreset(p)}
-              className="finova-card group rounded-2xl p-4 text-left transition hover:border-white/30"
-            >
-              <span className="inline-block rounded-full border border-white/15 bg-zinc-900 px-2.5 py-0.5 text-[10px] font-medium text-zinc-300">
-                {p.badge}
-              </span>
-              <p className="mt-2.5 text-sm font-semibold text-white group-hover:text-zinc-100">{p.title}</p>
-              <p className="mt-1 line-clamp-2 text-xs text-zinc-400">{p.req.scenario_text}</p>
-            </button>
-          ))}
-        </div>
       </section>
 
       {/* Brushed Metallic 4-Stage Pipeline Overview */}
@@ -173,8 +137,7 @@ export function LandingScreen() {
         </div>
         <div className="mt-4 flex items-center gap-2 text-[11px] text-zinc-400">
           <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-          Synthetic behavioral simulation only — not financial or investment advice.{" "}
-          {engineMode === "sandbox" && "Active mode: Zero-Token UI Sandbox."}
+          Live AI multi-agent simulation only — not financial or investment advice.
         </div>
       </section>
     </div>

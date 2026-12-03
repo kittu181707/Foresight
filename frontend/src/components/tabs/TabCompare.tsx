@@ -13,20 +13,20 @@ import {
 import { downloadRunExport } from "../../api/client";
 import { runLiveSimulation } from "../../api/liveRunner";
 import { useMarketMirrorStore } from "../../store/useMarketMirrorStore";
-import { runSandboxSimulation } from "../../utils/sandboxSimulator";
 import { assessVerdictReliability, RELIABILITY_LABEL } from "../../utils/verdictReliability";
 import { VerdictPanel } from "../VerdictPanel";
 
 export function TabCompare() {
-  const engineMode = useMarketMirrorStore((s) => s.engineMode);
   const runId = useMarketMirrorStore((s) => s.runId);
   const companyName = useMarketMirrorStore((s) => s.companyName);
   const ticker = useMarketMirrorStore((s) => s.ticker);
   const mode = useMarketMirrorStore((s) => s.mode);
+  const optimizeFor = useMarketMirrorStore((s) => s.optimizeFor);
   const personas = useMarketMirrorStore((s) => s.personas);
   const userConstraint = useMarketMirrorStore((s) => s.userConstraint);
   const geminiKey = useMarketMirrorStore((s) => s.geminiKey);
   const groqKey = useMarketMirrorStore((s) => s.groqKey);
+  const compatKey = useMarketMirrorStore((s) => s.compatKey);
   const variants = useMarketMirrorStore((s) => s.variants);
   const winner = useMarketMirrorStore((s) => s.winner) || variants.find((v) => v.is_winner) || variants[variants.length - 1] || null;
   const round0 = variants[0] || null;
@@ -56,21 +56,17 @@ export function TabCompare() {
         use_skeptic: true,
         blind_personas: true,
         user_constraint: userConstraint || null,
+        optimize_for: optimizeFor,
       };
-      if (engineMode === "live") {
-        await runLiveSimulation(req, { geminiKey, groqKey });
-      } else {
-        await runSandboxSimulation(req);
-      }
+      await runLiveSimulation(req, { geminiKey, groqKey, compatKey });
     } finally {
       setResimulating(false);
     }
   };
 
   const handleDownloadBrief = async () => {
-    const isSandbox = Boolean(runId && runId.startsWith("sandbox-"));
     let mdText = "";
-    if (!isSandbox && runId) {
+    if (runId) {
       try {
         mdText = await downloadRunExport(runId);
       } catch {
@@ -82,9 +78,6 @@ export function TabCompare() {
       mdText = [
         `# Market Mirror Strategy Brief — ${companyName}`,
         "",
-        isSandbox
-          ? "> **SAMPLE DATA — zero-token sandbox, not a real simulation.**"
-          : "> **Pre-recorded real run** (exported client-side from saved results).",
         "> **Disclaimer:** Synthetic behavioral simulation only. Hypothesis, not a forecast. Not investment advice. Scenario is hypothetical.",
         "",
         `## Round 0: ${round0.label}`,

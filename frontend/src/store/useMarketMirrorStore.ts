@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { ENV_API_BASE, setApiBase as setClientApiBase } from "../api/client";
 import type {
   ActivityEvent,
   BudgetSummary,
@@ -21,12 +22,15 @@ export type DashboardTab = "intel" | "landscape" | "panels" | "metrics" | "analy
 interface MarketMirrorState {
   screen: AppScreen;
   activeTab: DashboardTab;
-  engineMode: "sandbox" | "live";
 
-  // Draft values handed from Screen 1 Landing -> Screen 2 Setup
+  // Live backend URL & health status (initialized from VITE_API_BASE_URL if provided)
+  apiBaseUrl: string;
+  backendStatus: "unknown" | "connected" | "unreachable";
+  settingsModalOpen: boolean;
+
+  // Draft values handed from Screen 1 Landing -> Screen 2 Setup (never hardcoded)
   draftCompanyName: string;
   draftTicker: string;
-  draftPresetId: string | null;
 
   // BYOK kept strictly in memory (never localStorage)
   geminiKey: string;
@@ -35,7 +39,6 @@ interface MarketMirrorState {
 
   // Active run state
   runId: string | null;
-  isPrebaked: boolean;
   runCreatedAt: string | null;
   status: "idle" | "running" | "completed" | "failed";
   mode: SimulationMode;
@@ -66,8 +69,10 @@ interface MarketMirrorState {
   // Actions
   setScreen: (screen: AppScreen) => void;
   setActiveTab: (tab: DashboardTab) => void;
-  setEngineMode: (engineMode: "sandbox" | "live") => void;
-  setDraftTarget: (companyName: string, ticker: string, presetId?: string | null) => void;
+  setApiBaseUrl: (url: string) => void;
+  setBackendStatus: (status: "unknown" | "connected" | "unreachable") => void;
+  setSettingsModalOpen: (open: boolean) => void;
+  setDraftTarget: (companyName: string, ticker: string) => void;
   setBYOKKeys: (geminiKey: string, groqKey: string, compatKey?: string) => void;
   startNewRunState: (params: {
     runId: string;
@@ -106,18 +111,19 @@ interface MarketMirrorState {
 export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
   screen: "landing",
   activeTab: "intel",
-  engineMode: "sandbox",
 
-  draftCompanyName: "DevFlow Cloud",
-  draftTicker: "DDOG",
-  draftPresetId: "saas-pricing",
+  apiBaseUrl: ENV_API_BASE,
+  backendStatus: "unknown",
+  settingsModalOpen: false,
+
+  draftCompanyName: "",
+  draftTicker: "",
 
   geminiKey: "",
   groqKey: "",
   compatKey: "",
 
   runId: null,
-  isPrebaked: false,
   runCreatedAt: null,
   status: "idle",
   mode: "dual",
@@ -147,9 +153,14 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
 
   setScreen: (screen) => set({ screen }),
   setActiveTab: (activeTab) => set({ activeTab }),
-  setEngineMode: (engineMode) => set({ engineMode }),
-  setDraftTarget: (draftCompanyName, draftTicker, draftPresetId = null) =>
-    set({ draftCompanyName, draftTicker, draftPresetId }),
+  setApiBaseUrl: (url) => {
+    const clean = url.trim().replace(/\/+$/, "");
+    setClientApiBase(clean);
+    set({ apiBaseUrl: clean, backendStatus: "unknown" });
+  },
+  setBackendStatus: (backendStatus) => set({ backendStatus }),
+  setSettingsModalOpen: (settingsModalOpen) => set({ settingsModalOpen }),
+  setDraftTarget: (draftCompanyName, draftTicker) => set({ draftCompanyName, draftTicker }),
   setBYOKKeys: (geminiKey, groqKey, compatKey = "") => set({ geminiKey, groqKey, compatKey }),
 
   startNewRunState: ({ runId, mode, optimizeFor = "balanced", companyName, ticker, scenarioText, userConstraint }) =>
@@ -157,7 +168,6 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       screen: "dashboard",
       activeTab: "intel",
       runId,
-      isPrebaked: false,
       runCreatedAt: new Date().toISOString(),
       status: "running",
       mode,
@@ -266,7 +276,6 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       screen: "dashboard",
       activeTab: "compare",
       runId: String(run.id),
-      isPrebaked: Boolean(run.is_prebaked),
       runCreatedAt: run.created_at ? String(run.created_at) : null,
       status: (run.status as "completed" | "failed" | "running") || "completed",
       mode: (run.mode as SimulationMode) || "dual",
