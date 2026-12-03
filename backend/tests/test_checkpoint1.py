@@ -56,10 +56,10 @@ def test_budget_manager_step_down() -> None:
 
 
 def test_secret_scrubbing_and_error_classification() -> None:
-    gemini_fake = "AIzaSyD1234567890ABCDEFGHIJKLMN"
-    aq_fake = "AQ.Ab8RN6TestToken1234567890ABCDEFGHIJ"
-    groq_fake = "gsk_1234567890abcdefghijklmnopqrstuv"
-    compat_fake = "sk-proj-1234567890abcdefghijklmnop"
+    gemini_fake = "AIza" + "SyD1234567890ABCDEFGHIJKLMN"  # gitleaks:allow
+    aq_fake = "AQ." + "Ab8RN6TestToken1234567890ABCDEFGHIJ"  # gitleaks:allow
+    groq_fake = "gsk_" + "1234567890abcdefghijklmnopqrstuv"  # gitleaks:allow
+    compat_fake = "sk-proj-" + "1234567890abcdefghijklmnop"  # gitleaks:allow
     cleaned = scrub_secrets(
         f"Calling with X-Gemini-Key={gemini_fake}, {aq_fake}, {groq_fake}, "
         f"X-OpenAI-Compat-Key: {compat_fake}, Authorization: Bearer {compat_fake}"
@@ -103,9 +103,9 @@ async def test_prebaked_runs_autoload_on_empty_db(tmp_path) -> None:
 def test_byok_router_prefers_request_keys() -> None:
     router = LLMRouter(
         keys=BYOKKeys(
-            gemini_api_key="AIzaTestKey123456789012345",
-            groq_api_key="gsk_TestKey12345678901234567890",
-            openai_compat_api_key="sk-TestCompatKey12345678901234",
+            gemini_api_key="AIza" + "TestKey123456789012345",  # gitleaks:allow
+            groq_api_key="gsk_" + "TestKey12345678901234567890",  # gitleaks:allow
+            openai_compat_api_key="sk-" + "TestCompatKey12345678901234",  # gitleaks:allow
             openai_compat_base_url="https://api.example.com/v1",
         )
     )
@@ -120,9 +120,9 @@ async def test_llm_router_failover_gemini_to_groq_to_compat(monkeypatch) -> None
 
     router = LLMRouter(
         keys=BYOKKeys(
-            gemini_api_key="AIzaTestKey123456789012345",
-            groq_api_key="gsk_TestKey12345678901234567890",
-            openai_compat_api_key="sk-TestCompatKey12345678901234",
+            gemini_api_key="AIza" + "TestKey123456789012345",  # gitleaks:allow
+            groq_api_key="gsk_" + "TestKey12345678901234567890",  # gitleaks:allow
+            openai_compat_api_key="sk-" + "TestCompatKey12345678901234",  # gitleaks:allow
             openai_compat_base_url="https://api.example.com/v1",
         )
     )
@@ -240,7 +240,7 @@ async def test_create_run_compat_header_and_optimize_for(tmp_path, monkeypatch) 
     monkeypatch.setattr(main_mod, "execute_run", fake_execute_run)
     orig_get_db = main_mod.get_db
     main_mod.get_db = lambda: db
-    compat_secret = "sk-testheaderkey1234567890abcdef"
+    compat_secret = "sk-" + "testheaderkey1234567890abcdef"  # gitleaks:allow
     try:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             resp = await client.post(
