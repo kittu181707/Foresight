@@ -55,8 +55,8 @@ Strategy + Ticker + Context + Optional Constraint
 ## Automated Verification & Root-Cause Failover Fixes
 
 ### Automated Test Suites
-- **Backend (`pytest tests/ -v` in `backend/`):** **47 passed in ~91s** on Linux/Python 3.13 (an earlier Windows run reported 41 passed in 228.59s before the verdict-reliability tests were added; an `aiosqlite` event-loop shutdown warning appears at teardown). Covers DB schema migrations, `PRAGMA journal_mode=WAL`, strict CORS defaults, `prebaked_runs.db` auto-loading, `LLMRouter` error classification & secret scrubbing, short-history `yfinance` handling, paired intersection math, and offline eval runners.
-- **Frontend (`npm test -- --run && npm run build` in `frontend/`):** **8 passed** (`Vitest`, including asserting `"SAMPLE DATA — zero-token sandbox, not a real simulation"` renders on `DashboardScreen` across all tabs and does *not* render on live runs), Vite production build clean. Added tests cover loading real pre-recorded runs from static JSON without a backend, the Inconclusive headline, and the objective re-ranking.
+- **Backend (`pytest tests/ -v` in `backend/`):** **50 passed in 272.78s** (an `aiosqlite` event-loop shutdown `PytestUnhandledThreadExceptionWarning` appears at teardown). Covers DB schema migrations, `PRAGMA journal_mode=WAL`, strict CORS defaults, `prebaked_runs.db` auto-loading, `LLMRouter` 3-provider failover (`Gemini -> Groq -> OpenAI-compat`), `sk-` / `Bearer` / `X-OpenAI-Compat-Key` secret scrubbing, objective-aware `select_winning_variant` (`retention` / `margin` / `balanced`), `POST /api/runs` `optimize_for` & BYOK header isolation, short-history `yfinance` handling, paired intersection math, and offline eval runners (including `distinct_objection_clusters` and 3× backtest majority structure).
+- **Frontend (`npx tsc --noEmit && npm test -- --run && npm run build` in `frontend/`):** TypeScript check clean (`0`), **8 passed** (`Vitest`, asserting `"SAMPLE DATA — zero-token sandbox, not a real simulation"` renders on `DashboardScreen` across all tabs and does *not* render on live runs, memory-only 3-provider BYOK keys including `X-OpenAI-Compat-Key`, loading static pre-recorded runs, Inconclusive headline, and objective re-ranking), Vite production build clean (`10.23s`).
 
 ### LLM Failover Diagnosis & Fixes
 Earlier smoke runs experienced multiple failovers without `429` errors (`failover_count=8, rate_limit_429s=0`) and high panel latency (`~197s`). Per-call diagnostics added to `LLMRouter` (`provider`, `model`, `schema`, `latency_ms`, `outcome`, `failure_class`) isolated four concrete root causes and fixed them directly:
@@ -73,37 +73,42 @@ After these fixes, re-running `smoke_live.py` dropped failovers from **8 → 0**
 
 Every figure below comes directly from committed, secret-scrubbed JSON reports under [`evals/reports/`](evals/reports/):
 
-### 1. Live End-to-End Smoke Run — Anthropic (`ANT`, Short-History Nasdaq IPO)
-Source report: [`evals/reports/smoke_ant.json`](evals/reports/smoke_ant.json)  
-Scenario: `"Raise Claude Pro from $20/mo to $35/mo immediately and restrict flagship Opus model access exclusively to Enterprise seat contracts."` (`population_size=16`, `max_rounds=2`)
+### 1. Live End-to-End Smoke Runs — Anthropic (`ANT`, Short-History Nasdaq IPO) & Provider Failover (`Gemini -> Groq -> Compat`)
+`LLMRouter` routes structured calls in order **`Gemini -> Groq -> OpenAI-Compat`** (env: `OPENAI_COMPAT_BASE_URL`, `OPENAI_COMPAT_API_KEY`, `OPENAI_COMPAT_PRIMARY_MODEL`, `OPENAI_COMPAT_FAST_MODEL`; memory-only BYOK header `X-OpenAI-Compat-Key`). `smoke_live.py --provider {auto,gemini,groq,compat}` isolates each provider to verify behavior directly:
 
-- **Models Used:** `['gemini-3.5-flash-lite']` | **Calls:** `15` (`15` Gemini, `0` Groq) | **Tokens:** `32,058` | **`429`s / Failovers:** `0 / 0`
-- **Wall-Clock Breakdown (`80.92s` total):** `researcher: 8.09s`, `persona_architect: 3.82s`, `round_0: 13.71s`, `strategist_r1: 2.96s`, `round_1_panels: 24.87s`, `confirmation_pass: 14.53s`
-- **Market Guard Warning:** `"Short trading history (9 trading days available). Long-window returns omitted safely."`
-- **Closed-Loop Progression:**
-  - **Round 0** (`Original Strategy`): `100.0%` coverage, Alignment Score **`-8.97`**
-  - **Round 1 Candidate 1** (`Tiered Value Realization Strategy`): `+3.9`
-  - **Round 1 Winner** (`Enterprise-Led Monetization with Consumer Smoothing`): `100.0%` coverage, **`+20.36`**
-  - **Paired vs Round 0 (`n=16`):** **`+29.33`** (`95% persona-bootstrap CI: [+10.92, +48.46]`)
-  - **Confirmation Pass (`run_count=2`):** R0 Mean `-10.51` → Winner Mean `+19.84` (**Confirmed Delta `+30.35`**, `confirmed: true`)
-  - **Constraint Status:** `satisfied` | **Final Verdict:** `Proceed`
+- **Default (`auto`) Smoke Run:** [`evals/reports/smoke_ant.json`](evals/reports/smoke_ant.json)  
+  Scenario: `"Raise Claude Pro from $20/mo to $35/mo immediately and restrict flagship Opus model access exclusively to Enterprise seat contracts."` (`population_size=16`, `max_rounds=2`)
+  - **Models Used:** `['gemini-3.5-flash-lite']` | **Calls:** `15` (`15` Gemini, `0` Groq) | **Tokens:** `32,058` | **`429`s / Failovers:** `0 / 0`
+  - **Wall-Clock Breakdown (`80.92s` total):** `researcher: 8.09s`, `persona_architect: 3.82s`, `round_0: 13.71s`, `strategist_r1: 2.96s`, `round_1_panels: 24.87s`, `confirmation_pass: 14.53s`
+  - **Market Guard Warning:** `"Short trading history (9 trading days available). Long-window returns omitted safely."`
+  - **Closed-Loop Progression:** Round 0 `-8.97` (`100.0%`) → Round 1 Winner (`Enterprise-Led Monetization with Consumer Smoothing`) `+20.36` (`100.0%`) | **Paired Delta (`n=16`):** `+29.33` (`95% CI [+10.92, +48.46]`) | **Confirmation (`run_count=2`):** `-10.51 → +19.84` (`+30.35`, `confirmed: true`) | **Constraint:** `satisfied` | **Verdict:** `Proceed`
+
+- **Gemini-Only (`--provider gemini`):** [`evals/reports/smoke_ant_gemini_only.json`](evals/reports/smoke_ant_gemini_only.json) *(Dec 3, 2026)*  
+  - **Models Used:** `['gemini-3.5-flash-lite']` | **Calls:** `17` (`17` Gemini, `0` failed) | **Tokens:** `36,445` | **`429`s / Failovers:** `0 / 0`
+  - **Wall-Clock (`88.41s` total):** `researcher: 11.34s`, `persona_architect: 3.67s`, `round_0: 14.61s`, `strategist_r1: 2.23s`, `round_1_panels: 22.51s`, `confirmation_pass: 22.17s`
+  - **Closed-Loop Outcome:** Round 0 `-11.33` (`100.0%`) → R1 Winner (`Modular Enterprise Upgrades & Usage Credits`) `+33.2` (`100.0%`) | **Paired Delta (`n=16`):** `+44.53` (`95% CI [+22.23, +66.30]`) | **Confirmation (`run_count=2`):** `-8.09 → +34.95` (`+43.04`, `confirmed: true`) | **Constraint:** `satisfied` | **Verdict:** `Proceed`
+
+- **Groq-Only (`--provider groq`):** [`evals/reports/smoke_ant_groq_only.json`](evals/reports/smoke_ant_groq_only.json) *(Dec 3, 2026)*  
+  - **Status:** Failed at `13.89s` (`1` call succeeded on `openai/gpt-oss-120b` for `CompanyProfile`, `2,510` tokens; `2` attempts failed with `429 rate_limit_exceeded`).
+  - **Root Cause Observed:** Groq free-tier `on_demand` `qwen/qwen3.8-27b` rejected `PersonaArchetypeList` on Output Tokens Per Minute (**`Limit 1000, Requested 1141`**), confirming that Groq free tier alone cannot execute large structured batches and functions best as fallback.
+
+- **OpenAI-Compat-Only (`--provider compat`):** Not yet run live in this workspace because `OPENAI_COMPAT_BASE_URL` / `OPENAI_COMPAT_API_KEY` are not configured (existing host `OPENAI_API_KEY` returned `401 Unauthorized` and local `ollama` failed to initialize); transport, BYOK header, scrubbing, and mocked 3-provider failover are covered in `backend/tests/test_checkpoint1.py`.
 
 ### 2. Ablation Study (`n=3` repeats per configuration, Spotify Pricing Case)
-Source report: [`evals/reports/ablation_spotify.json`](evals/reports/ablation_spotify.json)  
-Scenario: `"Increase Individual Premium price by $3/month immediately with no legacy grandfathering."` (`max_rounds=1`, `12` isolated runs total, `mean ± SD` across `n=3`)
+Source report: [`evals/reports/ablation_spotify.json`](evals/reports/ablation_spotify.json) *(Dec 3, 2026)*  
+Scenario: `"Increase Individual Premium price by $3/month immediately with no legacy grandfathering."` (`max_rounds=1`, `12` isolated runs total, `mean ± SD` across `n=3`, adding `distinct_objection_clusters` = total customer + investor K-Means clusters formed from negative/`churn_or_sell` reactions, max `3` per panel = `6` max)
 
-| Configuration | Blind | Skeptic | Customer Polarization (mean ± SD) | Customer Indifferent % (mean ± SD) | Investor Polarization (mean ± SD) | Investor Citation Compliance % | Alignment Score (mean ± SD) | Verdicts (`n=3`) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| **`full_system`** | Yes | Yes | **`0.254 ± 0.031`** | **`75.93% ± 1.61%`** | **`0.302 ± 0.119`** | `100.0% ± 0.0%` | `-10.27 ± 8.50` | `Pivot` ×3 |
-| `no_skeptic` | Yes | No | `0.333 ± 0.119` | `58.80% ± 26.80%` | `0.369 ± 0.145` | `100.0% ± 0.0%` | `-17.60 ± 15.00` | `Pivot` ×2, `Abandon` ×1 |
-| `non_blind_personas` | No | Yes | `0.409 ± 0.023` | `50.00% ± 12.50%` | `0.431 ± 0.067` | `100.0% ± 0.0%` | `-11.76 ± 1.64` | `Pivot` ×3 |
-| `naive_baseline` | No | No | `0.316 ± 0.150` | `66.67% ± 19.09%` | `0.452 ± 0.068` | `100.0% ± 0.0%` | `-12.40 ± 8.16` | `Pivot` ×2, `Abandon` ×1 |
+| Configuration | Blind | Skeptic | Customer Polarization (mean ± SD) | Customer Indifferent % (mean ± SD) | Investor Polarization (mean ± SD) | Investor Citation Compliance % | Distinct Objection Clusters (mean ± SD) | Alignment Score (mean ± SD) | Verdicts (`n=3`) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| **`full_system`** | Yes | Yes | `0.303 ± 0.057` | `70.83% ± 19.09%` | `0.311 ± 0.054` | `100.0% ± 0.0%` | `5.00 ± 1.00` | `-14.19 ± 17.78` | `Pivot` ×2, `Abandon` ×1 |
+| `no_skeptic` | Yes | No | `0.321 ± 0.081` | `70.83% ± 28.87%` | `0.387 ± 0.040` | `100.0% ± 0.0%` | `5.33 ± 0.58` | `-18.07 ± 12.05` | `Pivot` ×3 |
+| `non_blind_personas` | No | Yes | `0.402 ± 0.014` | `54.17% ± 14.43%` | `0.466 ± 0.083` | `100.0% ± 0.0%` | `5.67 ± 0.58` | `-9.81 ± 2.80` | `Pivot` ×3 |
+| `naive_baseline` | No | No | `0.377 ± 0.082` | `54.17% ± 19.09%` | `0.386 ± 0.118` | `100.0% ± 0.0%` | `5.67 ± 0.58` | `-24.12 ± 16.81` | `Pivot` ×2, `Abandon` ×1 |
 
 **What the data supports (and what is within noise)** — `n=3` per configuration, one scenario:
-- **Blind personas look useful for customer-panel spread:** `non_blind_personas` had higher customer polarization than `full_system` (`0.409 ± 0.023` vs `0.254 ± 0.031`) and a lower indifferent share (`50.0% ± 12.5%` vs `75.9% ± 1.6%`). This is the one contrast with a gap clearly larger than the run-to-run SD, but it is a single scenario.
-- **The Skeptic's effect is not distinguishable at this sample size:** `full_system` vs `no_skeptic` customer polarization (`0.254 ± 0.031` vs `0.333 ± 0.119`) overlap within noise. The wider SDs without the Skeptic (and 1 `Abandon` in 3 repeats) are an observation, not evidence.
-- **Alignment scores do not separate the configurations:** `-10.27 ± 8.50` through `-17.60 ± 15.00` all fall within run-to-run SD. We do **not** claim any configuration produces a better score.
-- **Lower polarization is not automatically "better":** very bland personas also score low. We therefore report these as descriptive spread metrics, not as a quality score. A stronger quality metric (e.g. distinct objection clusters) is future work.
+- **Distinct objection clusters (`5.00 ± 1.00` to `5.67 ± 0.58`) do not separate the configurations:** all four configs cluster near the `max_clusters=3`-per-panel ceiling (`5–6` clusters) well within run-to-run SD, so adding this metric did *not* show an advantage for Skeptic or Blind Personas on this prompt.
+- **Polarization & indifferent gaps overlap or remain single-scenario:** `full_system` showed slightly lower point estimates for customer (`0.303 ± 0.057`) and investor (`0.311 ± 0.054`) polarization than `non_blind_personas` (`0.402 ± 0.014` and `0.466 ± 0.083`), while customer indifferent % (`70.83% ± 19.09%` vs `54.17% ± 14.43%`), Skeptic vs `no_skeptic`, and alignment scores (`-9.81 ± 2.80` to `-24.12 ± 16.81`) fall within overlapping SDs at `n=3`.
+- **Descriptive interpretation only:** lower polarization and higher cluster counts are descriptive telemetry rather than ground-truth quality scores; we do **not** claim statistical superiority from `n=3` runs.
 
 ### 3. Multi-Run Consistency Check (`n=3`, Netflix Paid Sharing)
 Source report: [`evals/reports/consistency_netflix.json`](evals/reports/consistency_netflix.json)
@@ -118,10 +123,10 @@ Every result carries a deterministic reliability label computed from evidence al
 - **Unconfirmed:** single run, baseline kept, or the Skeptic's flags were not fully resolved.
 - **Inconclusive:** the confirmation re-run failed, the gain is within noise, or the winner violates the stated constraint. The UI then headlines "Inconclusive" instead of the model verdict.
 
-The UI also shows the Main Street score, Wall Street score and the gap as the headline numbers, flags one-sided results as **trade-offs** (not failures), and lets you choose an objective (balanced / retention / margin). The objective selector only re-ranks variants from the existing run; it does not re-simulate.
+The UI also shows the Main Street score, Wall Street score and the gap as the headline numbers, flags one-sided results as **trade-offs** (not failures), and supports **objective-aware winner selection** (`balanced`, `retention`, `margin`) both in the backend Strategist (`CreateRunRequest.optimize_for` / `select_winning_variant` persisted in `runs.optimize_for`) and interactively in `VerdictPanel` (which re-ranks candidates from the existing run without re-simulating).
 
 ### 4. Historical Pre-Announcement Sanity Check (5 Grounded Cases + Excluded `ANT` Short-History Check)
-Source report: [`evals/reports/backtest_historical.json`](evals/reports/backtest_historical.json)
+Source report: [`evals/reports/backtest_historical.json`](evals/reports/backtest_historical.json) *(1× baseline run; `evals/backtest.py --repeats 3` strict-majority runner is implemented & verified offline in `test_evals.py`, while live 3× execution stopped after exhausting Gemini's `500 RPD` free-tier daily quota `retryDelay: 4802s`, so the committed 1× report is preserved untouched).*
 
 > [!NOTE]
 > **Sanity Check Only — Not Statistical Validation:** Only 5 historical corporate announcements have labeled outcomes here; a 5-case sample cannot statistically validate predictive accuracy. Additionally, while pre-announcement `yfinance` windows were strictly enforced via `as_of_date`, pre-trained LLMs may retain parametric knowledge of these public events (**knowledge leakage caveat**).
@@ -147,7 +152,7 @@ Source report: [`evals/reports/backtest_historical.json`](evals/reports/backtest
 - **Backend Framework & Persistence:** [FastAPI](https://fastapi.tiangolo.com/), `uvicorn`, Pydantic v2, SQLite (`aiosqlite`, WAL mode), OpenTelemetry Python SDK, `pandas`, `numpy`, `scikit-learn` (K-Means + TF-IDF).
 - **Market & Web Signals:** [`yfinance`](https://github.com/ranaroussi/yfinance) (fundamentals & `as_of_date`-bounded price series), [`duckduckgo_search`](https://pypi.org/project/duckduckgo-search/), and embedded [TradingView](https://www.tradingview.com/widget-docs/widgets/) Advanced Chart & Financials widgets on the frontend.
 - **Frontend UI:** React 19, TypeScript, Vite, Tailwind CSS v4, Zustand, Recharts, Vitest / Testing Library.
-- **LLM & Embedding Providers:** Google Gemini API (`google-genai` — `gemini-3.5-flash-lite`, `gemini-embedding-001`) and Groq API (`groq` — `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`).
+- **LLM & Embedding Providers:** Google Gemini API (`google-genai` — `gemini-3.5-flash-lite`, `gemini-embedding-001`), Groq API (`groq` — `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`), and optional 3rd OpenAI-compatible provider (`httpx` via `OPENAI_COMPAT_BASE_URL` / `OPENAI_COMPAT_API_KEY` or memory-only `X-OpenAI-Compat-Key`).
 - **Engineering Workflow:** Built and audited using AI coding agents (Google Antigravity) across architecture, multi-agent orchestration, frontend UI structuring, test suites, and benchmark verification.
 
 ---

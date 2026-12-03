@@ -6,6 +6,7 @@ import type {
   CompanyProfile,
   ConfirmationResult,
   FinancialBaseline,
+  OptimizeFor,
   Persona,
   PersonaArchetype,
   PersonaReaction,
@@ -30,6 +31,7 @@ interface MarketMirrorState {
   // BYOK kept strictly in memory (never localStorage)
   geminiKey: string;
   groqKey: string;
+  compatKey: string;
 
   // Active run state
   runId: string | null;
@@ -37,6 +39,7 @@ interface MarketMirrorState {
   runCreatedAt: string | null;
   status: "idle" | "running" | "completed" | "failed";
   mode: SimulationMode;
+  optimizeFor: OptimizeFor;
   companyName: string;
   ticker: string | null;
   scenarioText: string;
@@ -65,10 +68,11 @@ interface MarketMirrorState {
   setActiveTab: (tab: DashboardTab) => void;
   setEngineMode: (engineMode: "sandbox" | "live") => void;
   setDraftTarget: (companyName: string, ticker: string, presetId?: string | null) => void;
-  setBYOKKeys: (geminiKey: string, groqKey: string) => void;
+  setBYOKKeys: (geminiKey: string, groqKey: string, compatKey?: string) => void;
   startNewRunState: (params: {
     runId: string;
     mode: SimulationMode;
+    optimizeFor?: OptimizeFor;
     companyName: string;
     ticker: string | null;
     scenarioText: string;
@@ -110,12 +114,14 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
 
   geminiKey: "",
   groqKey: "",
+  compatKey: "",
 
   runId: null,
   isPrebaked: false,
   runCreatedAt: null,
   status: "idle",
   mode: "dual",
+  optimizeFor: "balanced",
   companyName: "",
   ticker: null,
   scenarioText: "",
@@ -144,9 +150,9 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
   setEngineMode: (engineMode) => set({ engineMode }),
   setDraftTarget: (draftCompanyName, draftTicker, draftPresetId = null) =>
     set({ draftCompanyName, draftTicker, draftPresetId }),
-  setBYOKKeys: (geminiKey, groqKey) => set({ geminiKey, groqKey }),
+  setBYOKKeys: (geminiKey, groqKey, compatKey = "") => set({ geminiKey, groqKey, compatKey }),
 
-  startNewRunState: ({ runId, mode, companyName, ticker, scenarioText, userConstraint }) =>
+  startNewRunState: ({ runId, mode, optimizeFor = "balanced", companyName, ticker, scenarioText, userConstraint }) =>
     set({
       screen: "dashboard",
       activeTab: "intel",
@@ -155,6 +161,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       runCreatedAt: new Date().toISOString(),
       status: "running",
       mode,
+      optimizeFor,
       companyName,
       ticker,
       scenarioText,
@@ -263,6 +270,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       runCreatedAt: run.created_at ? String(run.created_at) : null,
       status: (run.status as "completed" | "failed" | "running") || "completed",
       mode: (run.mode as SimulationMode) || "dual",
+      optimizeFor: (run.optimize_for as OptimizeFor) || "balanced",
       companyName: String(run.company_name || ""),
       ticker: (run.ticker as string | null) || null,
       scenarioText: String(run.scenario_text || ""),

@@ -102,6 +102,7 @@ async def create_run(
     request: Request,
     x_gemini_key: str | None = Header(default=None),
     x_groq_key: str | None = Header(default=None),
+    x_openai_compat_key: str | None = Header(default=None),
 ) -> CreateRunResponse:
     """Create a new simulation run with proxy-aware per-IP rate limiting and concurrency caps."""
     if len(_ACTIVE_TASKS) >= MAX_CONCURRENT_RUNS:
@@ -133,8 +134,8 @@ async def create_run(
         """
         INSERT INTO runs
             (id, created_at, company_name, ticker, mode, scenario_text, pasted_context,
-             status, is_prebaked, use_skeptic, blind_personas, as_of_date)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             status, is_prebaked, use_skeptic, blind_personas, as_of_date, optimize_for)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             run_id,
@@ -149,6 +150,7 @@ async def create_run(
             1 if req.use_skeptic else 0,
             1 if req.blind_personas else 0,
             req.as_of_date,
+            req.optimize_for,
         ),
     )
 
@@ -156,6 +158,7 @@ async def create_run(
     keys = BYOKKeys(
         gemini_api_key=(x_gemini_key or "").strip(),
         groq_api_key=(x_groq_key or "").strip(),
+        openai_compat_api_key=(x_openai_compat_key or "").strip(),
     )
     task = asyncio.create_task(execute_run(run_id=run_id, req=req, keys=keys, db=db))
     _ACTIVE_TASKS.add(task)
@@ -274,6 +277,7 @@ async def get_run_detail(run_id: str) -> dict[str, Any]:
             "budget_summary": json.loads(run["budget_summary_json"]) if run["budget_summary_json"] else None,
             "confirmation": json.loads(run["confirmation_json"]) if run.get("confirmation_json") else None,
             "constraint_warning": run.get("constraint_warning", ""),
+            "optimize_for": run.get("optimize_for", "balanced"),
             "error_message": run["error_message"],
         },
         "personas": [json.loads(p["demographics_json"]) for p in personas],

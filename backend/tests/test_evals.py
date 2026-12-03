@@ -122,6 +122,8 @@ async def test_ablation_consistency_and_backtest_runners(tmp_path) -> None:
     )
     assert len(ablation["summaries"]) == 4
     assert len(ablation["cells"]) == 8
+    assert all("distinct_objection_clusters" in cell for cell in ablation["cells"])
+    assert all("distinct_objection_clusters" in s for s in ablation["summaries"])
     assert {c["config"] for c in ablation["summaries"]} == {
         "full_system", "no_skeptic", "non_blind_personas", "naive_baseline"
     }
@@ -137,7 +139,7 @@ async def test_ablation_consistency_and_backtest_runners(tmp_path) -> None:
     assert consistency["verdict_stability_pct"] == 100.0
     assert consistency["std_alignment_score"] == 0.0
 
-    # 3. Backtest handles 5 historical cases + ANT short-history check excluded from hit-rate math
+    # 3. Backtest handles 5 historical cases (3x repeats majority) + ANT short-history check excluded
     def case_llm(case: Any) -> _EvalMockLLM:
         if case.ticker == "NFLX":
             return _EvalMockLLM(cust_score=-0.4, inv_score=0.4)
@@ -146,14 +148,18 @@ async def test_ablation_consistency_and_backtest_runners(tmp_path) -> None:
     bt = await run_backtest_suite(
         db_path=str(tmp_path / "backtest.db"),
         cases=BACKTEST_CASES,
+        repeats=3,
         llm_factory=case_llm,
         tools_override=tools,
     )
+    assert bt["repeats_per_case"] == 3
     assert bt["total_cases"] == 5
     assert bt["hits"] >= 1
     assert bt["misses"] >= 1  # Explicitly includes misses!
+    assert all(len(c["runs"]) == 3 and "majority_customer_direction" in c for c in bt["cases"])
     assert "customer_hit_rate_pct" in bt and "investor_hit_rate_pct" in bt
     assert bt["short_history_cases_handled"] >= 1  # ANT handled cleanly!
     assert len(bt["short_history_checks"]) == 1
+    assert len(bt["short_history_checks"][0]["runs"]) == 3
     assert bt["short_history_checks"][0]["label"] == "short-history handling check only"
     assert "pre-trained LLMs" in bt["leakage_caveat"]

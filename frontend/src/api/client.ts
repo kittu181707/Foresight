@@ -9,6 +9,7 @@ const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) || ""
 export interface BYOKHeaders {
   geminiKey?: string;
   groqKey?: string;
+  compatKey?: string;
 }
 
 function buildHeaders(byok?: BYOKHeaders): Record<string, string> {
@@ -20,6 +21,9 @@ function buildHeaders(byok?: BYOKHeaders): Record<string, string> {
   }
   if (byok?.groqKey?.trim()) {
     headers["X-Groq-Key"] = byok.groqKey.trim();
+  }
+  if (byok?.compatKey?.trim()) {
+    headers["X-OpenAI-Compat-Key"] = byok.compatKey.trim();
   }
   return headers;
 }

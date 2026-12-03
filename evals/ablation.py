@@ -24,11 +24,12 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 BACKEND_DIR = REPO_ROOT / "backend"
 sys.path.insert(0, str(BACKEND_DIR))
 
+from app.agents.analyst import cluster_themes  # noqa: E402
 from app.agents.orchestrator import event_bus, execute_run  # noqa: E402
 from app.db import get_db  # noqa: E402
 from app.providers.budget import BudgetManager  # noqa: E402
 from app.providers.llm import BYOKKeys, LLMRouter  # noqa: E402
-from app.schemas import CreateRunRequest  # noqa: E402
+from app.schemas import CreateRunRequest, PersonaReaction  # noqa: E402
 
 ABLATION_CONFIGS = [
     {"name": "full_system", "use_skeptic": True, "blind_personas": True},
@@ -65,8 +66,10 @@ async def run_ablation_suite(
         cfg_runs: list[dict[str, Any]] = []
         for rep_idx in range(max(1, repeats)):
             # Use isolated DB per repeat so blind persona/research caches do not leak across repeats
-            rep_db_path = str(db_root.with_name(f"{db_root.stem}_{cfg['name']}_{rep_idx}.db"))
-            db = get_db(rep_db_path)
+            rep_db_file = db_root.with_name(f"{db_root.stem}_{cfg['name']}_{rep_idx}.db")
+            if rep_db_file.exists():
+                rep_db_file.unlink()
+            db = get_db(str(rep_db_file))
             await db.init()
 
             run_id = str(uuid.uuid4())
@@ -98,15 +101,33 @@ async def run_ablation_suite(
                 db=db,
                 llm_override=llm,
                 tools_override=tools_override,
+                confirm_winner=False,
             )
             r0 = out["variants"][0]
             rx_rows = await db.fetchall(
-                "SELECT panel_type, cited_metrics_json FROM reactions WHERE run_id = ? AND strategy_id = ?",
+                "SELECT persona_id, panel_type, sentiment_score, sentiment_label, action_intent, reasoning_text, cited_metrics_json "
+                "FROM reactions WHERE run_id = ? AND strategy_id = ?",
                 (run_id, r0.id),
             )
             inv_rows = [r for r in rx_rows if r["panel_type"] == "investor"]
             cited_inv = sum(1 for r in inv_rows if len(json.loads(r["cited_metrics_json"] or "[]")) > 0)
             citation_pct = round((cited_inv / len(inv_rows)) * 100.0, 1) if inv_rows else 100.0
+
+            objections = [
+                PersonaReaction(
+                    persona_id=r["persona_id"],
+                    panel_type=r["panel_type"],
+                    sentiment_score=float(r["sentiment_score"]),
+                    sentiment_label=r["sentiment_label"],
+                    action_intent=r["action_intent"],
+                    reasoning=r["reasoning_text"] or "",
+                )
+                for r in rx_rows
+                if r["sentiment_label"] == "negative" or r["action_intent"] == "churn_or_sell"
+            ]
+            cust_obj_clusters = len(cluster_themes(objections, "customer"))
+            inv_obj_clusters = len(cluster_themes(objections, "investor"))
+            distinct_objection_clusters = cust_obj_clusters + inv_obj_clusters
 
             crit_events = [e["data"] for e in event_bus._history.get(run_id, []) if e["event"] == "critique"]
             rejections = sum(1 for c in crit_events if not c.get("passed", True))
@@ -121,6 +142,9 @@ async def run_ablation_suite(
                 "customer_indifferent_pct": r0.customer_metrics.indifferent_pct if r0.customer_metrics else None,
                 "investor_polarization": r0.investor_metrics.polarization_index if r0.investor_metrics else None,
                 "investor_citation_compliance_pct": citation_pct,
+                "distinct_objection_clusters": distinct_objection_clusters,
+                "customer_objection_clusters": cust_obj_clusters,
+                "investor_objection_clusters": inv_obj_clusters,
                 "combined_alignment_score": r0.alignment.combined_alignment_score if r0.alignment else None,
                 "skeptic_rejections": rejections,
                 "verdict": r0.alignment.verdict if r0.alignment else None,
@@ -153,6 +177,7 @@ async def run_ablation_suite(
                 "customer_indifferent_pct": _mean_sd("customer_indifferent_pct"),
                 "investor_polarization": _mean_sd("investor_polarization"),
                 "investor_citation_compliance_pct": _mean_sd("investor_citation_compliance_pct"),
+                "distinct_objection_clusters": _mean_sd("distinct_objection_clusters"),
                 "combined_alignment_score": _mean_sd("combined_alignment_score"),
                 "skeptic_rejections_total": sum(int(r["skeptic_rejections"]) for r in cfg_runs),
                 "verdict_counts": verdict_counts,
@@ -181,9 +206,11 @@ async def _main() -> int:
     keys = BYOKKeys(
         gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
         groq_api_key=os.getenv("GROQ_API_KEY", "").strip(),
+        openai_compat_api_key=os.getenv("OPENAI_COMPAT_API_KEY", "").strip(),
+        openai_compat_base_url=os.getenv("OPENAI_COMPAT_BASE_URL", "").strip(),
     )
-    if not keys.gemini_api_key and not keys.groq_api_key:
-        print("ERROR: Set GEMINI_API_KEY and/or GROQ_API_KEY to run live ablation.", file=sys.stderr)
+    if not keys.gemini_api_key and not keys.groq_api_key and not keys.openai_compat_api_key:
+        print("ERROR: Set GEMINI_API_KEY, GROQ_API_KEY, and/or OPENAI_COMPAT_API_KEY to run live ablation.", file=sys.stderr)
         return 1
 
     out_dir = Path(args.out_dir)

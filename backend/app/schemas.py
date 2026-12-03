@@ -12,6 +12,7 @@ PanelType = Literal["customer", "investor"]
 SentimentLabel = Literal["positive", "neutral", "negative"]
 ActionIntent = Literal["adopt_or_buy", "hold_or_indifferent", "churn_or_sell"]
 VerdictType = Literal["Proceed", "Pivot", "Abandon", "Best Trade-Off"]
+OptimizeFor = Literal["balanced", "retention", "margin"]
 
 
 class Citation(BaseModel):
@@ -275,6 +276,7 @@ class CreateRunRequest(BaseModel):
     blind_personas: bool = True
     as_of_date: str | None = None
     user_constraint: str | None = Field(default=None, max_length=500)
+    optimize_for: OptimizeFor = "balanced"
 
 
 class CreateRunResponse(BaseModel):

@@ -31,7 +31,8 @@ CREATE TABLE IF NOT EXISTS runs (
     budget_summary_json TEXT,
     confirmation_json TEXT,
     constraint_warning TEXT DEFAULT '',
-    error_message TEXT
+    error_message TEXT,
+    optimize_for TEXT DEFAULT 'balanced'
 );
 
 CREATE TABLE IF NOT EXISTS personas (
@@ -126,6 +127,7 @@ EXPECTED_COLUMNS: dict[str, dict[str, str]] = {
         "confirmation_json": "TEXT",
         "constraint_warning": "TEXT DEFAULT ''",
         "error_message": "TEXT",
+        "optimize_for": "TEXT DEFAULT 'balanced'",
     },
     "strategies": {
         "rationale": "TEXT DEFAULT ''",

@@ -13,6 +13,7 @@ import json
 import os
 import sys
 import uuid
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -128,18 +129,25 @@ def _direction_from_score(score: float | None) -> str:
     return "mixed"
 
 
+def _strict_majority(preds: list[str]) -> str:
+    counts = Counter(preds)
+    top, cnt = counts.most_common(1)[0]
+    return top if cnt > (len(preds) / 2.0) else "no_majority"
+
+
 async def run_backtest_suite(
     *,
     db_path: str,
     cases: list[BacktestCase] | None = None,
+    repeats: int = 3,
     keys: BYOKKeys | None = None,
     llm_factory: Any | None = None,
     tools_override: Any | None = None,
 ) -> dict[str, Any]:
-    """Run historical backtests using strict pre-announcement as_of_date cutoffs and log hits + misses."""
+    """Run each historical backtest N times under strict pre-announcement as_of_date cutoffs and report majority direction."""
     selected = cases or BACKTEST_CASES
-    db = get_db(db_path)
-    await db.init()
+    n_repeats = max(1, repeats)
+    db_root = Path(db_path)
 
     results: list[dict[str, Any]] = []
     short_history_checks: list[dict[str, Any]] = []
@@ -149,48 +157,89 @@ async def run_backtest_suite(
     short_history_handled = 0
 
     for case in selected:
-        run_id = str(uuid.uuid4())
-        req = CreateRunRequest(
-            company_name=case.company_name,
-            ticker=case.ticker,
-            mode="dual",
-            scenario_text=case.scenario_text,
-            population_size=16,
-            max_rounds=1,
-            as_of_date=case.as_of_date,
-        )
-        await db.execute(
-            """
-            INSERT INTO runs
-                (id, created_at, company_name, ticker, mode, scenario_text, status, as_of_date)
-            VALUES (?, ?, ?, ?, ?, ?, 'running', ?)
-            """,
-            (
-                run_id,
-                datetime.now(timezone.utc).isoformat(),
-                req.company_name,
-                req.ticker,
-                req.mode,
-                req.scenario_text,
-                req.as_of_date,
-            ),
-        )
-        llm = llm_factory(case) if llm_factory else LLMRouter(keys=keys or BYOKKeys(), budget=BudgetManager())
-        out = await execute_run(
-            run_id=run_id,
-            req=req,
-            keys=keys or BYOKKeys(),
-            db=db,
-            llm_override=llm,
-            tools_override=tools_override,
-        )
-        r0 = out["variants"][0]
-        pred_cust = _direction_from_score(r0.alignment.customer_score if r0.alignment else None)
-        pred_inv = _direction_from_score(r0.alignment.investor_score if r0.alignment else None)
+        case_runs: list[dict[str, Any]] = []
+        cust_preds: list[str] = []
+        inv_preds: list[str] = []
+        cust_scores: list[float] = []
+        inv_scores: list[float] = []
+        last_baseline_json: dict[str, Any] = {}
 
-        run_row = await db.fetchone("SELECT financial_baseline_json FROM runs WHERE id = ?", (run_id,))
-        baseline_json = json.loads(run_row["financial_baseline_json"]) if (run_row and run_row["financial_baseline_json"]) else {}
-        if baseline_json.get("is_short_history"):
+        for rep_idx in range(n_repeats):
+            rep_db_file = db_root.with_name(f"{db_root.stem}_{case.case_id}_{rep_idx}.db")
+            if rep_db_file.exists():
+                rep_db_file.unlink()
+            db = get_db(str(rep_db_file))
+            await db.init()
+
+            run_id = str(uuid.uuid4())
+            req = CreateRunRequest(
+                company_name=case.company_name,
+                ticker=case.ticker,
+                mode="dual",
+                scenario_text=case.scenario_text,
+                population_size=16,
+                max_rounds=1,
+                as_of_date=case.as_of_date,
+            )
+            await db.execute(
+                """
+                INSERT INTO runs
+                    (id, created_at, company_name, ticker, mode, scenario_text, status, as_of_date)
+                VALUES (?, ?, ?, ?, ?, ?, 'running', ?)
+                """,
+                (
+                    run_id,
+                    datetime.now(timezone.utc).isoformat(),
+                    req.company_name,
+                    req.ticker,
+                    req.mode,
+                    req.scenario_text,
+                    req.as_of_date,
+                ),
+            )
+            llm = llm_factory(case) if llm_factory else LLMRouter(keys=keys or BYOKKeys(), budget=BudgetManager())
+            out = await execute_run(
+                run_id=run_id,
+                req=req,
+                keys=keys or BYOKKeys(),
+                db=db,
+                llm_override=llm,
+                tools_override=tools_override,
+                confirm_winner=False,
+            )
+            r0 = out["variants"][0]
+            rep_cust_score = r0.alignment.customer_score if r0.alignment else None
+            rep_inv_score = r0.alignment.investor_score if r0.alignment else None
+            rep_cust_dir = _direction_from_score(rep_cust_score)
+            rep_inv_dir = _direction_from_score(rep_inv_score)
+            cust_preds.append(rep_cust_dir)
+            inv_preds.append(rep_inv_dir)
+            if rep_cust_score is not None:
+                cust_scores.append(rep_cust_score)
+            if rep_inv_score is not None:
+                inv_scores.append(rep_inv_score)
+
+            run_row = await db.fetchone("SELECT financial_baseline_json FROM runs WHERE id = ?", (run_id,))
+            last_baseline_json = (
+                json.loads(run_row["financial_baseline_json"]) if (run_row and run_row["financial_baseline_json"]) else {}
+            )
+            case_runs.append(
+                {
+                    "repeat": rep_idx + 1,
+                    "run_id": run_id,
+                    "predicted_customer_direction": rep_cust_dir,
+                    "predicted_investor_direction": rep_inv_dir,
+                    "customer_score": rep_cust_score,
+                    "investor_score": rep_inv_score,
+                    "verdict": r0.alignment.verdict if r0.alignment else None,
+                }
+            )
+
+        pred_cust = _strict_majority(cust_preds)
+        pred_inv = _strict_majority(inv_preds)
+        mean_cust_score = round(sum(cust_scores) / len(cust_scores), 2) if cust_scores else None
+        mean_inv_score = round(sum(inv_scores) / len(inv_scores), 2) if inv_scores else None
+        if last_baseline_json.get("is_short_history"):
             short_history_handled += 1
 
         if case.short_history_check_only:
@@ -201,14 +250,20 @@ async def run_backtest_suite(
                     "ticker": case.ticker,
                     "as_of_date": case.as_of_date,
                     "label": "short-history handling check only",
+                    "repeats": n_repeats,
+                    "majority_customer_direction": pred_cust,
+                    "majority_investor_direction": pred_inv,
                     "predicted_customer_direction": pred_cust,
                     "predicted_investor_direction": pred_inv,
-                    "customer_score": r0.alignment.customer_score if r0.alignment else None,
-                    "investor_score": r0.alignment.investor_score if r0.alignment else None,
-                    "verdict": r0.alignment.verdict if r0.alignment else None,
-                    "history_days": baseline_json.get("history_days"),
-                    "is_short_history": bool(baseline_json.get("is_short_history")),
-                    "short_history_note": baseline_json.get("short_history_note"),
+                    "mean_customer_score": mean_cust_score,
+                    "mean_investor_score": mean_inv_score,
+                    "customer_score": case_runs[-1]["customer_score"],
+                    "investor_score": case_runs[-1]["investor_score"],
+                    "verdict": case_runs[-1]["verdict"],
+                    "history_days": last_baseline_json.get("history_days"),
+                    "is_short_history": bool(last_baseline_json.get("is_short_history")),
+                    "short_history_note": last_baseline_json.get("short_history_note"),
+                    "runs": case_runs,
                     "source_citation": case.source_citation,
                 }
             )
@@ -230,17 +285,23 @@ async def run_backtest_suite(
                 "company_name": case.company_name,
                 "ticker": case.ticker,
                 "as_of_date": case.as_of_date,
+                "repeats": n_repeats,
+                "majority_customer_direction": pred_cust,
                 "predicted_customer_direction": pred_cust,
                 "expected_customer_direction": case.expected_customer_direction,
                 "customer_hit": cust_hit,
+                "majority_investor_direction": pred_inv,
                 "predicted_investor_direction": pred_inv,
                 "expected_investor_direction": case.expected_investor_direction,
                 "investor_hit": inv_hit,
-                "customer_score": r0.alignment.customer_score if r0.alignment else None,
-                "investor_score": r0.alignment.investor_score if r0.alignment else None,
-                "verdict": r0.alignment.verdict if r0.alignment else None,
-                "is_short_history": bool(baseline_json.get("is_short_history")),
+                "mean_customer_score": mean_cust_score,
+                "mean_investor_score": mean_inv_score,
+                "customer_score": case_runs[-1]["customer_score"],
+                "investor_score": case_runs[-1]["investor_score"],
+                "verdict": case_runs[-1]["verdict"],
+                "is_short_history": bool(last_baseline_json.get("is_short_history")),
                 "hit": is_hit,
+                "runs": case_runs,
                 "actual_outcome_summary": case.actual_outcome_summary,
                 "source_citation": case.source_citation,
             }
@@ -250,7 +311,11 @@ async def run_backtest_suite(
     return {
         "eval_type": "backtest",
         "generated_at": datetime.now(timezone.utc).isoformat(),
-        "note": "Sanity check across 5 historical announcements; excluded ANT from hit-rate math because post-IPO Nov 2026 outcome has no ground truth.",
+        "repeats_per_case": n_repeats,
+        "note": (
+            f"Sanity check across 5 historical announcements ({n_repeats}x majority vote per case); "
+            "excluded ANT from hit-rate math because post-IPO Nov 2026 outcome has no ground truth."
+        ),
         "total_cases": evaluated_total,
         "hits": hits,
         "misses": evaluated_total - hits,
@@ -271,6 +336,7 @@ async def run_backtest_suite(
 
 async def _main() -> int:
     parser = argparse.ArgumentParser(description="Run Market Mirror historical backtest suite.")
+    parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--out-dir", default=str(REPO_ROOT / "evals" / "results"))
     args = parser.parse_args()
 
@@ -278,16 +344,18 @@ async def _main() -> int:
     keys = BYOKKeys(
         gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
         groq_api_key=os.getenv("GROQ_API_KEY", "").strip(),
+        openai_compat_api_key=os.getenv("OPENAI_COMPAT_API_KEY", "").strip(),
+        openai_compat_base_url=os.getenv("OPENAI_COMPAT_BASE_URL", "").strip(),
     )
-    if not keys.gemini_api_key and not keys.groq_api_key:
-        print("ERROR: Set GEMINI_API_KEY and/or GROQ_API_KEY to run live backtest.", file=sys.stderr)
+    if not keys.gemini_api_key and not keys.groq_api_key and not keys.openai_compat_api_key:
+        print("ERROR: Set GEMINI_API_KEY, GROQ_API_KEY, and/or OPENAI_COMPAT_API_KEY to run live backtest.", file=sys.stderr)
         return 1
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     reports_dir = REPO_ROOT / "evals" / "reports"
     reports_dir.mkdir(parents=True, exist_ok=True)
-    report = await run_backtest_suite(db_path=str(out_dir / "backtest.db"), keys=keys)
+    report = await run_backtest_suite(db_path=str(out_dir / "backtest.db"), repeats=args.repeats, keys=keys)
     ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     out_path = out_dir / f"backtest_{ts}.json"
     out_path.write_text(json.dumps(report, indent=2), encoding="utf-8")

@@ -3,13 +3,14 @@ import { ArrowLeft, ArrowRight, Layers, ShieldCheck, TrendingUp, Users } from "l
 import { runLiveSimulation } from "../api/liveRunner";
 import { ExampleRuns } from "./ExampleRuns";
 import { useMarketMirrorStore } from "../store/useMarketMirrorStore";
-import type { SimulationMode } from "../types/api";
+import type { OptimizeFor, SimulationMode } from "../types/api";
 import { runSandboxSimulation, SANDBOX_PRESETS, type SandboxPreset } from "../utils/sandboxSimulator";
 
 export function SetupScreen() {
   const engineMode = useMarketMirrorStore((s) => s.engineMode);
   const geminiKey = useMarketMirrorStore((s) => s.geminiKey);
   const groqKey = useMarketMirrorStore((s) => s.groqKey);
+  const compatKey = useMarketMirrorStore((s) => s.compatKey);
   const draftCompanyName = useMarketMirrorStore((s) => s.draftCompanyName);
   const draftTicker = useMarketMirrorStore((s) => s.draftTicker);
   const draftPresetId = useMarketMirrorStore((s) => s.draftPresetId);
@@ -20,6 +21,7 @@ export function SetupScreen() {
   const [companyName, setCompanyName] = useState(draftCompanyName || initialPreset.req.company_name);
   const [ticker, setTicker] = useState(draftTicker || initialPreset.req.ticker || "");
   const [mode, setMode] = useState<SimulationMode>(initialPreset.req.mode);
+  const [optimizeFor, setOptimizeFor] = useState<OptimizeFor>("balanced");
   const [scenarioText, setScenarioText] = useState(initialPreset.req.scenario_text);
   const [userConstraint, setUserConstraint] = useState(initialPreset.req.user_constraint || "");
   const [pastedContext, setPastedContext] = useState("");
@@ -70,13 +72,14 @@ export function SetupScreen() {
       use_skeptic: useSkeptic,
       blind_personas: blindPersonas,
       user_constraint: userConstraint.trim() || null,
+      optimize_for: optimizeFor,
     };
 
     try {
       if (engineMode === "sandbox") {
         await runSandboxSimulation(req);
       } else {
-        await runLiveSimulation(req, { geminiKey, groqKey });
+        await runLiveSimulation(req, { geminiKey, groqKey, compatKey });
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to start simulation");
@@ -188,6 +191,31 @@ export function SetupScreen() {
                 </button>
               );
             })}
+          </div>
+        </div>
+
+        <div>
+          <label className="mb-2 block text-xs font-medium text-zinc-300">Optimize Winner For (Strategist Objective)</label>
+          <div className="grid gap-2.5 sm:grid-cols-3">
+            {[
+              { id: "balanced" as const, label: "Balanced", desc: "Highest combined Main + Wall St score" },
+              { id: "retention" as const, label: "Retention (Main Street)", desc: "Prioritize customer score & low churn" },
+              { id: "margin" as const, label: "Margin (Wall Street)", desc: "Prioritize investor score & ARPU" },
+            ].map((obj) => (
+              <button
+                key={obj.id}
+                type="button"
+                onClick={() => setOptimizeFor(obj.id)}
+                className={`rounded-xl border px-3.5 py-2.5 text-left transition ${
+                  optimizeFor === obj.id
+                    ? "border-white bg-white/10 text-white"
+                    : "border-white/10 bg-black text-zinc-400 hover:border-white/25 hover:text-zinc-200"
+                }`}
+              >
+                <div className="text-xs font-semibold">{obj.label}</div>
+                <div className="mt-0.5 text-[11px] text-zinc-400">{obj.desc}</div>
+              </button>
+            ))}
           </div>
         </div>
 

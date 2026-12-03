@@ -59,10 +59,15 @@ def test_secret_scrubbing_and_error_classification() -> None:
     gemini_fake = "AIzaSyD1234567890ABCDEFGHIJKLMN"
     aq_fake = "AQ.Ab8RN6TestToken1234567890ABCDEFGHIJ"
     groq_fake = "gsk_1234567890abcdefghijklmnopqrstuv"
-    cleaned = scrub_secrets(f"Calling with X-Gemini-Key={gemini_fake}, {aq_fake}, and {groq_fake}")
+    compat_fake = "sk-proj-1234567890abcdefghijklmnop"
+    cleaned = scrub_secrets(
+        f"Calling with X-Gemini-Key={gemini_fake}, {aq_fake}, {groq_fake}, "
+        f"X-OpenAI-Compat-Key: {compat_fake}, Authorization: Bearer {compat_fake}"
+    )
     assert gemini_fake not in cleaned
     assert aq_fake not in cleaned
     assert groq_fake not in cleaned
+    assert compat_fake not in cleaned
     assert "[REDACTED]" in cleaned
 
     from app.providers.rate_limiter import classify_llm_error
@@ -96,8 +101,171 @@ async def test_prebaked_runs_autoload_on_empty_db(tmp_path) -> None:
 
 
 def test_byok_router_prefers_request_keys() -> None:
-    router = LLMRouter(keys=BYOKKeys(gemini_api_key="AIzaTestKey123456789012345"))
-    assert "gemini" in router.available_providers()
+    router = LLMRouter(
+        keys=BYOKKeys(
+            gemini_api_key="AIzaTestKey123456789012345",
+            groq_api_key="gsk_TestKey12345678901234567890",
+            openai_compat_api_key="sk-TestCompatKey12345678901234",
+            openai_compat_base_url="https://api.example.com/v1",
+        )
+    )
+    assert router.available_providers() == ["gemini", "groq", "compat"]
+    assert BudgetManager().select_model("compat", task_tier="standard") == "gpt-4o-mini"
+
+
+@pytest.mark.asyncio
+async def test_llm_router_failover_gemini_to_groq_to_compat(monkeypatch) -> None:
+    from app.providers.llm import LLMCallResult
+    from app.schemas import CompanyProfile
+
+    router = LLMRouter(
+        keys=BYOKKeys(
+            gemini_api_key="AIzaTestKey123456789012345",
+            groq_api_key="gsk_TestKey12345678901234567890",
+            openai_compat_api_key="sk-TestCompatKey12345678901234",
+            openai_compat_base_url="https://api.example.com/v1",
+        )
+    )
+    calls: list[str] = []
+
+    class Fake429Error(RuntimeError):
+        status_code = 429
+
+    async def fail_gemini(*args, **kwargs):
+        calls.append("gemini")
+        raise Fake429Error("gemini 429 rate limit")
+
+    async def fail_groq(*args, **kwargs):
+        calls.append("groq")
+        raise Fake429Error("groq 429 rate limit")
+
+    async def ok_compat(*args, **kwargs):
+        calls.append("compat")
+        return LLMCallResult(
+            data=CompanyProfile(company_name="CompatCo", ticker="CMPT", is_public=True),
+            provider="compat",
+            model=kwargs.get("model", "gpt-4o-mini"),
+            tokens_used=42,
+        )
+
+    monkeypatch.setattr(router, "_call_gemini", fail_gemini)
+    monkeypatch.setattr(router, "_call_groq", fail_groq)
+    monkeypatch.setattr(router, "_call_openai_compat", ok_compat)
+
+    res = await router.generate_structured(
+        response_model=CompanyProfile,
+        system_prompt="Return company",
+        user_prompt="CompatCo",
+    )
+    assert calls == ["gemini", "groq", "compat"]
+    assert res.provider == "compat"
+    assert res.data.company_name == "CompatCo"
+    assert router.failover_count >= 2
+    assert router.provider_calls["compat"] == 1
+
+
+def test_objective_aware_select_winning_variant() -> None:
+    from app.agents.strategist import select_winning_variant
+    from app.schemas import AlignmentScore, StrategyVariant
+
+    r0 = StrategyVariant(
+        id="r0",
+        round_num=0,
+        label="R0",
+        strategy_text="Original baseline",
+        audit_unresolved=False,
+        alignment=AlignmentScore(
+            customer_score=10.0,
+            investor_score=10.0,
+            combined_alignment_score=10.0,
+            quadrant="Win-Win",
+            verdict="Proceed",
+            summary="base",
+        ),
+    )
+    retention_win = StrategyVariant(
+        id="v_ret",
+        round_num=1,
+        label="V1-retention",
+        strategy_text="Lower churn tier",
+        audit_unresolved=False,
+        alignment=AlignmentScore(
+            customer_score=65.0,
+            investor_score=20.0,
+            combined_alignment_score=33.5,
+            quadrant="Win-Win",
+            verdict="Proceed",
+            summary="retention",
+        ),
+    )
+    margin_win = StrategyVariant(
+        id="v_mar",
+        round_num=1,
+        label="V2-margin",
+        strategy_text="Higher price tier",
+        audit_unresolved=False,
+        alignment=AlignmentScore(
+            customer_score=18.0,
+            investor_score=72.0,
+            combined_alignment_score=34.2,
+            quadrant="Win-Win",
+            verdict="Proceed",
+            summary="margin",
+        ),
+    )
+    variants = [r0, retention_win, margin_win]
+    assert select_winning_variant(variants, optimize_for="retention").id == "v_ret"
+    assert select_winning_variant(variants, optimize_for="margin").id == "v_mar"
+    assert select_winning_variant(variants, optimize_for="balanced").id == "v_mar"
+
+
+@pytest.mark.asyncio
+async def test_create_run_compat_header_and_optimize_for(tmp_path, monkeypatch) -> None:
+    import asyncio
+    from httpx import ASGITransport, AsyncClient
+    import app.main as main_mod
+    from app.main import app
+
+    db = get_db(str(tmp_path / "compat_api.db"))
+    await db.init()
+
+    captured: dict = {}
+
+    async def fake_execute_run(*, run_id, req, keys, db=None, **kwargs):
+        captured["run_id"] = run_id
+        captured["optimize_for"] = req.optimize_for
+        captured["compat_key"] = keys.openai_compat_api_key
+        return {"run_id": run_id}
+
+    monkeypatch.setattr(main_mod, "execute_run", fake_execute_run)
+    orig_get_db = main_mod.get_db
+    main_mod.get_db = lambda: db
+    compat_secret = "sk-testheaderkey1234567890abcdef"
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            resp = await client.post(
+                "/api/runs",
+                json={
+                    "company_name": "TestCo",
+                    "mode": "dual",
+                    "scenario_text": "Cut Pro price by 15%",
+                    "optimize_for": "retention",
+                },
+                headers={"X-OpenAI-Compat-Key": compat_secret},
+            )
+            assert resp.status_code == 200
+            run_id = resp.json()["run_id"]
+            await asyncio.sleep(0.05)
+
+            assert captured["optimize_for"] == "retention"
+            assert captured["compat_key"] == compat_secret
+
+            detail = await client.get(f"/api/runs/{run_id}")
+            assert detail.status_code == 200
+            assert detail.json()["run"]["optimize_for"] == "retention"
+            assert compat_secret not in detail.text
+    finally:
+        main_mod.get_db = orig_get_db
 
 
 def test_short_history_handling_for_recent_listings() -> None:

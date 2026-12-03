@@ -93,17 +93,19 @@ describe("Market Mirror Frontend", () => {
     expect(screen.queryByText(/SAMPLE DATA — zero-token sandbox, not a real simulation/i)).not.toBeInTheDocument();
   });
 
-  it("keeps BYOK keys in session memory only and opens History drawer with quick sandbox presets", () => {
+  it("keeps BYOK keys (including 3rd OpenAI-compat key) in session memory only and opens History drawer with quick sandbox presets", () => {
     render(<App />);
 
     fireEvent.click(screen.getByRole("button", { name: /BYOK/i }));
     const geminiInput = screen.getByPlaceholderText("AIza...");
     const groqInput = screen.getByPlaceholderText("gsk_...");
+    const compatInput = screen.getByPlaceholderText("sk-...");
     fireEvent.change(geminiInput, { target: { value: "AIzaSessionOnlyKey123" } });
     fireEvent.change(groqInput, { target: { value: "gsk_SessionOnlyKey123" } });
+    fireEvent.change(compatInput, { target: { value: "sk-SessionOnlyCompatKey123" } });
     fireEvent.click(screen.getByRole("button", { name: /Save to Memory/i }));
 
-    expect(screen.getByRole("button", { name: /BYOK \(2\/2\)/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /BYOK \(3\/3\)/i })).toBeInTheDocument();
     expect(window.localStorage.length).toBe(0);
 
     fireEvent.click(screen.getByRole("button", { name: /^History$/i }));

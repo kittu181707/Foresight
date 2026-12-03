@@ -13,6 +13,7 @@ from app.schemas import (
     AlignmentScore,
     CompanyProfile,
     FinancialBaseline,
+    OptimizeFor,
     PanelMetrics,
     StrategyProposals,
     StrategyVariant,
@@ -126,19 +127,25 @@ async def propose_strategy_variants(
     user_constraint: str | None,
     llm: LLMRouter,
     num_variants: int = 2,
+    optimize_for: OptimizeFor = "balanced",
 ) -> list[StrategyVariant]:
-    """Propose revised strategy variants targeting the weakest Main Street / Wall Street dimension."""
+    """Propose revised strategy variants targeting the chosen objective dimension."""
     theme_lines = "\n".join(
         f"- [{t.panel_type}] {t.label} ({t.share_pct}%, sent={t.avg_sentiment:+.2f}): {t.representative_quote}"
         for t in themes
     )
     constraint_line = f"\nMANDATORY USER CONSTRAINT (must be strictly satisfied): {user_constraint}" if user_constraint else ""
+    objective_guidance = {
+        "retention": "maximize Main Street customer retention & adoption while moderating margin erosion",
+        "margin": "maximize Wall Street investor margin/ARPU upside while keeping customer churn manageable",
+        "balanced": "improve combined Main Street + Wall Street alignment without sacrificing margins or triggering mass churn",
+    }.get(optimize_for, "improve combined alignment")
 
     res = await llm.generate_structured(
         system_prompt=(
             "You are a Chief Strategy Officer. Read the Main Street (Customer) vs. Wall Street (Investor) "
-            "alignment results and propose concrete, actionable strategy variants designed to improve the "
-            "combined alignment score without sacrificing margins or triggering mass churn. "
+            "alignment results and propose concrete, actionable strategy variants designed to "
+            f"{objective_guidance} (optimize_for={optimize_for}). "
             f"Return exactly {num_variants} variants with keys: 'label', 'strategy_text', and 'rationale'."
         ),
         user_prompt=(
@@ -173,11 +180,24 @@ async def propose_strategy_variants(
     return variants
 
 
+def _objective_score(variant: StrategyVariant, optimize_for: OptimizeFor = "balanced") -> float:
+    """Return numeric ranking score for the selected optimization objective."""
+    align = variant.alignment
+    if not align:
+        return -999.0
+    if optimize_for == "retention":
+        return align.customer_score if align.customer_score is not None else align.combined_alignment_score
+    if optimize_for == "margin":
+        return align.investor_score if align.investor_score is not None else align.combined_alignment_score
+    return align.combined_alignment_score
+
+
 def select_winning_variant(
     variants: list[StrategyVariant],
     min_effect_points: float = 3.0,
+    optimize_for: OptimizeFor = "balanced",
 ) -> StrategyVariant:
-    """Pure winner selection: prefers 'satisfied' > 'unverified' > 'violated', and clean audits within min_effect_points.
+    """Pure objective-aware winner selection: prefers 'satisfied' > 'unverified' > 'violated', and clean audits within min_effect_points.
 
     Never mutates `is_winner` or `alignment.verdict` on input variants.
     """
@@ -186,18 +206,9 @@ def select_winning_variant(
     unverified = [v for v in variants if v.constraint_status == "unverified"]
     pool = satisfied or unverified or variants
 
-    best_score = max(
-        v.alignment.combined_alignment_score if v.alignment else -999.0
-        for v in pool
-    )
-    near_top = [
-        v for v in pool
-        if (v.alignment.combined_alignment_score if v.alignment else -999.0) >= (best_score - min_effect_points)
-    ]
+    best_score = max(_objective_score(v, optimize_for) for v in pool)
+    near_top = [v for v in pool if _objective_score(v, optimize_for) >= (best_score - min_effect_points)]
     clean_near_top = [v for v in near_top if not v.audit_unresolved]
     final_pool = clean_near_top if clean_near_top else near_top
 
-    return max(
-        final_pool,
-        key=lambda v: v.alignment.combined_alignment_score if v.alignment else -999.0,
-    )
+    return max(final_pool, key=lambda v: _objective_score(v, optimize_for))

@@ -1,0 +1,63 @@
+{
+  "run_id": "47b3b76a-d386-4138-8ab8-aef656ecf4c9",
+  "status": "failed",
+  "error": "RateLimitError: Error code: 429 - {'error': {'message': \"Request too large for model `qwen/qwen3.8-27b` in organization `org_[REDACTED]` service tier `on_demand` on output tokens per minute (OTPM): Limit 1000, Requested 1141. The request's expected output tokens exceed the enforced limit; reduce max_tokens (or the request's expected output) and try again. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing\", 'type': 'tokens', 'code': 'rate_limit_exceeded'}}",
+  "provider_mode": "groq",
+  "configured_providers": [
+    "groq"
+  ],
+  "company_name": "Anthropic",
+  "ticker": "ANT",
+  "scenario_text": "Raise Claude Pro from $20/mo to $35/mo immediately and restrict flagship Opus model access exclusively to Enterprise seat contracts.",
+  "generated_at": "2026-12-03T06:32:53.213399+00:00",
+  "default_models": {
+    "gemini_primary": "gemini-3.5-flash-lite",
+    "gemini_fast": "gemini-3.5-flash-lite",
+    "groq_primary": "openai/gpt-oss-120b",
+    "groq_fast": "qwen/qwen3.8-27b",
+    "compat_primary": "gpt-4o-mini",
+    "compat_fast": "gpt-4o-mini"
+  },
+  "models_used": [
+    "openai/gpt-oss-120b"
+  ],
+  "wall_clock_sec": 13.89,
+  "calls_used_total": 1,
+  "calls_per_provider": {
+    "gemini": 0,
+    "groq": 1,
+    "compat": 0
+  },
+  "tokens_used": 2510,
+  "rate_limit_429s": 1,
+  "failover_count": 0,
+  "llm_call_logs": [
+    {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "schema": "CompanyProfile",
+      "latency_ms": 4292.47,
+      "outcome": "success",
+      "failure_class": null,
+      "error_summary": ""
+    },
+    {
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b",
+      "schema": "PersonaArchetypeList",
+      "latency_ms": 1444.84,
+      "outcome": "failed",
+      "failure_class": "rate_limit",
+      "error_summary": "RateLimitError: Error code: 429 - {'error': {'message': \"Request too large for model `qwen/qwen3.8-27b` in organization `org_[REDACTED]` service tier `on_demand` on"
+    },
+    {
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b",
+      "schema": "PersonaArchetypeList",
+      "latency_ms": 1276.64,
+      "outcome": "failed",
+      "failure_class": "rate_limit",
+      "error_summary": "RateLimitError: Error code: 429 - {'error': {'message': \"Request too large for model `qwen/qwen3.8-27b` in organization `org_[REDACTED]` service tier `on_demand` on"
+    }
+  ]
+}

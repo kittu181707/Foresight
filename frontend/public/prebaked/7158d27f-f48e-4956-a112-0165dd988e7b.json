@@ -143,6 +143,7 @@
     "confirmed": true
    },
    "constraint_warning": "",
+   "optimize_for": "balanced",
    "error_message": null
   },
   "personas": [

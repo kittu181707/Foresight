@@ -28,8 +28,14 @@ class Settings(BaseSettings):
     groq_primary_model: str = "openai/gpt-oss-120b"
     groq_fast_model: str = "qwen/qwen3.8-27b"
 
+    openai_compat_base_url: str = ""
+    openai_compat_api_key: str = ""
+    openai_compat_primary_model: str = "gpt-4o-mini"
+    openai_compat_fast_model: str = "gpt-4o-mini"
+
     gemini_rpm_limit: int = 12
     groq_rpm_limit: int = 25
+    openai_compat_rpm_limit: int = 20
 
     database_path: str = str(Path(__file__).resolve().parent.parent / "data" / "market_mirror.db")
     cache_ttl_seconds: int = 86400

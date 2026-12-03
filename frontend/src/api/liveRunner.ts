@@ -48,6 +48,7 @@ export async function runLiveSimulation(
   store.startNewRunState({
     runId: created.run_id,
     mode: req.mode,
+    optimizeFor: req.optimize_for,
     companyName: req.company_name,
     ticker: req.ticker?.trim().toUpperCase() || null,
     scenarioText: req.scenario_text,

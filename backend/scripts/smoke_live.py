@@ -2,14 +2,16 @@
 
 Usage:
     cd backend
-    python scripts/smoke_live.py
+    python scripts/smoke_live.py --provider auto|gemini|groq|compat
 """
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 import os
+import re
 import sys
 import time
 import uuid
@@ -29,22 +31,84 @@ from app.db import get_db  # noqa: E402
 from app.providers.budget import BudgetManager  # noqa: E402
 from app.providers.llm import BYOKKeys, LLMRouter  # noqa: E402
 from app.schemas import CreateRunRequest, Persona, PersonaReaction  # noqa: E402
+from app.telemetry import scrub_secrets  # noqa: E402
+
+
+def _scrub_obj(value: object, secrets_to_strip: list[str]) -> object:
+    if isinstance(value, str):
+        cleaned = scrub_secrets(value)
+        cleaned = re.sub(r"org_[0-9A-Za-z]{8,}", "org_[REDACTED]", cleaned)
+        for sec in secrets_to_strip:
+            if sec and sec in cleaned:
+                cleaned = cleaned.replace(sec, "[REDACTED]")
+        return cleaned
+    if isinstance(value, list):
+        return [_scrub_obj(v, secrets_to_strip) for v in value]
+    if isinstance(value, dict):
+        return {k: _scrub_obj(v, secrets_to_strip) for k, v in value.items()}
+    return value
 
 
 async def main() -> int:
+    parser = argparse.ArgumentParser(description="Live end-to-end smoke test against real LLM providers.")
+    parser.add_argument(
+        "--provider",
+        choices=["auto", "gemini", "groq", "compat"],
+        default="auto",
+        help="Run with auto failover (default) or isolate a single provider (gemini, groq, compat).",
+    )
+    args = parser.parse_args()
+
     load_dotenv(BACKEND_DIR / ".env")
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
     groq_key = os.getenv("GROQ_API_KEY", "").strip()
+    compat_key = os.getenv("OPENAI_COMPAT_API_KEY", "").strip()
+    compat_base_url = os.getenv("OPENAI_COMPAT_BASE_URL", "").strip()
+    all_raw_secrets = [gemini_key, groq_key, compat_key]
 
-    if not gemini_key and not groq_key:
-        print("ERROR: Set GEMINI_API_KEY and/or GROQ_API_KEY in environment or backend/.env.", file=sys.stderr)
+    if args.provider == "gemini":
+        if not gemini_key:
+            print("ERROR: --provider gemini requested but GEMINI_API_KEY is missing.", file=sys.stderr)
+            return 1
+        groq_key = ""
+        compat_key = ""
+        os.environ["GROQ_API_KEY"] = ""
+        os.environ["OPENAI_COMPAT_API_KEY"] = ""
+    elif args.provider == "groq":
+        if not groq_key:
+            print("ERROR: --provider groq requested but GROQ_API_KEY is missing.", file=sys.stderr)
+            return 1
+        gemini_key = ""
+        compat_key = ""
+        os.environ["GEMINI_API_KEY"] = ""
+        os.environ["OPENAI_COMPAT_API_KEY"] = ""
+    elif args.provider == "compat":
+        if not compat_key or not compat_base_url:
+            print(
+                "ERROR: --provider compat requested but OPENAI_COMPAT_API_KEY / OPENAI_COMPAT_BASE_URL is missing.",
+                file=sys.stderr,
+            )
+            return 1
+        gemini_key = ""
+        groq_key = ""
+        os.environ["GEMINI_API_KEY"] = ""
+        os.environ["GROQ_API_KEY"] = ""
+    elif not gemini_key and not groq_key and not compat_key:
+        print(
+            "ERROR: Set GEMINI_API_KEY, GROQ_API_KEY, and/or OPENAI_COMPAT_API_KEY in environment or backend/.env.",
+            file=sys.stderr,
+        )
         return 1
+
+    get_settings.cache_clear()
 
     results_dir = REPO_ROOT / "evals" / "results"
     reports_dir = REPO_ROOT / "evals" / "reports"
     results_dir.mkdir(parents=True, exist_ok=True)
     reports_dir.mkdir(parents=True, exist_ok=True)
-    db_path = results_dir / "smoke_live.db"
+    db_path = results_dir / f"smoke_live_{args.provider}.db"
+    if db_path.exists():
+        db_path.unlink()
     db = get_db(str(db_path))
     await db.init()
 
@@ -71,14 +135,58 @@ async def main() -> int:
     )
 
     budget = BudgetManager(max_calls=48, max_tokens=220_000, max_duration_sec=210.0)
-    keys = BYOKKeys(gemini_api_key=gemini_key, groq_api_key=groq_key)
+    keys = BYOKKeys(
+        gemini_api_key=gemini_key,
+        groq_api_key=groq_key,
+        openai_compat_api_key=compat_key,
+        openai_compat_base_url=compat_base_url,
+    )
     llm = LLMRouter(keys=keys, budget=budget)
+
+    settings = get_settings()
+    report_name = "smoke_ant.json" if args.provider == "auto" else f"smoke_ant_{args.provider}_only.json"
+    ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    out_file = results_dir / f"smoke_ant_{args.provider}_{ts}.json"
+    committed_report = reports_dir / report_name
 
     t0 = time.perf_counter()
     try:
         out = await execute_run(run_id=run_id, req=req, keys=keys, db=db, llm_override=llm)
     except Exception as exc:
-        print(f"SMOKE TEST FAILED: {type(exc).__name__}: {exc}", file=sys.stderr)
+        wall_sec = round(time.perf_counter() - t0, 2)
+        err_report = _scrub_obj(
+            {
+                "run_id": run_id,
+                "status": "failed",
+                "error": f"{type(exc).__name__}: {exc}",
+                "provider_mode": args.provider,
+                "configured_providers": llm.available_providers(),
+                "company_name": req.company_name,
+                "ticker": req.ticker,
+                "scenario_text": req.scenario_text,
+                "generated_at": datetime.now(timezone.utc).isoformat(),
+                "default_models": {
+                    "gemini_primary": settings.gemini_primary_model,
+                    "gemini_fast": settings.gemini_fast_model,
+                    "groq_primary": settings.groq_primary_model,
+                    "groq_fast": settings.groq_fast_model,
+                    "compat_primary": settings.openai_compat_primary_model,
+                    "compat_fast": settings.openai_compat_fast_model,
+                },
+                "models_used": llm.budget.models_used,
+                "wall_clock_sec": wall_sec,
+                "calls_used_total": llm.budget.calls_used,
+                "calls_per_provider": llm.provider_calls,
+                "tokens_used": llm.budget.tokens_used,
+                "rate_limit_429s": llm.rate_limit_hits,
+                "failover_count": llm.failover_count,
+                "llm_call_logs": llm.call_logs,
+            },
+            all_raw_secrets,
+        )
+        out_file.write_text(json.dumps(err_report, indent=2), encoding="utf-8")
+        committed_report.write_text(json.dumps(err_report, indent=2), encoding="utf-8")
+        print(f"SMOKE TEST FAILED ({args.provider}): {type(exc).__name__}: {exc} (saved {committed_report})", file=sys.stderr)
         return 1
     wall_sec = round(time.perf_counter() - t0, 2)
 
@@ -116,9 +224,11 @@ async def main() -> int:
     ]
     paired = compute_paired_delta(r0_rx, win_rx, personas)
 
-    settings = get_settings()
     report = {
         "run_id": run_id,
+        "status": "completed",
+        "provider_mode": args.provider,
+        "configured_providers": llm.available_providers(),
         "company_name": req.company_name,
         "ticker": req.ticker,
         "scenario_text": req.scenario_text,
@@ -128,6 +238,8 @@ async def main() -> int:
             "gemini_fast": settings.gemini_fast_model,
             "groq_primary": settings.groq_primary_model,
             "groq_fast": settings.groq_fast_model,
+            "compat_primary": settings.openai_compat_primary_model,
+            "compat_fast": settings.openai_compat_fast_model,
         },
         "models_used": llm.budget.models_used,
         "wall_clock_sec": wall_sec,
@@ -159,14 +271,11 @@ async def main() -> int:
         "final_verdict": winner.alignment.verdict if winner.alignment else None,
         "min_effect_points": settings.min_effect_points,
     }
+    sanitized_report = _scrub_obj(report, all_raw_secrets)
+    out_file.write_text(json.dumps(sanitized_report, indent=2), encoding="utf-8")
+    committed_report.write_text(json.dumps(sanitized_report, indent=2), encoding="utf-8")
 
-    ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    out_file = results_dir / f"smoke_ant_{ts}.json"
-    out_file.write_text(json.dumps(report, indent=2), encoding="utf-8")
-    committed_report = reports_dir / "smoke_ant.json"
-    committed_report.write_text(json.dumps(report, indent=2), encoding="utf-8")
-
-    print("=== LIVE SMOKE TEST REPORT (Anthropic / ANT) ===")
+    print(f"=== LIVE SMOKE TEST REPORT (Anthropic / ANT | provider={args.provider}) ===")
     print(f"Wall-clock seconds : {report['wall_clock_sec']}s | phases={report['phase_timings_sec']}")
     print(f"Models used        : {report['models_used']}")
     print(f"Calls per provider : {report['calls_per_provider']} (total={report['calls_used_total']})")

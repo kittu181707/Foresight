@@ -112,6 +112,7 @@ export async function runSandboxSimulation(req: CreateRunRequest): Promise<void>
   store.startNewRunState({
     runId,
     mode: req.mode,
+    optimizeFor: req.optimize_for,
     companyName: req.company_name,
     ticker,
     scenarioText: req.scenario_text,

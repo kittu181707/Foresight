@@ -18,7 +18,9 @@ _SECRET_PATTERNS = [
     re.compile(r"AIza[0-9A-Za-z\-_]{20,}"),
     re.compile(r"AQ\.[0-9A-Za-z\-_]{20,}"),
     re.compile(r"gsk_[0-9A-Za-z]{20,}"),
-    re.compile(r"(?i)(api[_-]?key|x-gemini-key|x-groq-key|authorization)\s*[:=]\s*\S+"),
+    re.compile(r"sk-[0-9A-Za-z\-_]{16,}"),
+    re.compile(r"(?i)bearer\s+[0-9A-Za-z\-_.]{12,}"),
+    re.compile(r"(?i)(api[_-]?key|x-gemini-key|x-groq-key|x-openai-compat-key|authorization)\s*[:=]\s*\S+"),
 ]
 
 _TRACER_INITIALIZED = False

@@ -132,6 +132,7 @@ async def execute_run(
     db: Database,
     llm_override: LLMRouter | None = None,
     tools_override: ToolRegistry | None = None,
+    confirm_winner: bool = True,
 ) -> dict[str, Any]:
     """Execute the closed-loop multi-agent strategy review and persist all artifacts."""
     budget = BudgetManager(max_calls=48, max_tokens=220_000, max_duration_sec=210.0)
@@ -377,6 +378,7 @@ async def execute_run(
                     user_constraint=req.user_constraint,
                     llm=llm,
                     num_variants=2,
+                    optimize_for=req.optimize_for,
                 )
                 strat_sec = round(time.perf_counter() - t0, 2)
                 phase_timings_sec[f"strategist_r{round_num}"] = strat_sec
@@ -433,15 +435,23 @@ async def execute_run(
                 if not round_evaluated:
                     break
 
-                round_best = select_winning_variant(round_evaluated, min_effect_points=settings.min_effect_points)
+                round_best = select_winning_variant(
+                    round_evaluated,
+                    min_effect_points=settings.min_effect_points,
+                    optimize_for=req.optimize_for,
+                )
                 paired = compute_paired_delta(r0_rx, variant_reactions[round_best.id], personas)
                 if not (paired["paired_ci_low"] > 0 and paired["paired_delta"] >= settings.min_effect_points):
                     # Gain did not beat paired CI noise threshold vs Round 0 -> stop early
                     break
                 current_best_variant = round_best
 
-            # 5. Pure Winner Selection + Final Single-Pass Labeling + Like-for-Like Confirmation Pass
-            chosen = select_winning_variant(all_variants, min_effect_points=settings.min_effect_points)
+            # 5. Pure Objective-Aware Winner Selection + Final Single-Pass Labeling + Like-for-Like Confirmation Pass
+            chosen = select_winning_variant(
+                all_variants,
+                min_effect_points=settings.min_effect_points,
+                optimize_for=req.optimize_for,
+            )
             paired_vs_r0 = compute_paired_delta(r0_rx, variant_reactions[chosen.id], personas)
             improved_beyond_noise = (
                 chosen.id != round0_variant.id
@@ -465,7 +475,7 @@ async def execute_run(
             confirmation: ConfirmationResult | None = None
             eval_count = 2 if winner.id != round0_variant.id else 1
             needed_calls = calls_per_eval * eval_count
-            if llm.budget.has_budget(min_calls=needed_calls, min_seconds=12.0):
+            if confirm_winner and llm.budget.has_budget(min_calls=needed_calls, min_seconds=12.0):
                 conf_t0 = time.perf_counter()
                 try:
                     await emit("agent_started", {"agent": "ConfirmationPass", "round": winner.round_num})
@@ -614,7 +624,11 @@ async def execute_run(
             labeled_partial: list[StrategyVariant] = []
             constraint_warning = ""
             if all_variants:
-                chosen = select_winning_variant(all_variants, min_effect_points=settings.min_effect_points)
+                chosen = select_winning_variant(
+                    all_variants,
+                    min_effect_points=settings.min_effect_points,
+                    optimize_for=req.optimize_for,
+                )
                 for v in all_variants:
                     vc = v.model_copy(deep=True)
                     vc.is_winner = vc.id == chosen.id

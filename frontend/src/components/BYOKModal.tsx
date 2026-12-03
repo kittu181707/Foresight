@@ -10,16 +10,18 @@ interface BYOKModalProps {
 export function BYOKModal({ open, onClose }: BYOKModalProps) {
   const geminiKey = useMarketMirrorStore((s) => s.geminiKey);
   const groqKey = useMarketMirrorStore((s) => s.groqKey);
+  const compatKey = useMarketMirrorStore((s) => s.compatKey);
   const setBYOKKeys = useMarketMirrorStore((s) => s.setBYOKKeys);
 
   const [gKey, setGKey] = useState(geminiKey);
   const [qKey, setQKey] = useState(groqKey);
+  const [cKey, setCKey] = useState(compatKey);
 
   if (!open) return null;
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    setBYOKKeys(gKey, qKey);
+    setBYOKKeys(gKey, qKey, cKey);
     onClose();
   };
 
@@ -68,13 +70,25 @@ export function BYOKModal({ open, onClose }: BYOKModalProps) {
           />
         </div>
 
+        <div>
+          <label className="mb-1.5 block text-xs font-medium text-zinc-300">OpenAI-Compatible API Key (Optional 3rd Failover)</label>
+          <input
+            type="password"
+            value={cKey}
+            onChange={(e) => setCKey(e.target.value)}
+            placeholder="sk-..."
+            className="w-full rounded-xl border border-white/15 bg-black px-3.5 py-2 font-mono text-xs text-white placeholder:text-zinc-600 focus:border-white/40 focus:outline-none"
+          />
+        </div>
+
         <div className="flex justify-end gap-2 pt-2">
           <button
             type="button"
             onClick={() => {
               setGKey("");
               setQKey("");
-              setBYOKKeys("", "");
+              setCKey("");
+              setBYOKKeys("", "", "");
               onClose();
             }}
             className="rounded-full border border-white/15 px-4 py-1.5 text-xs text-zinc-300 hover:border-white/40"

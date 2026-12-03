@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, HelpCircle } from "lucide-react";
 import { useMarketMirrorStore } from "../store/useMarketMirrorStore";
 import type { StrategyVariant } from "../types/api";
@@ -39,7 +39,12 @@ export function VerdictPanel() {
   const storeWinner = useMarketMirrorStore((s) => s.winner);
   const compare = useMarketMirrorStore((s) => s.compareData);
   const storeConfirmation = useMarketMirrorStore((s) => s.confirmation);
-  const [objective, setObjective] = useState<Objective>("balanced");
+  const optimizeFor = useMarketMirrorStore((s) => s.optimizeFor);
+  const [objective, setObjective] = useState<Objective>(optimizeFor || "balanced");
+
+  useEffect(() => {
+    setObjective(optimizeFor || "balanced");
+  }, [optimizeFor]);
 
   const winner = storeWinner || variants.find((v) => v.is_winner) || variants[variants.length - 1] || null;
   if (!winner || !winner.alignment) return null;

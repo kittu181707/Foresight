@@ -13,6 +13,7 @@ from typing import Any, TypeVar
 from google import genai
 from google.genai import types as genai_types
 from groq import AsyncGroq
+import httpx
 from pydantic import BaseModel
 
 from app.config import get_settings
@@ -36,6 +37,8 @@ class BYOKKeys:
 
     gemini_api_key: str = ""
     groq_api_key: str = ""
+    openai_compat_api_key: str = ""
+    openai_compat_base_url: str = ""
 
 
 @dataclass
@@ -58,8 +61,9 @@ class LLMRouter:
         self._limiters = {
             "gemini": AsyncTokenBucket(settings.gemini_rpm_limit),
             "groq": AsyncTokenBucket(settings.groq_rpm_limit),
+            "compat": AsyncTokenBucket(settings.openai_compat_rpm_limit),
         }
-        self.provider_calls: dict[str, int] = {"gemini": 0, "groq": 0}
+        self.provider_calls: dict[str, int] = {"gemini": 0, "groq": 0, "compat": 0}
         self.rate_limit_hits: int = 0
         self.failover_count: int = 0
         self.call_logs: list[dict[str, Any]] = []
@@ -103,14 +107,25 @@ class LLMRouter:
             return (self._keys.gemini_api_key or settings.gemini_api_key).strip()
         if provider == "groq":
             return (self._keys.groq_api_key or settings.groq_api_key).strip()
+        if provider == "compat":
+            return (self._keys.openai_compat_api_key or settings.openai_compat_api_key).strip()
         return ""
 
+    def _resolve_compat_base_url(self) -> str:
+        settings = get_settings()
+        return (self._keys.openai_compat_base_url or settings.openai_compat_base_url).strip().rstrip("/")
+
     def available_providers(self, preferred: str | None = None) -> list[str]:
-        """Return ordered providers that currently have an API key."""
+        """Return ordered providers that currently have valid configuration (failover: Gemini -> Groq -> compat)."""
         settings = get_settings()
         order: list[str] = []
-        for candidate in [preferred, settings.primary_provider, settings.fallback_provider, "gemini", "groq"]:
-            if candidate and candidate not in order and self._resolve_key(candidate):
+        for candidate in [preferred, settings.primary_provider, settings.fallback_provider, "gemini", "groq", "compat"]:
+            if not candidate or candidate in order:
+                continue
+            if candidate == "compat":
+                if self._resolve_key("compat") and self._resolve_compat_base_url():
+                    order.append("compat")
+            elif self._resolve_key(candidate):
                 order.append(candidate)
         return order
 
@@ -168,10 +183,24 @@ class LLMRouter:
                             timeout_sec=rem_after_limiter,
                             deadline=deadline,
                         )
-                    else:
+                    elif provider == "groq":
                         result = await retry_with_backoff(
                             lambda: self._call_groq(
                                 api_key=self._resolve_key("groq"),
+                                model=model,
+                                system_prompt=system_prompt,
+                                user_prompt=user_prompt,
+                                response_model=response_model,
+                                temperature=temperature,
+                            ),
+                            timeout_sec=rem_after_limiter,
+                            deadline=deadline,
+                        )
+                    else:
+                        result = await retry_with_backoff(
+                            lambda: self._call_openai_compat(
+                                api_key=self._resolve_key("compat"),
+                                base_url=self._resolve_compat_base_url(),
                                 model=model,
                                 system_prompt=system_prompt,
                                 user_prompt=user_prompt,
@@ -342,6 +371,51 @@ class LLMRouter:
         usage = getattr(completion, "usage", None)
         total_tokens = int(getattr(usage, "total_tokens", 0) or 0)
         return LLMCallResult(data=parsed, provider="groq", model=model, tokens_used=total_tokens)
+
+    async def _call_openai_compat(
+        self,
+        *,
+        api_key: str,
+        base_url: str,
+        model: str,
+        system_prompt: str,
+        user_prompt: str,
+        response_model: type[T],
+        temperature: float,
+    ) -> LLMCallResult:
+        schema_str = json.dumps(response_model.model_json_schema(), separators=(",", ":"))
+        full_system = (
+            f"{system_prompt}\n\n"
+            f"You MUST respond with valid JSON ONLY (no markdown fences) matching this JSON schema:\n{schema_str}"
+        )
+        endpoint = f"{base_url.rstrip('/')}/chat/completions"
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        }
+        payload: dict[str, Any] = {
+            "model": model,
+            "temperature": temperature,
+            "response_format": {"type": "json_object"},
+            "messages": [
+                {"role": "system", "content": full_system},
+                {"role": "user", "content": user_prompt},
+            ],
+        }
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            resp = await client.post(endpoint, headers=headers, json=payload)
+            if resp.status_code == 400 and "response_format" in resp.text.lower():
+                payload.pop("response_format", None)
+                resp = await client.post(endpoint, headers=headers, json=payload)
+            resp.raise_for_status()
+            body = resp.json()
+
+        choices = body.get("choices") or []
+        content = ((choices[0].get("message") or {}).get("content") or "{}") if choices else "{}"
+        parsed = response_model.model_validate_json(_extract_json_text(str(content)))
+        usage = body.get("usage") or {}
+        total_tokens = int(usage.get("total_tokens") or 0)
+        return LLMCallResult(data=parsed, provider="compat", model=model, tokens_used=total_tokens)
 
     async def embed_texts(self, texts: list[str]) -> list[list[float]] | None:
         """Compute text embeddings using Gemini when available, else return None for TF-IDF fallback."""

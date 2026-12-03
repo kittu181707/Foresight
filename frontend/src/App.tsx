@@ -16,11 +16,13 @@ export function App() {
   const runId = useMarketMirrorStore((s) => s.runId);
   const geminiKey = useMarketMirrorStore((s) => s.geminiKey);
   const groqKey = useMarketMirrorStore((s) => s.groqKey);
+  const compatKey = useMarketMirrorStore((s) => s.compatKey);
 
   const [historyOpen, setHistoryOpen] = useState(false);
   const [byokOpen, setByokOpen] = useState(false);
 
-  const hasBothKeys = Boolean(geminiKey.trim() && groqKey.trim());
+  const keyCount = [geminiKey, groqKey, compatKey].filter((k) => Boolean(k.trim())).length;
+  const keyDenom = compatKey.trim() ? 3 : 2;
 
   const steps = [
     { id: "landing" as const, num: "01", label: "Target" },
@@ -108,7 +110,7 @@ export function App() {
               className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-white/40 hover:text-white"
             >
               <KeyRound className="h-3.5 w-3.5 text-zinc-400" />
-              BYOK {hasBothKeys ? "(2/2)" : ""}
+              BYOK {keyCount > 0 ? `(${keyCount}/${keyDenom})` : ""}
             </button>
 
             <button
