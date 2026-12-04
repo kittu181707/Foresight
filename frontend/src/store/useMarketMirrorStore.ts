@@ -52,7 +52,7 @@ interface MarketMirrorState {
   lastRequest: CreateRunRequest | null;
   runId: string | null;
   runCreatedAt: string | null;
-  status: "idle" | "waking" | "running" | "completed" | "failed";
+  status: "idle" | "pulling" | "selecting_lens" | "waking" | "running" | "completed" | "failed";
   wakeupSeconds: number;
   mode: SimulationMode;
   optimizeFor: OptimizeFor;
@@ -102,6 +102,13 @@ interface MarketMirrorState {
     draftBlindPersonas: boolean;
   }>) => void;
   setBYOKKeys: (geminiKey: string, groqKey: string, compatKey?: string) => void;
+  beginDataPull: (params: {
+    companyName: string;
+    ticker: string | null;
+    logoUrl: string | null;
+    scenarioText: string;
+  }) => void;
+  setSelectingLens: () => void;
   setWaking: (seconds: number, req: CreateRunRequest) => void;
   startNewRunState: (params: {
     runId: string;
@@ -209,6 +216,36 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
     set({ draftCompanyName, draftTicker, draftLogoUrl }),
   setDraftForm: (patch) => set((s) => ({ ...s, ...patch })),
   setBYOKKeys: (geminiKey, groqKey, compatKey = "") => set({ geminiKey, groqKey, compatKey }),
+
+  beginDataPull: ({ companyName, ticker, logoUrl, scenarioText }) =>
+    set({
+      screen: "analysis",
+      activeTab: "intel",
+      status: "pulling",
+      runId: null,
+      companyName,
+      ticker,
+      logoUrl,
+      scenarioText,
+      draftCompanyName: companyName,
+      draftTicker: ticker || "",
+      draftLogoUrl: logoUrl || "",
+      draftScenarioText: scenarioText,
+      errorMessage: null,
+      events: [],
+      variants: [],
+      winner: null,
+      compareData: null,
+      confirmation: null,
+      companyProfile: null,
+      financialBaseline: null,
+      archetypes: [],
+      personas: [],
+      reactions: [],
+    }),
+
+  setSelectingLens: () =>
+    set((s) => (s.status === "pulling" ? { status: "selecting_lens" } : {})),
 
   setWaking: (wakeupSeconds, lastRequest) =>
     set((s) => ({

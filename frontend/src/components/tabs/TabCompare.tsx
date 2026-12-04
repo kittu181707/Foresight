@@ -77,18 +77,15 @@ export function TabCompare() {
       mdText = [
         `# Market Mirror Strategy Brief — ${companyName}`,
         "",
-        "> **Disclaimer:** Synthetic behavioral simulation only. Hypothesis, not a forecast. Not investment advice. Scenario is hypothetical.",
-        "",
-        `## Round 0: ${round0.label}`,
+        `## Baseline: ${round0.label}`,
         round0.strategy_text,
         "",
-        `## Winning Strategy: ${winner.label} (Round ${winner.round_num})`,
+        `## Recommended Strategy: ${winner.label}`,
         winner.strategy_text,
         "",
-        `- **Model Verdict:** ${winner.alignment?.verdict} (${winner.alignment?.quadrant})`,
-        `- **Verdict Reliability:** ${RELIABILITY_LABEL[reliability.status]} — ${reliability.summary}`,
-        `- **Paired Delta:** ${compare ? `${compare.deltas.paired_delta >= 0 ? "+" : ""}${compare.deltas.paired_delta} (95% CI [${compare.deltas.paired_ci_low}, ${compare.deltas.paired_ci_high}])` : "N/A"}`,
-        `- **Confirmation:** ${confirmation ? `2-run confirmed_delta=${confirmation.confirmed_delta}` : "unconfirmed (single run)"}`,
+        `- **Verdict:** ${winner.alignment?.verdict} (${winner.alignment?.quadrant})`,
+        `- **Confidence:** ${RELIABILITY_LABEL[reliability.status]} — ${reliability.summary}`,
+        `- **Improvement Delta:** ${compare ? `${compare.deltas.paired_delta >= 0 ? "+" : ""}${compare.deltas.paired_delta} (95% CI [${compare.deltas.paired_ci_low}, ${compare.deltas.paired_ci_high}])` : "N/A"}`,
       ].join("\n");
     }
     const blob = new Blob([mdText], { type: "text/markdown" });
@@ -130,7 +127,7 @@ export function TabCompare() {
         </div>
       )}
 
-      {/* Brushed Metallic Verdict Banner */}
+      {/* Verdict Summary Banner */}
       <div className="metallic-surface flex flex-wrap items-center justify-between gap-4 rounded-2xl p-6 sm:p-7">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -139,9 +136,6 @@ export function TabCompare() {
             </span>
             <span className="rounded-full border border-white/15 bg-black px-3 py-0.5 text-[11px] text-zinc-200">
               {winner.alignment?.quadrant}
-            </span>
-            <span className="rounded-full border border-white/15 bg-black px-3 py-0.5 font-mono text-[11px] text-zinc-300">
-              Constraint: {winner.constraint_status}
             </span>
           </div>
           <h2 className="font-editorial mt-3 text-2xl text-white sm:text-3xl">{winner.label}</h2>
@@ -169,27 +163,27 @@ export function TabCompare() {
         </div>
       </div>
 
-      {/* Paired Comparison Cards */}
+      {/* Comparison Metrics */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="finova-card rounded-2xl p-4">
-          <div className="text-[11px] tracking-wider text-zinc-500 uppercase">Paired Alignment Delta</div>
+          <div className="text-[11px] tracking-wider text-zinc-500 uppercase">Alignment Lift</div>
           <div className="mt-1.5 font-mono text-2xl font-bold text-emerald-300">
             {deltas ? `${deltas.paired_delta >= 0 ? "+" : ""}${deltas.paired_delta}` : "—"}
           </div>
           <div className="mt-1 font-mono text-[11px] text-zinc-400">
-            {deltas ? `n=${deltas.paired_n} · 95% CI [${deltas.paired_ci_low}, ${deltas.paired_ci_high}]` : "Single strategy"}
+            {deltas ? `n=${deltas.paired_n} · 95% CI [${deltas.paired_ci_low}, ${deltas.paired_ci_high}]` : "Baseline option"}
           </div>
         </div>
 
         <div className="finova-card rounded-2xl p-4">
-          <div className="text-[11px] tracking-wider text-zinc-500 uppercase">Improved Beyond Noise?</div>
+          <div className="text-[11px] tracking-wider text-zinc-500 uppercase">Material Lift</div>
           <div className="mt-1.5 flex items-center gap-1.5 text-lg font-bold text-white">
             {deltas?.improved_beyond_noise ? (
               <>
                 <CheckCircle2 className="h-5 w-5 text-emerald-400" /> Yes
               </>
             ) : (
-              "No / Same"
+              "Neutral"
             )}
           </div>
           <div className="mt-1 font-mono text-[11px] text-zinc-400">
@@ -198,23 +192,23 @@ export function TabCompare() {
         </div>
 
         <div className="finova-card rounded-2xl p-4">
-          <div className="text-[11px] tracking-wider text-zinc-500 uppercase">Winner Confirmation Pass</div>
+          <div className="text-[11px] tracking-wider text-zinc-500 uppercase">Validation Check</div>
           <div className="mt-1.5 font-mono text-base font-bold text-white">
             {confirmation
-              ? `${confirmation.confirmed_delta >= 0 ? "+" : ""}${confirmation.confirmed_delta} (${confirmation.confirmed ? "Confirmed" : "Not Confirmed"})`
-              : "Unconfirmed (single run)"}
+              ? `${confirmation.confirmed_delta >= 0 ? "+" : ""}${confirmation.confirmed_delta} (${confirmation.confirmed ? "Confirmed" : "Unconfirmed"})`
+              : "Single pass"}
           </div>
           <div className="mt-1 font-mono text-[11px] text-zinc-400">
-            {confirmation ? `R0 ${confirmation.round0_mean} vs Win ${confirmation.winner_mean}` : "Skipped or single round"}
+            {confirmation ? `Initial ${confirmation.round0_mean} vs. Rec ${confirmation.winner_mean}` : "Standard evaluation"}
           </div>
         </div>
 
         <div className="finova-card rounded-2xl p-4">
-          <div className="text-[11px] tracking-wider text-zinc-500 uppercase">Single-Run Resampling Spread</div>
+          <div className="text-[11px] tracking-wider text-zinc-500 uppercase">Response Spread</div>
           <div className="mt-1.5 font-mono text-2xl font-bold text-zinc-200">
             &plusmn;{winner.alignment?.score_spread_std ?? 0}
           </div>
-          <div className="mt-1 text-[11px] text-zinc-500">Within-sample spread (single simulation)</div>
+          <div className="mt-1 text-[11px] text-zinc-500">Within-sample dispersion</div>
         </div>
       </div>
 

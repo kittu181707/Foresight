@@ -379,25 +379,20 @@ describe("Market Mirror Live-Only Frontend", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders clean unified Home form with blank-company templates, TradingView logo search, and exact trust line", async () => {
+  it("renders minimal 2-field Home with 1-char NASDAQ/NYSE logo search, blinking placeholders, pull animation, and perspective selector", async () => {
     render(<App />);
-    expect(screen.getByText(/Synthetic simulation — hypothesis, not a forecast/i)).toBeInTheDocument();
     expect(screen.queryByText(/How It Works/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Synthetic simulation/i)).not.toBeInTheDocument();
     expect(screen.queryByTestId("backend-status-banner")).not.toBeInTheDocument();
-    expect(screen.queryByLabelText(/Ticker \(Optional\)/i)).not.toBeInTheDocument();
 
-    const companyInput = screen.getByLabelText(/Company or Ticker/i) as HTMLInputElement;
-    const decisionBox = screen.getByLabelText(/Proposed Decision/i) as HTMLTextAreaElement;
+    const companyInput = screen.getByLabelText(/^Company$/i) as HTMLInputElement;
+    const decisionBox = screen.getByLabelText(/^Decision$/i) as HTMLTextAreaElement;
     expect(companyInput.value).toBe("");
     expect(decisionBox.value).toBe("");
 
-    // Clicking a blank-company decision template populates decision text while keeping company blank
-    fireEvent.click(screen.getByRole("button", { name: /^Price Increase$/i }));
-    expect(companyInput.value).toBe("");
-    expect(decisionBox.value).toMatch(/Increase core subscription price/i);
-
+    // Instant live lookup starts on first character ('T')
     fireEvent.focus(companyInput);
-    fireEvent.change(companyInput, { target: { value: "TestCo" } });
+    fireEvent.change(companyInput, { target: { value: "T" } });
     const option = await screen.findByRole("option", { name: /TestCo Corp\./i });
     const logoImg = option.querySelector("img");
     expect(logoImg).not.toBeNull();
@@ -405,10 +400,24 @@ describe("Market Mirror Live-Only Frontend", () => {
     fireEvent.click(option);
     const badge = screen.getByTestId("selected-symbol-badge");
     expect(badge).toHaveTextContent("TEST");
-    expect(badge.querySelector("img")?.getAttribute("src")).toBe("https://s3-symbol-logo.tradingview.com/test--big.svg");
+
+    fireEvent.change(decisionBox, { target: { value: "Introduce a $29 Pro plan" } });
+    fireEvent.click(screen.getByRole("button", { name: /Continue/i }));
+
+    // Stage 1: Animated company data pull -> Stage 2: Perspective selector
+    expect(screen.getByTestId("pulling-data-panel")).toBeInTheDocument();
+    await waitFor(
+      () => {
+        expect(screen.getByTestId("lens-selector-panel")).toBeInTheDocument();
+      },
+      { timeout: 2500 }
+    );
+    expect(screen.getByRole("button", { name: /Investors vs\. Consumers/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Consumer Demand/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Investor Sentiment/i })).toBeInTheDocument();
   });
 
-  it("shows Live Analysis stream while running and VerdictPanel first + Winning Strategy + Edit and re-run when completed", () => {
+  it("shows working analysis progress while running and VerdictPanel first + Edit and re-run when completed", () => {
     const store = useMarketMirrorStore.getState();
     store.startNewRunState({
       runId: "live-stream-1",
@@ -419,18 +428,9 @@ describe("Market Mirror Live-Only Frontend", () => {
       scenarioText: "Test pricing live run",
       userConstraint: "keep free tier",
     });
-    store.pushEvent({
-      id: "ev-1",
-      timestamp: "2026-12-04T09:00:05Z",
-      type: "agent_started",
-      agent: "Researcher",
-      title: "Researcher started",
-      detail: "Gathering filings and market data",
-    });
 
     const { rerender } = render(<App />);
-    expect(screen.getByTestId("live-activity-stream")).toBeInTheDocument();
-    expect(screen.getByText(/Researcher started/i)).toBeInTheDocument();
+    expect(screen.getByTestId("working-analysis-panel")).toBeInTheDocument();
 
     // Transition to completed Report View -> VerdictPanel + Winning Strategy appear FIRST above tabs
     const { detail, compare } = makeTestReportPayload();
@@ -442,11 +442,11 @@ describe("Market Mirror Live-Only Frontend", () => {
     expect(screen.getAllByRole("button", { name: /Export Markdown/i }).length).toBeGreaterThanOrEqual(1);
 
     fireEvent.click(screen.getByRole("button", { name: /Edit and re-run/i }));
-    expect(screen.getByLabelText(/Company or Ticker/i)).toHaveValue("TestCo");
-    expect(screen.getByLabelText(/Proposed Decision/i)).toHaveValue("Test subscription pricing update");
+    expect(screen.getByLabelText(/^Company$/i)).toHaveValue("TestCo");
+    expect(screen.getByLabelText(/^Decision$/i)).toHaveValue("Test subscription pricing update");
   });
 
-  it("shows Waking server state and clear failure UI (Retry + BYOK, zero stored fallback)", () => {
+  it("shows Waking server state and clear failure UI (Retry + API Keys, zero fallback)", () => {
     useMarketMirrorStore.getState().setWaking(12, {
       company_name: "TestCo",
       ticker: "TEST",
@@ -459,45 +459,41 @@ describe("Market Mirror Live-Only Frontend", () => {
     });
     const { rerender } = render(<App />);
     expect(screen.getByTestId("waking-server-panel")).toBeInTheDocument();
-    expect(screen.getByText(/Waking up the server… \(12s \/ 60s\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Preparing analysis engine… \(12s\)/i)).toBeInTheDocument();
 
     useMarketMirrorStore.getState().setFailed("429 quota exceeded on provider");
     rerender(<App />);
     expect(screen.getByTestId("run-failure-panel")).toBeInTheDocument();
     expect(screen.getByText(/429 quota exceeded on provider/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Retry Analysis/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Bring your own key/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /API Keys/i })).toBeInTheDocument();
     expect(screen.queryByTestId("verdict-panel")).not.toBeInTheDocument();
   });
 
-  it("renders My Analyses with anonymous session ID, Methodology & Evidence real numbers, and memory-only BYOK keys", async () => {
+  it("renders Saved Reports and keeps BYOK keys in memory only", async () => {
     render(<App />);
 
     // 1. BYOK keys stay in memory only (localStorage only stores anonymous session ID)
-    fireEvent.click(screen.getByRole("button", { name: /BYOK/i }));
+    fireEvent.click(screen.getByRole("button", { name: /API Settings/i }));
     fireEvent.change(screen.getByPlaceholderText("AIza..."), { target: { value: "AIzaSessionOnlyKey123" } });
     fireEvent.change(screen.getByPlaceholderText("gsk_..."), { target: { value: "gsk_SessionOnlyKey123" } });
     fireEvent.change(screen.getByPlaceholderText("sk-..."), { target: { value: "sk-SessionOnlyCompatKey123" } });
     fireEvent.click(screen.getByRole("button", { name: /Save to Memory/i }));
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: /BYOK \(3\/3\)/i })).toBeInTheDocument();
+      const s = useMarketMirrorStore.getState();
+      expect(s.geminiKey).toBe("AIzaSessionOnlyKey123");
+      expect(s.groqKey).toBe("gsk_SessionOnlyKey123");
+      expect(s.compatKey).toBe("sk-SessionOnlyCompatKey123");
     });
     const storedValues = Object.values(window.localStorage);
     expect(storedValues.some((v) => String(v).includes("AIza") || String(v).includes("gsk_") || String(v).includes("sk-"))).toBe(false);
 
-    // 2. My Analyses screen
-    fireEvent.click(screen.getByRole("button", { name: /My Analyses/i }));
+    // 2. Saved Reports screen
+    fireEvent.click(screen.getByRole("button", { name: /Saved Reports/i }));
     await waitFor(() => {
       expect(screen.getByText(/TestCo Corp\./i)).toBeInTheDocument();
     });
-
-    // 3. Methodology & Evidence page displays committed report figures
-    fireEvent.click(screen.getByRole("button", { name: /Methodology & Evidence/i }));
-    expect(screen.getByText(/Committed Benchmark Reports/i)).toBeInTheDocument();
-    expect(screen.getByText(/ablation_spotify\.json/i)).toBeInTheDocument();
-    expect(screen.getByText(/33\.3%/i)).toBeInTheDocument();
-    expect(screen.getAllByText(/60\.0%/i).length).toBeGreaterThanOrEqual(1);
   });
 
   it("shows Inconclusive on confirmation failure and re-ranks candidates by objective", () => {
@@ -511,10 +507,10 @@ describe("Market Mirror Live-Only Frontend", () => {
     expect(screen.getByTestId("headline-verdict")).toHaveTextContent(/Inconclusive/i);
     expect(screen.getByTestId("reliability-chip")).toHaveTextContent(/Inconclusive/i);
 
-    fireEvent.click(screen.getByRole("button", { name: /Retention \(Main Street\)/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Retention \(Customers\)/i }));
     expect(screen.getByTestId("objective-pick")).toHaveTextContent("Grandfathered Loyalty Tier");
 
-    fireEvent.click(screen.getByRole("button", { name: /Margin \(Wall Street\)/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Margin \(Investors\)/i }));
     expect(screen.getByTestId("objective-pick")).toHaveTextContent("Enterprise Usage Add-On");
   });
 });

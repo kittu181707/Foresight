@@ -2,8 +2,8 @@ export default async function handler(req, res) {
   const rawQ = Array.isArray(req.query?.q) ? req.query.q[0] : req.query?.q;
   const rawLimit = Array.isArray(req.query?.limit) ? req.query.limit[0] : req.query?.limit;
   const q = String(rawQ || "").trim();
-  const parsedLimit = Number.parseInt(String(rawLimit || "8"), 10);
-  const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 15) : 8;
+  const parsedLimit = Number.parseInt(String(rawLimit || "6"), 10);
+  const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 10) : 6;
 
   if (!q) {
     res.status(200).json([]);
@@ -16,7 +16,7 @@ export default async function handler(req, res) {
     const tvUrl = new URL("https://symbol-search.tradingview.com/symbol_search/v3/");
     tvUrl.searchParams.set("text", q);
     tvUrl.searchParams.set("hl", "1");
-    tvUrl.searchParams.set("exchange", "");
+    tvUrl.searchParams.set("exchange", "NASDAQ,NYSE");
     tvUrl.searchParams.set("lang", "en");
     tvUrl.searchParams.set("search_type", "stocks");
     tvUrl.searchParams.set("domain", "production");
@@ -35,7 +35,6 @@ export default async function handler(req, res) {
       const payload = await tvResp.json();
       const rawItems = Array.isArray(payload) ? payload : payload?.symbols || [];
       const equities = [];
-      const others = [];
       const seen = new Set();
 
       for (const item of rawItems) {
@@ -43,19 +42,16 @@ export default async function handler(req, res) {
         const symbol = stripHtml(item.symbol).toUpperCase();
         const name = stripHtml(item.description);
         const rawType = String(item.type || "").trim().toLowerCase();
-        const exchange = String(item.exchange || "").trim();
+        const exchange = String(item.exchange || "").trim().toUpperCase();
         if (!symbol || !name || seen.has(symbol)) continue;
-        if (!["stock", "dr", "etf", "fund"].includes(rawType)) continue;
+        if (rawType !== "stock" || (exchange !== "NASDAQ" && exchange !== "NYSE")) continue;
         seen.add(symbol);
-        const type = rawType === "etf" || rawType === "fund" ? "ETF" : "EQUITY";
         const logoid = String(item.logoid || item.logo?.logoid || "").trim();
         const logo_url = logoid ? `https://s3-symbol-logo.tradingview.com/${logoid}--big.svg` : "";
-        const entry = { symbol, name, exchange, type, logo_url };
-        if (type === "EQUITY") equities.push(entry);
-        else others.push(entry);
+        equities.push({ symbol, name, exchange, type: "EQUITY", logo_url });
       }
 
-      const matches = [...equities, ...others].slice(0, limit);
+      const matches = equities.slice(0, limit);
       if (matches.length > 0) {
         res.setHeader("Cache-Control", "s-maxage=3600, stale-while-revalidate=86400");
         res.status(200).json(matches);
@@ -69,7 +65,7 @@ export default async function handler(req, res) {
   try {
     const yhUrl = new URL("https://query2.finance.yahoo.com/v1/finance/search");
     yhUrl.searchParams.set("q", q);
-    yhUrl.searchParams.set("quotesCount", String(Math.max(limit * 2, 12)));
+    yhUrl.searchParams.set("quotesCount", String(Math.max(limit * 3, 15)));
     yhUrl.searchParams.set("newsCount", "0");
 
     const yhResp = await fetch(yhUrl.toString(), {
@@ -81,23 +77,28 @@ export default async function handler(req, res) {
     }
     const yhData = await yhResp.json();
     const quotes = Array.isArray(yhData?.quotes) ? yhData.quotes : [];
+    const exchMap = {
+      NMS: "NASDAQ",
+      NGM: "NASDAQ",
+      NCM: "NASDAQ",
+      NASDAQ: "NASDAQ",
+      NYQ: "NYSE",
+      NYSE: "NYSE",
+    };
     const equities = [];
-    const others = [];
     const seen = new Set();
     for (const item of quotes) {
       const symbol = String(item?.symbol || "").trim().toUpperCase();
       const name = String(item?.shortname || item?.longname || "").trim();
       const qtype = String(item?.quoteType || "").trim().toUpperCase();
-      const exchange = String(item?.exchDisp || item?.exchange || "").trim();
-      if (!symbol || !name || seen.has(symbol)) continue;
-      if (qtype !== "EQUITY" && qtype !== "ETF") continue;
+      const rawExch = String(item?.exchange || item?.exchDisp || "").trim().toUpperCase();
+      const exchange = exchMap[rawExch] || "";
+      if (!symbol || !name || seen.has(symbol) || qtype !== "EQUITY" || !exchange) continue;
       seen.add(symbol);
-      const entry = { symbol, name, exchange, type: qtype, logo_url: "" };
-      if (qtype === "EQUITY") equities.push(entry);
-      else others.push(entry);
+      equities.push({ symbol, name, exchange, type: "EQUITY", logo_url: "" });
     }
     res.setHeader("Cache-Control", "s-maxage=3600, stale-while-revalidate=86400");
-    res.status(200).json([...equities, ...others].slice(0, limit));
+    res.status(200).json(equities.slice(0, limit));
   } catch {
     res.status(200).json([]);
   }

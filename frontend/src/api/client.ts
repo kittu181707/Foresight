@@ -210,7 +210,7 @@ export async function searchSymbols(query: string): Promise<SymbolMatch[]> {
   const clean = query.trim();
   if (clean.length < 1) return [];
   try {
-    const resp = await fetch(`${runtimeApiBase}/api/symbols?q=${encodeURIComponent(clean)}&limit=8`);
+    const resp = await fetch(`${runtimeApiBase}/api/symbols?q=${encodeURIComponent(clean)}&limit=6`);
     if (!resp.ok) return [];
     const data = await parseJsonSafe<unknown>(resp);
     return Array.isArray(data) ? (data as SymbolMatch[]) : [];

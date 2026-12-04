@@ -24,6 +24,7 @@ export function CompanySymbolInput({
   required = true,
 }: CompanySymbolInputProps) {
   const [open, setOpen] = useState(false);
+  const [focused, setFocused] = useState(false);
   const [loading, setLoading] = useState(false);
   const [matches, setMatches] = useState<SymbolMatch[]>([]);
   const [highlightIdx, setHighlightIdx] = useState(-1);
@@ -46,7 +47,7 @@ export function CompanySymbolInput({
       skipNextFetchRef.current = false;
       return;
     }
-    if (!open || q.length < 2) {
+    if (!open || q.length < 1) {
       setMatches([]);
       setLoading(false);
       return;
@@ -61,7 +62,7 @@ export function CompanySymbolInput({
         setHighlightIdx(results.length > 0 ? 0 : -1);
         setLoading(false);
       }
-    }, 200);
+    }, 120);
 
     return () => {
       cancelled = true;
@@ -98,25 +99,38 @@ export function CompanySymbolInput({
         {label}
       </label>
 
-      <div className="relative flex items-center rounded-xl border border-white/15 bg-black focus-within:border-white/40">
+      <div className="relative flex items-center rounded-xl border border-white/15 bg-black transition focus-within:border-white/45">
         <Search className="pointer-events-none ml-3.5 h-4 w-4 shrink-0 text-zinc-500" />
-        <input
-          id={id}
-          required={required}
-          autoComplete="off"
-          value={companyName}
-          onFocus={() => {
-            if (companyName.trim().length >= 2) setOpen(true);
-          }}
-          onChange={(e) => {
-            const val = e.target.value;
-            onChange(val, "", "");
-            setOpen(val.trim().length >= 2);
-          }}
-          onKeyDown={handleKeyDown}
-          placeholder="Search company name or ticker..."
-          className="w-full bg-transparent px-3 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none"
-        />
+        <div className="relative flex-1">
+          {!companyName && !focused && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 flex items-center px-3 text-sm text-zinc-500"
+            >
+              <span>Search NASDAQ or NYSE company</span>
+              <span className="animate-caret-blink ml-1 inline-block h-4 w-[1.5px] bg-zinc-400" />
+            </div>
+          )}
+          <input
+            id={id}
+            required={required}
+            autoComplete="off"
+            value={companyName}
+            onFocus={() => {
+              setFocused(true);
+              if (companyName.trim().length >= 1) setOpen(true);
+            }}
+            onBlur={() => setFocused(false)}
+            onChange={(e) => {
+              const val = e.target.value;
+              onChange(val, "", "");
+              setOpen(val.trim().length >= 1);
+            }}
+            onKeyDown={handleKeyDown}
+            placeholder={focused ? "Search company name or ticker..." : ""}
+            className="w-full bg-transparent px-3 py-3 text-sm text-white placeholder:text-zinc-600 focus:outline-none"
+          />
+        </div>
         {ticker && (
           <span
             data-testid="selected-symbol-badge"
@@ -136,18 +150,18 @@ export function CompanySymbolInput({
         )}
       </div>
 
-      {open && companyName.trim().length >= 2 && (
+      {open && companyName.trim().length >= 1 && (
         <div
           role="listbox"
           data-testid="symbol-dropdown"
           className="absolute right-0 left-0 z-50 mt-1.5 overflow-hidden rounded-xl border border-white/15 bg-[#0a0a0d] shadow-2xl"
         >
           {loading && (
-            <div className="px-3.5 py-2.5 text-xs text-zinc-400">Searching companies…</div>
+            <div className="px-3.5 py-2.5 text-xs text-zinc-400">Searching…</div>
           )}
 
           {!loading && matches.length > 0 && (
-            <div className="max-h-64 divide-y divide-white/5 overflow-y-auto">
+            <div className="divide-y divide-white/5">
               {matches.map((m, idx) => (
                 <button
                   key={`${m.symbol}-${m.exchange}`}
@@ -165,7 +179,7 @@ export function CompanySymbolInput({
                     <div className="min-w-0">
                       <div className="truncate text-xs font-medium text-white">{m.name}</div>
                       <div className="mt-0.5 text-[10px] tracking-wide text-zinc-500 uppercase">
-                        {m.exchange ? `${m.exchange} · ${m.type}` : m.type}
+                        {m.exchange}
                       </div>
                     </div>
                   </div>
@@ -179,7 +193,7 @@ export function CompanySymbolInput({
 
           {!loading && matches.length === 0 && (
             <div className="px-3.5 py-2.5 text-xs text-zinc-400">
-              No public listings found for &ldquo;{companyName.trim()}&rdquo;.
+              No NASDAQ or NYSE listing found for &ldquo;{companyName.trim()}&rdquo;.
             </div>
           )}
 

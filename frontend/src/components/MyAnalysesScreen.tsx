@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { ArrowRight, Clock, Plus, RefreshCw, Server } from "lucide-react";
-import { fetchRunCompare, fetchRunDetail, getOrCreateSessionId, listLiveRuns } from "../api/client";
+import { ArrowRight, Plus, RefreshCw, Server } from "lucide-react";
+import { fetchRunCompare, fetchRunDetail, listLiveRuns } from "../api/client";
 import { useMarketMirrorStore } from "../store/useMarketMirrorStore";
 import { CompanyLogo } from "./CompanyLogo";
 
@@ -15,8 +15,6 @@ export function MyAnalysesScreen() {
   const [loading, setLoading] = useState(false);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  const sessionId = getOrCreateSessionId();
 
   const loadRuns = () => {
     setLoading(true);
@@ -52,13 +50,9 @@ export function MyAnalysesScreen() {
     <div className="mx-auto max-w-5xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black px-3 py-1 text-[11px] font-medium text-zinc-300">
-            <Clock className="h-3.5 w-3.5" />
-            Anonymous Session History
-          </span>
-          <h1 className="font-editorial mt-3 text-3xl text-white">My Analyses</h1>
+          <h1 className="font-editorial text-3xl text-white">Saved Reports</h1>
           <p className="mt-1 text-xs text-zinc-400">
-            Live analyses run from this browser session (<code className="font-mono text-zinc-300">{sessionId.slice(0, 8)}…</code>). No account required.
+            Your recent pricing and strategy evaluations.
           </p>
         </div>
 
@@ -108,9 +102,9 @@ export function MyAnalysesScreen() {
 
       {!loading && !error && history.length === 0 && (
         <div className="finova-card rounded-2xl p-8 text-center">
-          <p className="text-sm font-medium text-zinc-200">No live analyses saved for this browser session yet.</p>
+          <p className="text-sm font-medium text-zinc-200">No saved reports yet.</p>
           <p className="mt-1.5 text-xs text-zinc-500">
-            Start a live strategy review from Home to persist and inspect reports here.
+            Run a company pricing or strategy evaluation to view saved reports here.
           </p>
           <button
             type="button"

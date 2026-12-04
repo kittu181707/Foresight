@@ -200,13 +200,13 @@ async def fetch_peer_multiples(ticker: str, sector: str = "", limit: int = 3) ->
 
 
 async def _search_tradingview_symbols(client: httpx.AsyncClient, q: str, limit: int) -> list[dict[str, str]]:
-    """Query TradingView symbol search v3 and return matches with official TradingView SVG logos."""
+    """Query TradingView symbol search v3 and return NASDAQ/NYSE equities with official SVG logos."""
     resp = await client.get(
         "https://symbol-search.tradingview.com/symbol_search/v3/",
         params={
             "text": q,
             "hl": "1",
-            "exchange": "",
+            "exchange": "NASDAQ,NYSE",
             "lang": "en",
             "search_type": "stocks",
             "domain": "production",
@@ -226,7 +226,6 @@ async def _search_tradingview_symbols(client: httpx.AsyncClient, q: str, limit: 
         return []
 
     equities: list[dict[str, str]] = []
-    others: list[dict[str, str]] = []
     seen: set[str] = set()
     for item in symbols_list:
         if not isinstance(item, dict):
@@ -234,63 +233,55 @@ async def _search_tradingview_symbols(client: httpx.AsyncClient, q: str, limit: 
         sym = re.sub(r"<[^>]+>", "", str(item.get("symbol") or "")).strip().upper()
         name = re.sub(r"<[^>]+>", "", str(item.get("description") or "")).strip()
         raw_type = str(item.get("type") or "").strip().lower()
-        exch = str(item.get("exchange") or "").strip()
+        exch = str(item.get("exchange") or "").strip().upper()
         if not sym or not name or sym in seen:
             continue
-        if raw_type not in {"stock", "dr", "etf", "fund"}:
+        if raw_type != "stock" or exch not in {"NASDAQ", "NYSE"}:
             continue
-        qtype = "ETF" if raw_type in {"etf", "fund"} else "EQUITY"
         seen.add(sym)
         logo_obj = item.get("logo") if isinstance(item.get("logo"), dict) else {}
         logoid = str(item.get("logoid") or logo_obj.get("logoid") or "").strip()
         logo_url = f"https://s3-symbol-logo.tradingview.com/{logoid}--big.svg" if logoid else ""
-        entry = {
-            "symbol": sym,
-            "name": name,
-            "exchange": exch,
-            "type": qtype,
-            "logo_url": logo_url,
-        }
-        if qtype == "EQUITY":
-            equities.append(entry)
-        else:
-            others.append(entry)
-    return (equities + others)[:limit]
+        equities.append(
+            {
+                "symbol": sym,
+                "name": name,
+                "exchange": exch,
+                "type": "EQUITY",
+                "logo_url": logo_url,
+            }
+        )
+    return equities[:limit]
 
 
 async def _search_yahoo_symbols(client: httpx.AsyncClient, q: str, limit: int) -> list[dict[str, str]]:
-    """Fallback ticker search via Yahoo Finance."""
+    """Fallback ticker search via Yahoo Finance filtered to NASDAQ/NYSE equities."""
     resp = await client.get(
         "https://query2.finance.yahoo.com/v1/finance/search",
-        params={"q": q, "quotesCount": max(limit * 2, 12), "newsCount": 0},
+        params={"q": q, "quotesCount": max(limit * 3, 15), "newsCount": 0},
         headers={"User-Agent": "Mozilla/5.0"},
     )
     if resp.status_code != 200:
         return []
     quotes = (resp.json() or {}).get("quotes") or []
     equities: list[dict[str, str]] = []
-    others: list[dict[str, str]] = []
     seen: set[str] = set()
+    exch_map = {"NMS": "NASDAQ", "NGM": "NASDAQ", "NCM": "NASDAQ", "NASDAQ": "NASDAQ", "NYQ": "NYSE", "NYSE": "NYSE"}
     for item in quotes:
         sym = str(item.get("symbol") or "").strip().upper()
         name = str(item.get("shortname") or item.get("longname") or "").strip()
         qtype = str(item.get("quoteType") or "").strip().upper()
-        exch = str(item.get("exchDisp") or item.get("exchange") or "").strip()
-        if not sym or not name or sym in seen:
-            continue
-        if qtype not in {"EQUITY", "ETF"}:
+        raw_exch = str(item.get("exchange") or item.get("exchDisp") or "").strip().upper()
+        exch = exch_map.get(raw_exch, "")
+        if not sym or not name or sym in seen or qtype != "EQUITY" or not exch:
             continue
         seen.add(sym)
-        entry = {"symbol": sym, "name": name, "exchange": exch, "type": qtype, "logo_url": ""}
-        if qtype == "EQUITY":
-            equities.append(entry)
-        else:
-            others.append(entry)
-    return (equities + others)[:limit]
+        equities.append({"symbol": sym, "name": name, "exchange": exch, "type": "EQUITY", "logo_url": ""})
+    return equities[:limit]
 
 
-async def search_market_symbols(query: str, limit: int = 8) -> list[dict[str, str]]:
-    """Query live company/ticker matches and logos from TradingView (with Yahoo Finance fallback)."""
+async def search_market_symbols(query: str, limit: int = 6) -> list[dict[str, str]]:
+    """Query live NASDAQ/NYSE company matches and logos from TradingView (with Yahoo fallback)."""
     q = query.strip()
     if len(q) < 1:
         return []

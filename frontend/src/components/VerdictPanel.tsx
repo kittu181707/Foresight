@@ -8,8 +8,8 @@ type Objective = "balanced" | "retention" | "margin";
 
 const OBJECTIVES: { id: Objective; label: string; hint: string }[] = [
   { id: "balanced", label: "Balanced", hint: "Highest combined alignment score" },
-  { id: "retention", label: "Retention (Main Street)", hint: "Highest customer score" },
-  { id: "margin", label: "Margin (Wall Street)", hint: "Highest investor score" },
+  { id: "retention", label: "Retention (Customers)", hint: "Highest customer score" },
+  { id: "margin", label: "Margin (Investors)", hint: "Highest investor score" },
 ];
 
 function scoreOf(v: StrategyVariant, objective: Objective): number {
@@ -27,7 +27,7 @@ function fmt(n: number | null | undefined): string {
 
 function ScoreCell({ label, value, tone }: { label: string; value: number | null | undefined; tone?: string }) {
   return (
-    <div className="rounded-xl border border-white/10 bg-black/60 p-3">
+    <div className="rounded-xl border border-white/10 bg-black/60 p-3.5">
       <div className="text-[10px] tracking-wider text-zinc-500 uppercase">{label}</div>
       <div className={`mt-1 font-mono text-xl font-bold ${tone ?? "text-white"}`}>{fmt(value)}</div>
     </div>
@@ -57,7 +57,6 @@ export function VerdictPanel() {
   const hasBoth = cust != null && inv != null;
   const gap = hasBoth ? Math.abs(cust! - inv!) : null;
   const oneSided = winner.alignment.quadrant.includes("Risky");
-  const variance = compare?.run_variance_reference;
 
   const candidates = variants.filter(
     (v) => v.alignment && v.alignment.customer_score != null && v.alignment.investor_score != null && v.constraint_status !== "violated"
@@ -82,40 +81,27 @@ export function VerdictPanel() {
           <StatusIcon className="h-3.5 w-3.5" />
           {RELIABILITY_LABEL[reliability.status]}
         </span>
-        <span className="rounded-full border border-white/15 bg-black px-3 py-0.5 text-[11px] text-zinc-300">Hypothesis, not a forecast</span>
       </div>
 
       {hasBoth && (
         <div className="grid gap-3 sm:grid-cols-3">
-          <ScoreCell label="Main Street (customers)" value={cust} />
-          <ScoreCell label="Wall Street (investors)" value={inv} />
-          <ScoreCell label="Gap between audiences" value={gap} tone="text-zinc-200" />
+          <ScoreCell label="Customer Score" value={cust} />
+          <ScoreCell label="Investor Score" value={inv} />
+          <ScoreCell label="Audience Alignment Gap" value={gap} tone="text-zinc-200" />
         </div>
       )}
 
       {oneSided && (
         <p className="rounded-xl border border-white/10 bg-black/60 p-3 text-xs text-zinc-300">
-          <strong>This is a trade-off, not a failure.</strong> The strategy favors one audience over the other ({winner.alignment.quadrant}). Whether that is
-          the right call depends on your objective — use the selector below.
+          <strong>Strategic trade-off:</strong> This option favors one audience over the other ({winner.alignment.quadrant}). Adjust your priority below to inspect alternatives.
         </p>
       )}
 
       <p className="text-xs text-zinc-300">{reliability.summary}</p>
-      <ul className="list-disc space-y-1 pl-5 text-[11px] text-zinc-400">
-        {reliability.reasons.map((r) => (
-          <li key={r}>{r}</li>
-        ))}
-        {variance && (
-          <li>
-            Run-to-run noise reference ({variance.company}, {variance.n_runs} real runs): alignment SD ≈ {variance.std_alignment_score} points, same verdict in
-            only {variance.verdict_stability_pct}% of runs. The confidence interval above measures persona resampling only.
-          </li>
-        )}
-      </ul>
 
       {hasBoth && picked && (
         <div data-testid="objective-selector" className="space-y-2 border-t border-white/10 pt-4">
-          <div className="text-[11px] font-medium tracking-widest text-zinc-400 uppercase">Optimize for</div>
+          <div className="text-[11px] font-medium tracking-widest text-zinc-400 uppercase">Strategic Priority</div>
           <div className="flex flex-wrap gap-2">
             {OBJECTIVES.map((o) => (
               <button
@@ -133,11 +119,9 @@ export function VerdictPanel() {
             ))}
           </div>
           <p className="text-xs text-zinc-300" data-testid="objective-pick">
-            Best for this objective: <strong className="text-white">{picked.label}</strong> — Main Street {fmt(picked.alignment!.customer_score)}, Wall Street{" "}
+            Best option for priority: <strong className="text-white">{picked.label}</strong> — Customers {fmt(picked.alignment!.customer_score)}, Investors{" "}
             {fmt(picked.alignment!.investor_score)}
-            {picked.id !== winner.id ? " (differs from the run's balanced winner)" : ""}.
           </p>
-          <p className="text-[11px] text-zinc-500">Re-ranked from this run's existing results; no new simulation, and variants violating the constraint are excluded.</p>
         </div>
       )}
     </section>

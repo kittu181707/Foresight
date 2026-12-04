@@ -1,22 +1,26 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
-  Activity,
   AlertTriangle,
+  ArrowRight,
   BarChart3,
   Building2,
+  Check,
   Compass,
   Download,
   GitCompare,
   KeyRound,
+  Layers,
   PencilLine,
   RefreshCw,
   Server,
   Sparkles,
+  TrendingUp,
   Users,
 } from "lucide-react";
-import { downloadRunExport } from "../api/client";
+import { checkBackendHealth, downloadRunExport, isBackendConfiguredForHost } from "../api/client";
 import { cancelActiveRunConnection, runLiveSimulation } from "../api/liveRunner";
 import { useMarketMirrorStore, type DashboardTab } from "../store/useMarketMirrorStore";
+import type { OptimizeFor, SimulationMode } from "../types/api";
 import { CompanyLogo } from "./CompanyLogo";
 import { VerdictPanel } from "./VerdictPanel";
 import { TabCompare } from "./tabs/TabCompare";
@@ -35,6 +39,46 @@ const TABS: { id: DashboardTab; label: string; icon: typeof Building2 }[] = [
   { id: "compare", label: "Comparison", icon: GitCompare },
 ];
 
+const LENS_OPTIONS: {
+  id: SimulationMode;
+  title: string;
+  badge?: string;
+  description: string;
+  icon: typeof Layers;
+}[] = [
+  {
+    id: "dual",
+    title: "Investors vs. Consumers",
+    badge: "Recommended",
+    description: "Evaluate customer retention and willingness to pay alongside public-market margin expectations.",
+    icon: Layers,
+  },
+  {
+    id: "customer",
+    title: "Consumer Demand",
+    description: "Focus on buyer adoption triggers, price elasticity, and retention risk across customer segments.",
+    icon: Users,
+  },
+  {
+    id: "investor",
+    title: "Investor Sentiment",
+    description: "Focus on institutional expectations, gross margin expansion, and valuation multiple durability.",
+    icon: TrendingUp,
+  },
+];
+
+const PULL_STEPS = [
+  "Pulling market profile & peer benchmarks",
+  "Indexing customer demand signals",
+  "Calibrating financial sensitivity",
+];
+
+const MODE_LABEL: Record<SimulationMode, string> = {
+  dual: "Investors vs. Consumers",
+  customer: "Consumer Demand",
+  investor: "Investor Sentiment",
+};
+
 export function DashboardScreen() {
   const runId = useMarketMirrorStore((s) => s.runId);
   const companyName = useMarketMirrorStore((s) => s.companyName);
@@ -47,25 +91,69 @@ export function DashboardScreen() {
   const winner = useMarketMirrorStore((s) => s.winner);
   const variants = useMarketMirrorStore((s) => s.variants);
   const personas = useMarketMirrorStore((s) => s.personas);
-  const events = useMarketMirrorStore((s) => s.events);
+  const reactions = useMarketMirrorStore((s) => s.reactions);
+  const companyProfile = useMarketMirrorStore((s) => s.companyProfile);
   const scenarioText = useMarketMirrorStore((s) => s.scenarioText);
-  const compareData = useMarketMirrorStore((s) => s.compareData);
-  const confirmation = useMarketMirrorStore((s) => s.confirmation);
   const activeTab = useMarketMirrorStore((s) => s.activeTab);
   const errorMessage = useMarketMirrorStore((s) => s.errorMessage);
+  const apiBaseUrl = useMarketMirrorStore((s) => s.apiBaseUrl);
+  const draftOptimizeFor = useMarketMirrorStore((s) => s.draftOptimizeFor);
+  const draftPopulationSize = useMarketMirrorStore((s) => s.draftPopulationSize);
+  const draftMaxRounds = useMarketMirrorStore((s) => s.draftMaxRounds);
+  const draftUseSkeptic = useMarketMirrorStore((s) => s.draftUseSkeptic);
+  const draftBlindPersonas = useMarketMirrorStore((s) => s.draftBlindPersonas);
   const geminiKey = useMarketMirrorStore((s) => s.geminiKey);
   const groqKey = useMarketMirrorStore((s) => s.groqKey);
   const compatKey = useMarketMirrorStore((s) => s.compatKey);
   const setActiveTab = useMarketMirrorStore((s) => s.setActiveTab);
+  const setDraftForm = useMarketMirrorStore((s) => s.setDraftForm);
+  const setSelectingLens = useMarketMirrorStore((s) => s.setSelectingLens);
+  const setBackendStatus = useMarketMirrorStore((s) => s.setBackendStatus);
   const editAndRerun = useMarketMirrorStore((s) => s.editAndRerun);
   const setSettingsModalOpen = useMarketMirrorStore((s) => s.setSettingsModalOpen);
 
   const [exporting, setExporting] = useState(false);
+  const [pullTick, setPullTick] = useState(0);
+  const [selectedObjective, setSelectedObjective] = useState<OptimizeFor>(draftOptimizeFor || "balanced");
+
+  useEffect(() => {
+    if (status !== "pulling") return;
+    setPullTick(0);
+    if (isBackendConfiguredForHost()) {
+      checkBackendHealth(apiBaseUrl).then((res) => {
+        if (res.ok) setBackendStatus("connected");
+      });
+    }
+    const t1 = window.setTimeout(() => setPullTick(1), 400);
+    const t2 = window.setTimeout(() => setPullTick(2), 850);
+    const t3 = window.setTimeout(() => setSelectingLens(), 1350);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.clearTimeout(t3);
+    };
+  }, [status, apiBaseUrl, setBackendStatus, setSelectingLens]);
 
   const displayWinner =
     winner || variants.find((v) => v.is_winner) || variants[variants.length - 1] || null;
-  const deltas = compareData?.deltas;
-  const conf = compareData?.confirmation ?? confirmation;
+
+  const handleSelectLens = async (chosenMode: SimulationMode) => {
+    setDraftForm({ draftMode: chosenMode, draftOptimizeFor: selectedObjective });
+    await runLiveSimulation(
+      {
+        company_name: companyName,
+        ticker,
+        mode: chosenMode,
+        scenario_text: scenarioText,
+        population_size: draftPopulationSize || 16,
+        max_rounds: draftMaxRounds || 2,
+        use_skeptic: draftUseSkeptic,
+        blind_personas: draftBlindPersonas,
+        optimize_for: selectedObjective,
+      },
+      { geminiKey, groqKey, compatKey }
+    );
+  };
 
   const handleRetry = async () => {
     if (!lastRequest) {
@@ -92,23 +180,167 @@ export function DashboardScreen() {
     }
   };
 
+  // Stage 1 Animation: Pulling company & market context
+  if (status === "pulling") {
+    return (
+      <div className="mx-auto flex min-h-[calc(100vh-11rem)] max-w-xl flex-col justify-center">
+        <div
+          data-testid="pulling-data-panel"
+          className="finova-card relative overflow-hidden rounded-3xl p-8 text-center shadow-2xl sm:p-10"
+        >
+          <div className="relative mx-auto flex h-20 w-20 items-center justify-center">
+            <span className="animate-orbit-slow absolute inset-0 rounded-full border border-dashed border-white/25" />
+            <span className="absolute inset-2 rounded-full border border-emerald-400/30 animate-pulse" />
+            <CompanyLogo companyName={companyName} ticker={ticker} logoUrl={logoUrl} size="lg" />
+          </div>
+
+          <h2 className="font-editorial mt-6 text-2xl tracking-tight text-white">
+            Pulling market intelligence
+          </h2>
+          <p className="mt-1.5 text-xs text-zinc-400">
+            {companyName} {ticker ? `(${ticker})` : ""}
+          </p>
+
+          <div className="mt-6 h-1 w-full overflow-hidden rounded-full bg-zinc-900">
+            <div className="animate-progress-slide h-full w-1/2 rounded-full bg-gradient-to-r from-transparent via-white to-transparent" />
+          </div>
+
+          <div className="mt-6 space-y-2.5 text-left">
+            {PULL_STEPS.map((step, i) => {
+              const done = pullTick > i;
+              const active = pullTick === i;
+              return (
+                <div
+                  key={step}
+                  className={`flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-xs transition ${
+                    done
+                      ? "border-emerald-500/30 bg-emerald-500/5 text-zinc-100"
+                      : active
+                        ? "border-white/20 bg-white/5 text-white"
+                        : "border-white/5 bg-black/50 text-zinc-500"
+                  }`}
+                >
+                  {done ? (
+                    <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                  ) : (
+                    <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${active ? "animate-spin text-white" : "text-zinc-600"}`} />
+                  )}
+                  <span>{step}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Stage 2: Perspective Selection
+  if (status === "selecting_lens") {
+    return (
+      <div data-testid="lens-selector-panel" className="mx-auto max-w-4xl space-y-6 py-4">
+        <div className="metallic-surface flex flex-wrap items-center justify-between gap-4 rounded-2xl p-5">
+          <div className="flex min-w-0 items-center gap-3.5">
+            <CompanyLogo companyName={companyName} ticker={ticker} logoUrl={logoUrl} size="md" />
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-white">
+                {companyName} {ticker ? <span className="font-mono text-xs text-zinc-400">({ticker})</span> : ""}
+              </div>
+              <p className="mt-0.5 line-clamp-1 text-xs text-zinc-400">{scenarioText}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={editAndRerun}
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black px-3.5 py-1.5 text-xs text-zinc-300 transition hover:border-white/40 hover:text-white"
+          >
+            <PencilLine className="h-3.5 w-3.5" />
+            Edit
+          </button>
+        </div>
+
+        <div className="text-center">
+          <h2 className="font-editorial text-3xl tracking-tight text-white">
+            Choose your analysis perspective
+          </h2>
+          <p className="mt-1.5 text-sm text-zinc-400">
+            Select who you want to evaluate this decision with.
+          </p>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-3">
+          {LENS_OPTIONS.map((opt) => {
+            const Icon = opt.icon;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => handleSelectLens(opt.id)}
+                className="finova-card group flex flex-col justify-between rounded-2xl p-6 text-left transition hover:border-white/45 hover:bg-zinc-900/60"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-black text-white">
+                      <Icon className="h-4 w-4" />
+                    </div>
+                    {opt.badge && (
+                      <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-300">
+                        {opt.badge}
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="mt-4 text-base font-semibold text-white">{opt.title}</h3>
+                  <p className="mt-2 text-xs leading-relaxed text-zinc-400">{opt.description}</p>
+                </div>
+
+                <div className="mt-6 inline-flex items-center gap-1.5 text-xs font-semibold text-white transition group-hover:translate-x-0.5">
+                  Analyze now
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-center gap-2 pt-1 text-xs">
+          <span className="text-zinc-500">Priority:</span>
+          {(["balanced", "retention", "margin"] as const).map((obj) => (
+            <button
+              key={obj}
+              type="button"
+              onClick={() => setSelectedObjective(obj)}
+              className={`rounded-full border px-3 py-1 capitalize transition ${
+                selectedObjective === obj
+                  ? "border-white bg-white text-black"
+                  : "border-white/15 bg-black text-zinc-400 hover:border-white/40 hover:text-white"
+              }`}
+            >
+              {obj}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  // Working step index derived quietly from incoming real state
+  const workingStep = variants.length > 0 ? 3 : reactions.length > 0 ? 2 : companyProfile ? 1 : 0;
+  const WORKING_MILESTONES = [
+    "Reviewing company & market profile",
+    "Modeling audience reactions",
+    "Evaluating pricing trade-offs",
+    "Finalizing executive recommendation",
+  ];
+
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       {/* Header Summary Card */}
       <div className="metallic-surface flex flex-wrap items-center justify-between gap-4 rounded-2xl p-6">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-[10px] font-semibold tracking-wider text-zinc-950 uppercase">
-              {mode} mode
+            <span className="rounded-full border border-white/15 bg-black px-2.5 py-0.5 text-[10px] font-medium tracking-wider text-zinc-300 uppercase">
+              {MODE_LABEL[mode]}
             </span>
-            <span className="rounded-full border border-white/15 bg-black px-2.5 py-0.5 text-[10px] text-zinc-300">
-              Synthetic simulation — hypothesis, not a forecast
-            </span>
-            {mode !== "customer" && (
-              <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[10px] text-amber-300">
-                Not investment advice
-              </span>
-            )}
           </div>
           <div className="mt-3 flex items-center gap-3.5">
             <CompanyLogo companyName={companyName} ticker={ticker} logoUrl={logoUrl} size="lg" />
@@ -145,28 +377,23 @@ export function DashboardScreen() {
               {exporting ? "Exporting…" : "Export Markdown"}
             </button>
           )}
-
-          <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/80 px-3.5 py-2 text-xs font-medium text-zinc-200">
-            <Users className="h-3.5 w-3.5 text-zinc-400" />
-            <span>{personas.length > 0 ? `${personas.length} Profiles` : status === "waking" ? "Waking Server" : "Initializing"}</span>
-          </div>
         </div>
       </div>
 
-      {/* 1. Waking up server state (Render / container cold start with timeout + retry) */}
+      {/* Waking up server state */}
       {status === "waking" && (
         <div
           data-testid="waking-server-panel"
-          className="finova-card flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-400/40 bg-amber-500/10 p-6"
+          className="finova-card flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/20 p-6"
         >
           <div className="flex items-start gap-3">
-            <RefreshCw className="mt-0.5 h-5 w-5 shrink-0 animate-spin text-amber-300" />
+            <RefreshCw className="mt-0.5 h-5 w-5 shrink-0 animate-spin text-zinc-200" />
             <div>
               <h3 className="text-sm font-semibold text-white">
-                Waking up the server… ({wakeupSeconds}s / 60s)
+                Preparing analysis engine… ({wakeupSeconds}s)
               </h3>
-              <p className="mt-1 text-xs text-zinc-300">
-                Connecting to the analysis server. Your simulation will begin automatically once ready.
+              <p className="mt-1 text-xs text-zinc-400">
+                Connecting to compute workspace. Analysis will begin automatically once ready.
               </p>
             </div>
           </div>
@@ -174,7 +401,7 @@ export function DashboardScreen() {
             <button
               type="button"
               onClick={handleRetry}
-              className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/50 bg-black px-3.5 py-1.5 text-xs font-semibold text-amber-200 hover:border-amber-300"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-black px-3.5 py-1.5 text-xs font-semibold text-white hover:border-white/50"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               Retry Now
@@ -182,10 +409,10 @@ export function DashboardScreen() {
             <button
               type="button"
               onClick={() => setSettingsModalOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-black px-3.5 py-1.5 text-xs font-medium text-white hover:border-white/50"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black px-3.5 py-1.5 text-xs font-medium text-zinc-300 hover:border-white/40"
             >
               <Server className="h-3.5 w-3.5" />
-              Backend URL
+              API Settings
             </button>
             <button
               type="button"
@@ -193,7 +420,7 @@ export function DashboardScreen() {
                 cancelActiveRunConnection();
                 editAndRerun();
               }}
-              className="rounded-full border border-white/15 px-3.5 py-1.5 text-xs text-zinc-300 hover:border-white/40"
+              className="rounded-full border border-white/15 px-3.5 py-1.5 text-xs text-zinc-400 hover:border-white/40 hover:text-white"
             >
               Cancel
             </button>
@@ -201,7 +428,7 @@ export function DashboardScreen() {
         </div>
       )}
 
-      {/* 2. Failure state (NO replay/stored results shown as new analysis; clear reason + Retry + BYOK) */}
+      {/* Failure state */}
       {status === "failed" && (
         <div
           data-testid="run-failure-panel"
@@ -210,9 +437,9 @@ export function DashboardScreen() {
           <div className="flex items-start gap-3">
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-400" />
             <div>
-              <h3 className="text-sm font-semibold text-white">Live analysis did not complete</h3>
+              <h3 className="text-sm font-semibold text-white">Analysis did not complete</h3>
               <p className="mt-1 text-xs leading-relaxed text-rose-200">
-                {errorMessage || "Provider error, quota limit, or request timeout interrupted the simulation."}
+                {errorMessage || "A connection or capacity error interrupted this analysis."}
               </p>
             </div>
           </div>
@@ -231,7 +458,7 @@ export function DashboardScreen() {
               className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-black px-4 py-2 text-xs font-semibold text-white hover:border-white/50"
             >
               <KeyRound className="h-3.5 w-3.5" />
-              Bring your own key
+              API Keys
             </button>
             <button
               type="button"
@@ -245,78 +472,73 @@ export function DashboardScreen() {
         </div>
       )}
 
-      {/* 3. Live Analysis View: prominent live agent activity stream while running */}
+      {/* Stage 3 Animation: Clean Executive Working Animation */}
       {status === "running" && (
-        <section data-testid="live-activity-stream" className="finova-card space-y-3 rounded-2xl p-5">
-          <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
-            <div className="flex items-center gap-2 text-xs font-semibold text-white">
-              <RefreshCw className="h-3.5 w-3.5 animate-spin text-emerald-400" />
-              <span>Live Progress</span>
-            </div>
-            <span className="font-mono text-[11px] text-zinc-400">{events.length} updates</span>
-          </div>
-          <div className="max-h-48 space-y-1.5 overflow-y-auto pr-1 text-xs">
-            {events.length === 0 ? (
-              <div className="flex items-center gap-2 text-zinc-400">
-                <Activity className="h-3.5 w-3.5" />
-                <span>Starting simulation…</span>
+        <section data-testid="working-analysis-panel" className="finova-card space-y-5 rounded-2xl p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="flex h-9 w-9 items-center justify-center rounded-full border border-emerald-400/40 bg-emerald-500/10">
+                <RefreshCw className="h-4 w-4 animate-spin text-emerald-400" />
               </div>
-            ) : (
-              events
-                .slice(-8)
-                .reverse()
-                .map((ev) => (
-                  <div key={ev.id} className="flex items-start justify-between gap-3 rounded-xl border border-white/5 bg-black/70 px-3 py-2">
-                    <div className="min-w-0">
-                      <span className="font-semibold text-zinc-100">{ev.title}</span>
-                      {ev.detail && <span className="ml-2 text-zinc-400">— {ev.detail}</span>}
-                    </div>
-                    <span className="shrink-0 font-mono text-[10px] text-zinc-500">
-                      {ev.timestamp.slice(11, 19)}
-                    </span>
-                  </div>
-                ))
-            )}
+              <div>
+                <h3 className="text-sm font-semibold text-white">Analyzing {companyName}…</h3>
+                <p className="text-xs text-zinc-400">
+                  {personas.length > 0
+                    ? `${personas.length} market profiles modeled · ${reactions.length} responses gathered`
+                    : "Evaluating market benchmarks and segment dynamics"}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="h-1 w-full overflow-hidden rounded-full bg-zinc-900">
+            <div className="animate-progress-slide h-full w-1/2 rounded-full bg-gradient-to-r from-transparent via-emerald-400 to-transparent" />
+          </div>
+
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            {WORKING_MILESTONES.map((step, idx) => {
+              const done = workingStep > idx;
+              const active = workingStep === idx;
+              return (
+                <div
+                  key={step}
+                  className={`flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs transition ${
+                    done
+                      ? "border-emerald-500/30 bg-emerald-500/5 text-zinc-100"
+                      : active
+                        ? "border-white/25 bg-white/5 text-white"
+                        : "border-white/5 bg-black/50 text-zinc-500"
+                  }`}
+                >
+                  {done ? (
+                    <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                  ) : (
+                    <span className={`h-2 w-2 shrink-0 rounded-full ${active ? "animate-pulse bg-white" : "bg-zinc-700"}`} />
+                  )}
+                  <span>{step}</span>
+                </div>
+              );
+            })}
           </div>
         </section>
       )}
 
-      {/* 4. Report View order when completed: VerdictPanel FIRST -> Winning Strategy -> Details Tabs */}
+      {/* Results Summary */}
       {status === "completed" && displayWinner && (
         <div className="space-y-5">
           <VerdictPanel />
 
-          <section data-testid="winning-strategy-card" className="metallic-surface space-y-3 rounded-2xl p-6">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-emerald-400/20 px-2.5 py-0.5 text-[10px] font-semibold tracking-wider text-emerald-300 uppercase">
-                  Winning Strategy (Round {displayWinner.round_num})
-                </span>
-                <span className="rounded-full border border-white/15 bg-black px-2.5 py-0.5 font-mono text-[10px] text-zinc-300">
-                  Constraint: {displayWinner.constraint_status}
-                </span>
-              </div>
-              {deltas && (
-                <span className="font-mono text-xs text-emerald-300">
-                  Paired Delta: {deltas.paired_delta >= 0 ? "+" : ""}
-                  {deltas.paired_delta} (95% CI [{deltas.paired_ci_low}, {deltas.paired_ci_high}])
-                </span>
-              )}
-            </div>
+          <section data-testid="winning-strategy-card" className="metallic-surface space-y-2.5 rounded-2xl p-6">
+            <span className="inline-flex rounded-full bg-emerald-400/15 px-2.5 py-0.5 text-[10px] font-semibold tracking-wider text-emerald-300 uppercase">
+              Recommended Strategy
+            </span>
             <h3 className="font-editorial text-xl text-white sm:text-2xl">{displayWinner.label}</h3>
             <p className="text-sm leading-relaxed text-zinc-200">{displayWinner.strategy_text}</p>
-            {conf && (
-              <p className="text-xs text-zinc-400">
-                Confirmation Pass: R0 mean {conf.round0_mean} → Winner mean {conf.winner_mean} (
-                {conf.confirmed ? "Confirmed" : "Not Confirmed"}, {conf.confirmed_delta >= 0 ? "+" : ""}
-                {conf.confirmed_delta} pts).
-              </p>
-            )}
           </section>
         </div>
       )}
 
-      {/* Details Tabs (rendered during live streaming for partial results AND in completed Report view) */}
+      {/* Result Tabs */}
       {(status === "running" || status === "completed") && (
         <>
           <div className="flex flex-wrap gap-2 border-b border-white/10 pb-4">
