@@ -1,6 +1,7 @@
 import type {
   CompareResponse,
   CreateRunRequest,
+  DecisionResearchPreview,
   RunSummary,
   SymbolMatch,
 } from "../types/api";
@@ -165,6 +166,21 @@ export async function createLiveRun(
     throw new Error(err.detail || `HTTP ${resp.status}`);
   }
   return parseJsonSafe(resp);
+}
+
+export async function fetchDecisionResearch(
+  req: Pick<CreateRunRequest, "company_name" | "ticker" | "scenario_text">,
+  signal: AbortSignal,
+): Promise<DecisionResearchPreview> {
+  const base = assertBackendAvailable();
+  const response = await fetch(`${base}/api/research-preview`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(req),
+    signal,
+  });
+  if (!response.ok) throw new Error(`Research request returned HTTP ${response.status}.`);
+  return parseJsonSafe(response);
 }
 
 export function getStreamUrl(runId: string): string {

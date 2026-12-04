@@ -165,6 +165,14 @@ export interface StrategyVariant {
   is_winner: boolean;
 }
 
+export interface DecisionResearchPreview {
+  fetched_at: string;
+  product_sources: Citation[];
+  sales_sources: Citation[];
+  financial_baseline: FinancialBaseline | null;
+  notes: string[];
+}
+
 export interface RecordedObjection {
   persona_id: string;
   panel_type: string;

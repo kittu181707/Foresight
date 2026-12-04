@@ -233,6 +233,7 @@ async def execute_run(
                 run_id=run_id,
                 company_name=req.company_name,
                 ticker=req.ticker,
+                scenario_text=req.scenario_text,
                 pasted_context=req.pasted_context,
                 as_of_date=req.as_of_date,
                 llm=llm,

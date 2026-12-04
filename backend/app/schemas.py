@@ -277,13 +277,24 @@ class AgentStepRecord(BaseModel):
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
 
-class CreateRunRequest(BaseModel):
-    """API payload to create a new Market Mirror strategy-review run."""
-
+class DecisionResearchRequest(BaseModel):
     company_name: str = Field(min_length=1, max_length=120)
     ticker: str | None = Field(default=None, max_length=24)
-    mode: SimulationMode = "dual"
     scenario_text: str = Field(min_length=5, max_length=2000)
+
+
+class DecisionResearchPreview(BaseModel):
+    fetched_at: str
+    product_sources: list[Citation]
+    sales_sources: list[Citation]
+    financial_baseline: FinancialBaseline | None = None
+    notes: list[str]
+
+
+class CreateRunRequest(DecisionResearchRequest):
+    """API payload to create a new Market Mirror strategy-review run."""
+
+    mode: SimulationMode = "dual"
     pasted_context: str = Field(default="", max_length=12000)
     population_size: int = Field(default=16, ge=12, le=100)
     max_rounds: int = Field(default=2, ge=1, le=3)
