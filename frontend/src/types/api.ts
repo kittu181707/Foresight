@@ -171,6 +171,7 @@ export interface StrategyVariant {
 
 export interface DecisionResearchPreview {
   fetched_at: string;
+  company_overview?: Citation | null;
   product_sources: Citation[];
   sales_sources: Citation[];
   financial_baseline: FinancialBaseline | null;

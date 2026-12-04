@@ -639,13 +639,15 @@ describe("Market Mirror Live-Only Frontend", () => {
     })));
     finishResearch(Response.json({
       fetched_at: "2026-12-04T09:00:00Z", financial_baseline: null, notes: [],
+      company_overview: { title: "Apple Inc. — company overview", url: "https://en.wikipedia.org/wiki/Apple_Inc.", snippet: "Apple develops smartphones, computers, and related services." },
       product_sources: [{ title: "iPhone 18 Pro — Apple Store", url: "https://www.apple.com/shop/buy-iphone/iphone-18-pro", snippet: "Starts at $1,199.00 USD." }],
       sales_sources: [{ title: "iPhone category net sales", url: "https://www.apple.com/newsroom/", snippet: "Apple reports category sales, with no breakout by model." }],
     }));
     expect(await screen.findByRole("heading", { name: "What we found" })).toBeInTheDocument();
     expect(screen.getByText(/Starts at \$1,199\.00 USD/)).toBeInTheDocument();
     expect(screen.getByText(/Apple reports category sales/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Source: iPhone category net sales" })).toBeInTheDocument();
+    expect(screen.getByText("Apple develops smartphones, computers, and related services.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /iPhone category net sales/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Research pages" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^(Edit|New Analysis)$/i })).not.toBeInTheDocument();
     expect(send).toHaveBeenCalledTimes(1);
@@ -668,10 +670,10 @@ describe("Market Mirror Live-Only Frontend", () => {
   });
 
   it.each([
-    { title: "Investors vs Customers", mode: "dual", animation: "Comparing investor and customer reactions", guardrail: "Keep the free tier available" },
-    { title: "Only Customer Demand", mode: "customer", animation: "Testing customer demand", guardrail: "" },
-    { title: "Only Investor Sentiment", mode: "investor", animation: "Evaluating investor sentiment", guardrail: "Preserve gross margin" },
-  ])("routes $title through the guardrail and shows its analysis animation", async ({ title, mode, animation, guardrail }) => {
+    { title: "Investors vs Customers", mode: "dual", animation: "Comparing investor and customer reactions" },
+    { title: "Only Customer Demand", mode: "customer", animation: "Testing customer demand" },
+    { title: "Only Investor Sentiment", mode: "investor", animation: "Evaluating investor sentiment" },
+  ])("starts $title directly and shows only the loading animation until the report", async ({ title, mode, animation }) => {
     const { detail, compare } = makeTestReportPayload();
     const send = vi.fn(async (url: string, _options?: RequestInit) => {
       if (url.endsWith("/health")) return Response.json({ status: "ok", service: "market-mirror" });
@@ -684,31 +686,23 @@ describe("Market Mirror Live-Only Frontend", () => {
     vi.stubGlobal("EventSource", vi.fn(function () {
       return { addEventListener: (name: string, fn: (event: MessageEvent) => void) => listeners.set(name, fn), close: vi.fn() };
     }));
-    useMarketMirrorStore.getState().beginDataPull({ companyName: "TestCo", ticker: null, logoUrl: null, scenarioText: "Introduce annual billing" });
+    useMarketMirrorStore.getState().beginDataPull({
+      companyName: "Apple Inc.", ticker: "AAPL", logoUrl: "https://s3-symbol-logo.tradingview.com/apple--big.svg", scenarioText: "Introduce annual billing",
+    });
     useMarketMirrorStore.getState().setSelectingLens();
     render(<App />);
 
     expect(screen.queryByRole("button", { name: "Backend & Keys" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: `Analyze now: ${title}` }));
-    const proceed = screen.getByRole("button", { name: "Continue" });
-    const input = screen.getByRole("textbox", { name: "What must the revised strategy preserve?" });
-    expect(proceed).toBeDisabled();
-    expect(send).not.toHaveBeenCalled();
-    fireEvent.change(input, { target: { value: "   " } });
-    expect(proceed).toBeDisabled();
-
-    if (guardrail) {
-      fireEvent.change(input, { target: { value: guardrail } });
-      expect(proceed).toBeEnabled();
-      expect(screen.queryByRole("button", { name: "Skip" })).not.toBeInTheDocument();
-      fireEvent.click(proceed);
-    } else {
-      fireEvent.click(screen.getByRole("button", { name: "Skip" }));
-    }
-    expect(await screen.findByRole("progressbar", { name: animation })).toBeInTheDocument();
+    expect(screen.queryByText("Optional guardrail")).not.toBeInTheDocument();
+    expect(await screen.findByTestId("working-analysis-panel")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: animation })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Apple Inc. logo" })).toHaveAttribute("src", "https://s3-symbol-logo.tradingview.com/apple--big.svg");
+    expect(screen.queryByRole("navigation", { name: "Report sections" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit and re-run" })).not.toBeInTheDocument();
     expect(send).toHaveBeenCalledWith("/api/runs", expect.objectContaining({
       method: "POST",
-      body: expect.stringContaining(`"user_constraint":${JSON.stringify(guardrail || null)}`),
+      body: expect.stringContaining('"user_constraint":null'),
     }));
     const runCall = send.mock.calls.find(([url]) => url === "/api/runs");
     expect(JSON.parse(String(runCall?.[1]?.body)).mode).toBe(mode);
@@ -720,10 +714,15 @@ describe("Market Mirror Live-Only Frontend", () => {
   it("shows the wake-up state after a cold response and starts the run once FastAPI is ready", async () => {
     const base = "https://test.example";
     setApiBase(base);
-    const fetchBackend = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>()
-      .mockResolvedValueOnce(new Response("Waking up", { status: 503 }))
-      .mockResolvedValueOnce(Response.json({ status: "ok", service: "market-mirror" }))
-      .mockResolvedValueOnce(Response.json({ run_id: "warmed-run", status: "running", stream_url: "/api/runs/warmed-run/stream" }));
+    const responses = [
+      new Response("Waking up", { status: 503 }),
+      Response.json({ status: "ok", service: "market-mirror" }),
+      Response.json({ run_id: "warmed-run", status: "running", stream_url: "/api/runs/warmed-run/stream" }),
+    ];
+    const fetchBackend = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) =>
+      url.startsWith(`${base}/`) ? responses.shift() ?? new Response(null, { status: 500 }) : Response.json([]),
+    );
+    const analysisCalls = () => fetchBackend.mock.calls.filter(([url]) => url.startsWith(`${base}/`));
     const FakeEventSource = vi.fn(function (url: string) {
       return { url, addEventListener: vi.fn(), close: vi.fn() };
     });
@@ -743,7 +742,7 @@ describe("Market Mirror Live-Only Frontend", () => {
         });
       });
       expect(screen.getByTestId("waking-server-panel")).toBeInTheDocument();
-      expect(fetchBackend).toHaveBeenCalledTimes(1);
+      expect(analysisCalls()).toHaveLength(1);
       expect(FakeEventSource).not.toHaveBeenCalled();
 
       await act(async () => {
@@ -751,7 +750,7 @@ describe("Market Mirror Live-Only Frontend", () => {
         await pending;
       });
 
-      expect(fetchBackend.mock.calls.map(([url, init]) => [url, init?.method ?? "GET"])).toEqual([
+      expect(analysisCalls().map(([url, init]) => [url, init?.method ?? "GET"])).toEqual([
         [`${base}/api/health`, "GET"], [`${base}/api/health`, "GET"], [`${base}/api/runs`, "POST"],
       ]);
       expect(FakeEventSource).toHaveBeenCalledWith(`${base}/api/runs/warmed-run/stream`);

@@ -16,7 +16,7 @@ import httpx
 from app.schemas import Citation, DecisionResearchPreview, DecisionResearchRequest, FinancialBaseline
 from app.tools.apple import iphone_family, iphone_prices, iphone_sales
 from app.tools.market import fetch_fundamentals
-from app.tools.public_evidence import publisher_excerpt, spotify_prices, spotify_subscribers
+from app.tools.public_evidence import company_overview, publisher_excerpt, spotify_prices, spotify_subscribers
 from app.tools.search import web_search
 
 logger = logging.getLogger(__name__)
@@ -158,6 +158,10 @@ async def fetch_decision_research(request: DecisionResearchRequest) -> DecisionR
         return await fetch_fundamentals(ticker)
 
     async with httpx.AsyncClient(timeout=5.0, follow_redirects=False) as client:
+        async def profile() -> Citation | None:
+            # Spotify's first-party catalog and audience paragraph already provides this context.
+            return None if spotify else await company_overview(client, short_company)
+
         if family:
             product_task, sales_task = iphone_prices(client, family), iphone_sales(client)
         elif spotify:
@@ -165,10 +169,11 @@ async def fetch_decision_research(request: DecisionResearchRequest) -> DecisionR
         else:
             product_task = _search_sources(client, short_company, subject, focus)
             sales_task = _search_sources(client, short_company, subject, focus, sales=True)
-        products, sales, baseline = await asyncio.gather(
+        products, sales, baseline, overview = await asyncio.gather(
             _bounded("product and pricing", product_task),
             _bounded("sales and earnings", sales_task),
             _bounded("market figures", financials()),
+            _bounded("company overview", profile()),
         )
 
     products = _web_citations(products or [], distinct_titles=bool(family or spotify))
@@ -184,6 +189,7 @@ async def fetch_decision_research(request: DecisionResearchRequest) -> DecisionR
         notes.append("Market figures were unavailable from Yahoo Finance for this lookup.")
     return DecisionResearchPreview(
         fetched_at=datetime.now(timezone.utc).isoformat(),
+        company_overview=overview,
         product_sources=products,
         sales_sources=sales,
         financial_baseline=baseline,

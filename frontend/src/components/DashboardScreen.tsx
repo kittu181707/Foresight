@@ -50,12 +50,9 @@ export function DashboardScreen() {
   const logoUrl = useMarketMirrorStore((s) => s.logoUrl);
   const mode = useMarketMirrorStore((s) => s.mode);
   const status = useMarketMirrorStore((s) => s.status);
-  const wakeupSeconds = useMarketMirrorStore((s) => s.wakeupSeconds);
   const lastRequest = useMarketMirrorStore((s) => s.lastRequest);
   const winner = useMarketMirrorStore((s) => s.winner);
   const variants = useMarketMirrorStore((s) => s.variants);
-  const personas = useMarketMirrorStore((s) => s.personas);
-  const reactions = useMarketMirrorStore((s) => s.reactions);
   const scenarioText = useMarketMirrorStore((s) => s.scenarioText);
   const compare = useMarketMirrorStore((s) => s.compareData);
   const activeTab = useMarketMirrorStore((s) => s.activeTab);
@@ -65,7 +62,6 @@ export function DashboardScreen() {
   const draftMaxRounds = useMarketMirrorStore((s) => s.draftMaxRounds);
   const draftUseSkeptic = useMarketMirrorStore((s) => s.draftUseSkeptic);
   const draftBlindPersonas = useMarketMirrorStore((s) => s.draftBlindPersonas);
-  const draftUserConstraint = useMarketMirrorStore((s) => s.draftUserConstraint);
   const geminiKey = useMarketMirrorStore((s) => s.geminiKey);
   const groqKey = useMarketMirrorStore((s) => s.groqKey);
   const setActiveTab = useMarketMirrorStore((s) => s.setActiveTab);
@@ -82,7 +78,6 @@ export function DashboardScreen() {
   const [researchError, setResearchError] = useState("");
   const [researchElapsed, setResearchElapsed] = useState(0);
   const perspective = PERSPECTIVES[mode];
-  const PerspectiveIcon = perspective.icon;
 
   useEffect(() => {
     if (status !== "pulling") return;
@@ -121,8 +116,9 @@ export function DashboardScreen() {
   const displayWinner =
     winner || variants.find((v) => v.is_winner) || variants[variants.length - 1] || null;
 
-  const handleStart = async (chosenMode: SimulationMode, guardrail: string) => {
-    setDraftForm({ draftMode: chosenMode, draftOptimizeFor: "balanced", draftUserConstraint: guardrail });
+  const handleStart = async (chosenMode: SimulationMode) => {
+    if (useMarketMirrorStore.getState().status !== "selecting_lens") return;
+    setDraftForm({ draftMode: chosenMode, draftOptimizeFor: "balanced", draftUserConstraint: "" });
     await runLiveSimulation(
       {
         company_name: companyName,
@@ -134,7 +130,7 @@ export function DashboardScreen() {
         use_skeptic: draftUseSkeptic,
         blind_personas: draftBlindPersonas,
         optimize_for: "balanced",
-        user_constraint: guardrail || null,
+        user_constraint: null,
       },
       { geminiKey, groqKey }
     );
@@ -206,8 +202,29 @@ export function DashboardScreen() {
   if (status === "selecting_lens") {
     return (
       <DecisionSetup companyName={companyName} ticker={ticker} logoUrl={logoUrl} scenario={scenarioText}
-        preview={researchPreview} error={researchError} draftGuardrail={draftUserConstraint}
+        preview={researchPreview} error={researchError}
         onRefresh={() => beginDataPull({ companyName, ticker, logoUrl, scenarioText })} onStart={handleStart} />
+    );
+  }
+
+  if (status === "waking" || status === "running") {
+    const warming = status === "waking";
+    return (
+      <section data-testid={warming ? "waking-server-panel" : "working-analysis-panel"}
+        className="analysis-loading mx-auto flex h-full w-full max-w-md flex-col items-center justify-center gap-5 text-center">
+        <div className="relative flex size-24 items-center justify-center">
+          <span aria-hidden="true" className="animate-orbit-slow absolute inset-0 rounded-full border border-dashed border-white/35" />
+          <span aria-hidden="true" className="absolute inset-2.5 rounded-full border border-white/15 motion-safe:animate-pulse" />
+          <CompanyLogo companyName={companyName} ticker={ticker} logoUrl={logoUrl} size="lg" />
+        </div>
+        <div role="status">
+          <h2 className="font-editorial text-2xl font-semibold text-white">{warming ? "Connecting to the analysis server" : "AI agents are working"}</h2>
+          <p className="mt-1.5 text-sm text-zinc-400">{companyName} · {perspective.title}</p>
+        </div>
+        <div role="progressbar" aria-label={perspective.running} className="h-1 w-44 overflow-hidden rounded-full bg-white/10">
+          <div className="animate-progress-slide h-full w-1/2 rounded-full bg-gradient-to-r from-transparent via-white to-transparent" />
+        </div>
+      </section>
     );
   }
 
@@ -259,46 +276,6 @@ export function DashboardScreen() {
       </div>
       {exportError && <p role="alert" className="text-xs text-rose-300">The report export was unavailable. Please try again.</p>}
 
-      {/* Waking up server state */}
-      {status === "waking" && (
-        <div
-          data-testid="waking-server-panel"
-          className="finova-card flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/20 p-6"
-        >
-          <div className="flex items-start gap-3">
-            <PerspectiveIcon aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-zinc-200 motion-safe:animate-pulse" />
-            <div>
-              <h3 className="text-sm font-semibold text-white">
-                Waking up the analysis server… ({wakeupSeconds}s)
-              </h3>
-              <p className="mt-1 text-xs text-zinc-400">
-                Preparing {perspective.title.toLowerCase()} for {companyName}. Analysis starts when the server is ready.
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={handleRetry}
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-black px-3.5 py-1.5 text-xs font-semibold text-white hover:border-white/50"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Retry Now
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                cancelActiveRunConnection();
-                editAndRerun();
-              }}
-              className="rounded-full border border-white/15 px-3.5 py-1.5 text-xs text-zinc-400 hover:border-white/40 hover:text-white"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* Failure state */}
       {status === "failed" && (
         <div
@@ -340,32 +317,7 @@ export function DashboardScreen() {
         </div>
       )}
 
-      {/* Stage 3 Animation: Clean Executive Working Animation */}
-      {status === "running" && (
-        <section data-testid="working-analysis-panel" className="finova-card space-y-5 rounded-2xl p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-full border border-emerald-400/40 bg-emerald-500/10">
-                <PerspectiveIcon aria-hidden="true" className="h-4 w-4 text-emerald-400 motion-safe:animate-pulse" />
-              </div>
-              <div>
-                <h3 className="text-sm font-semibold text-white">{perspective.running} for {companyName}…</h3>
-                <p className="text-xs text-zinc-400">
-                  {personas.length > 0
-                    ? `${personas.length} market profiles modeled · ${reactions.length} responses gathered`
-                    : "Waiting for results from the agent pipeline."}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div role="progressbar" aria-label={perspective.running} className="h-1 w-full overflow-hidden rounded-full bg-zinc-900">
-            <div className="animate-progress-slide h-full w-1/2 rounded-full bg-gradient-to-r from-transparent via-emerald-400 to-transparent" />
-          </div>
-
-        </section>
-      )}
-      {(status === "running" || (status === "failed" && runId)) && <TabAgentTrace />}
+      {status === "failed" && runId && <TabAgentTrace />}
 
       {/* Result Tabs */}
       {status === "completed" && (

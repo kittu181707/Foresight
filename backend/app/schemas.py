@@ -289,6 +289,7 @@ class DecisionResearchRequest(BaseModel):
 
 class DecisionResearchPreview(BaseModel):
     fetched_at: str
+    company_overview: Citation | None = None
     product_sources: list[Citation]
     sales_sources: list[Citation]
     financial_baseline: FinancialBaseline | None = None

@@ -17,6 +17,10 @@ async def test_apple_preview_reads_store_and_filing_then_caches_for_the_same_dec
     report = "/newsroom/2026/11/apple-reports-fourth-quarter-results/"
     statement = "/newsroom/pdfs/fy2026q4/FY26_Q4_Consolidated_Financial_Statements.pdf"
     pages = {
+        "/w/api.php": httpx.Response(200, json={"query": {"pages": [
+            {"title": "Apple", "extract": "An apple is an edible fruit.", "fullurl": "https://en.wikipedia.org/wiki/Apple"},
+            {"title": "Apple Inc.", "extract": "Apple Inc. is a technology company that develops and sells consumer electronics.", "fullurl": "https://en.wikipedia.org/wiki/Apple_Inc."},
+        ]}}),
         "/shop/buy-iphone": f'<a href="{product}">iPhone 18 Pro</a>',
         product: (
             '<script type="application/ld+json">{"@type":"Product","name":"iPhone 18 Pro",'
@@ -28,7 +32,11 @@ async def test_apple_preview_reads_store_and_filing_then_caches_for_the_same_dec
         report: f'<a href="{statement}">Quarterly statements</a>',
         statement: "%PDF-fixture",
     }
-    upstream = httpx.MockTransport(lambda req: httpx.Response(200, text=pages[req.url.path]))
+    def sources(req: httpx.Request) -> httpx.Response:
+        result = pages[req.url.path]
+        return result if isinstance(result, httpx.Response) else httpx.Response(200, text=result)
+
+    upstream = httpx.MockTransport(sources)
     monkeypatch.setattr(decision_research.httpx, "AsyncClient", lambda **kw: _AsyncClient(transport=upstream, **kw))
     page = SimpleNamespace(extract_text=lambda: "Three Months Ended\nSeptember 26, 2026\n(1) Net sales by category:\niPhone $ 57,583 $ 49,025")
     monkeypatch.setattr(apple, "PdfReader", lambda _: SimpleNamespace(pages=[page]))
@@ -46,6 +54,8 @@ async def test_apple_preview_reads_store_and_filing_then_caches_for_the_same_dec
 
     assert response.status_code == 200
     preview = response.json()
+    assert preview["company_overview"]["title"] == "Apple Inc. — company overview"
+    assert "consumer electronics" in preview["company_overview"]["snippet"]
     assert [result["snippet"] for result in preview["product_sources"]] == ["Starts at $1,199.00 USD.", "Starts at $1,299.00 USD."]
     assert "$57.583 billion" in preview["sales_sources"][0]["snippet"]
     assert "does not break out sales or units by model" in preview["sales_sources"][0]["snippet"]
@@ -72,8 +82,12 @@ async def test_preview_researches_the_named_plan_and_filters_stock_prices(monkey
     async def headlines(client, query):
         return []
 
+    async def company_profile(client, company):
+        return None
+
     monkeypatch.setattr(decision_research, "web_search", search)
     monkeypatch.setattr(decision_research, "_recent_headlines", headlines)
+    monkeypatch.setattr(decision_research, "company_overview", company_profile)
     preview = await decision_research.fetch_decision_research(DecisionResearchRequest(
         company_name="StreamWave Technology S.A.", scenario_text="Raise the StreamWave Premium Individual price to $1,500",
     ))
@@ -84,12 +98,18 @@ async def test_preview_researches_the_named_plan_and_filters_stock_prices(monkey
 
 @pytest.mark.asyncio
 async def test_spotify_findings_use_official_regular_price_and_company_wide_subscribers() -> None:
+    public_paragraph = (
+        "Today, more listeners than ever can discover, manage and enjoy over 100 million tracks, "
+        "8 million podcast titles, and 800,000 audiobooks in select markets on Spotify. "
+        "We are the world’s most popular audio streaming subscription service with 788 million users, "
+        "including 306 million subscribers, in 184 markets."
+    )
     pages = {
         public_evidence.SPOTIFY_PRICING: (
             '<div data-event-plan-name="Premium Individual">$0 for 3 months $12.99 / month after</div>'
             '<div data-event-plan-name="Premium Family">$21.99 / month</div>'
         ),
-        public_evidence.SPOTIFY_COMPANY: '<main><p>Spotify reaches 306 million subscribers globally.</p></main>',
+        public_evidence.SPOTIFY_COMPANY: f'<main><p>{public_paragraph}</p></main>',
     }
     upstream = httpx.MockTransport(lambda req: httpx.Response(200, headers={"content-type": "text/html"}, text=pages[str(req.url)]))
     async with _AsyncClient(transport=upstream) as client:
@@ -98,8 +118,7 @@ async def test_spotify_findings_use_official_regular_price_and_company_wide_subs
 
     assert len(prices) == 1 and "$12.99 per month in the U.S. after the introductory offer" in prices[0].snippet
     assert "$0" not in prices[0].snippet and "Family" not in prices[0].title
-    assert "306 million subscribers globally" in subscribers[0].snippet
-    assert "not a count for an individual plan" in subscribers[0].snippet
+    assert subscribers[0].snippet == public_paragraph
 
 
 @pytest.mark.asyncio

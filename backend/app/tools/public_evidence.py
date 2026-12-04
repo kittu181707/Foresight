@@ -10,6 +10,8 @@ from app.schemas import Citation
 
 SPOTIFY_PRICING = "https://www.spotify.com/us/premium/"
 SPOTIFY_COMPANY = "https://newsroom.spotify.com/company-info/"
+WIKIPEDIA_API = "https://en.wikipedia.org/w/api.php"
+_WIKI_HEADERS = {"User-Agent": "MarketMirror/1.0 (https://github.com/kittu181707/Market-Mirror)"}
 _PUBLISHER_HOSTS = frozenset({
     "www.reuters.com", "www.cnbc.com", "finance.yahoo.com", "variety.com", "www.hollywoodreporter.com",
     "deadline.com", "nltimes.nl", "www.nerdwallet.com", "help.netflix.com", "about.netflix.com",
@@ -19,6 +21,7 @@ _SPOTIFY_PLAN = re.compile(r"\b(individual|duo|family|student)\b", re.I)
 _MONTHLY_PRICE = re.compile(r"(\$\d[\d,]*\.\d{2})\s*(?:/|per)\s*month\b", re.I)
 _PRICE_PROMOTION = re.compile(r"\bafter\b", re.I)
 _SUBSCRIBERS = re.compile(r"([\d,.]+\s+million)\s+(?:paid\s+|premium\s+)?subscribers\b", re.I)
+_BUSINESS = re.compile(r"\b(?:compan(?:y|ies)|corporation|business|service|manufactur(?:es|er)|retailer|brand|developer|publisher)\b", re.I)
 
 
 async def _read_page(client: httpx.AsyncClient, url: str) -> BeautifulSoup | None:
@@ -60,14 +63,40 @@ async def spotify_subscribers(client: httpx.AsyncClient) -> list[Citation]:
     if page is None:
         return []
     for paragraph in page.select("main p, article p, .entry-content p"):
-        result = _SUBSCRIBERS.search(paragraph.get_text(" ", strip=True))
-        if result:
+        text = " ".join(paragraph.get_text(" ", strip=True).split())
+        if _SUBSCRIBERS.search(text) and len(text) <= 650:
             return [Citation(
-                title="Spotify subscribers — company facts",
+                title="Spotify’s audience and catalog — Spotify Newsroom",
                 url=SPOTIFY_COMPANY,
-                snippet=f"Spotify reports {result[1]} subscribers globally. This is a service-wide figure, not a count for an individual plan.",
+                snippet=text,
             )]
     return []
+
+
+async def company_overview(client: httpx.AsyncClient, company: str) -> Citation | None:
+    words = re.findall(r"[^\W_]+", company.casefold())
+    if not words:
+        return None
+    response = await client.get(WIKIPEDIA_API, headers=_WIKI_HEADERS, params={
+        "action": "query", "format": "json", "formatversion": 2,
+        "generator": "search", "gsrsearch": f'"{" ".join(words)}"', "gsrlimit": 5,
+        "prop": "extracts|info|pageprops", "exintro": 1, "explaintext": 1, "exsentences": 3, "inprop": "url",
+    })
+    response.raise_for_status()
+    for page in response.json().get("query", {}).get("pages", []):
+        if "disambiguation" in page.get("pageprops", {}):
+            continue
+        title = re.findall(r"[^\W_]+", page.get("title", "").casefold())
+        if title[:len(words)] != words:
+            continue
+        text = " ".join(page.get("extract", "").split())
+        if not text or not _BUSINESS.search(text):
+            continue
+        if len(text) > 550:
+            end = text.rfind(". ", 110, 550)
+            text = text[:end + 1] if end != -1 else text[:547].rsplit(" ", 1)[0] + "…"
+        return Citation(title=f"{page['title']} — company overview", url=page.get("fullurl", ""), snippet=text)
+    return None
 
 
 async def publisher_excerpt(
@@ -87,14 +116,15 @@ async def publisher_excerpt(
     best = ""
     best_score = 0
     for paragraph in paragraphs:
-        for sentence in re.split(r"(?<=[.!?])\s+(?=[A-Z])", paragraph):
-            if not 45 <= len(sentence) <= 350 or not signal.search(sentence):
+        candidates = [paragraph] if len(paragraph) <= 550 else re.split(r"(?<=[.!?])\s+(?=[A-Z])", paragraph)
+        for excerpt in candidates:
+            if not 45 <= len(excerpt) <= 550 or not signal.search(excerpt):
                 continue
-            words = set(re.findall(r"[^\W_]+", sentence.casefold()))
+            words = set(re.findall(r"[^\W_]+", excerpt.casefold()))
             matches = words & focus
             if not words & company_words or (focus and not matches):
                 continue
-            score = 2 * len(matches) + 2 * bool(re.search(r"\d", sentence)) + 1
+            score = 2 * len(matches) + 2 * bool(re.search(r"\d", excerpt)) + 1
             if score > best_score:
-                best, best_score = sentence, score
+                best, best_score = excerpt, score
     return source.model_copy(update={"snippet": best}) if best else source
