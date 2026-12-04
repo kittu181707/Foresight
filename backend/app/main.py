@@ -123,7 +123,6 @@ async def create_run(
     request: Request,
     x_gemini_key: str | None = Header(default=None),
     x_groq_key: str | None = Header(default=None),
-    x_openai_compat_key: str | None = Header(default=None),
     x_session_id: str | None = Header(default=None),
 ) -> CreateRunResponse:
     """Create a new simulation run with proxy-aware per-IP rate limiting and concurrency caps."""
@@ -181,7 +180,6 @@ async def create_run(
     keys = BYOKKeys(
         gemini_api_key=(x_gemini_key or "").strip(),
         groq_api_key=(x_groq_key or "").strip(),
-        openai_compat_api_key=(x_openai_compat_key or "").strip(),
     )
     task = asyncio.create_task(execute_run(run_id=run_id, req=req, keys=keys, db=db))
     _ACTIVE_TASKS.add(task)

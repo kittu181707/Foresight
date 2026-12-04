@@ -344,11 +344,9 @@ async def _main() -> int:
     keys = BYOKKeys(
         gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
         groq_api_key=os.getenv("GROQ_API_KEY", "").strip(),
-        openai_compat_api_key=os.getenv("OPENAI_COMPAT_API_KEY", "").strip(),
-        openai_compat_base_url=os.getenv("OPENAI_COMPAT_BASE_URL", "").strip(),
     )
-    if not keys.gemini_api_key and not keys.groq_api_key and not keys.openai_compat_api_key:
-        print("ERROR: Set GEMINI_API_KEY, GROQ_API_KEY, and/or OPENAI_COMPAT_API_KEY to run live backtest.", file=sys.stderr)
+    if not keys.gemini_api_key and not keys.groq_api_key:
+        print("ERROR: Set GEMINI_API_KEY or GROQ_API_KEY to run live backtest.", file=sys.stderr)
         return 1
 
     out_dir = Path(args.out_dir)

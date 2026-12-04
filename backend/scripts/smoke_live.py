@@ -2,7 +2,7 @@
 
 Usage:
     cd backend
-    python scripts/smoke_live.py --provider auto|gemini|groq|compat
+    python scripts/smoke_live.py --provider auto|gemini|groq
 """
 
 from __future__ import annotations
@@ -53,49 +53,32 @@ async def main() -> int:
     parser = argparse.ArgumentParser(description="Live end-to-end smoke test against real LLM providers.")
     parser.add_argument(
         "--provider",
-        choices=["auto", "gemini", "groq", "compat"],
+        choices=["auto", "gemini", "groq"],
         default="auto",
-        help="Run with auto failover (default) or isolate a single provider (gemini, groq, compat).",
+        help="Run with normal failover or isolate Gemini or Groq.",
     )
     args = parser.parse_args()
 
     load_dotenv(BACKEND_DIR / ".env")
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
     groq_key = os.getenv("GROQ_API_KEY", "").strip()
-    compat_key = os.getenv("OPENAI_COMPAT_API_KEY", "").strip()
-    compat_base_url = os.getenv("OPENAI_COMPAT_BASE_URL", "").strip()
-    all_raw_secrets = [gemini_key, groq_key, compat_key]
+    all_raw_secrets = [gemini_key, groq_key]
 
     if args.provider == "gemini":
         if not gemini_key:
             print("ERROR: --provider gemini requested but GEMINI_API_KEY is missing.", file=sys.stderr)
             return 1
         groq_key = ""
-        compat_key = ""
         os.environ["GROQ_API_KEY"] = ""
-        os.environ["OPENAI_COMPAT_API_KEY"] = ""
     elif args.provider == "groq":
         if not groq_key:
             print("ERROR: --provider groq requested but GROQ_API_KEY is missing.", file=sys.stderr)
             return 1
         gemini_key = ""
-        compat_key = ""
         os.environ["GEMINI_API_KEY"] = ""
-        os.environ["OPENAI_COMPAT_API_KEY"] = ""
-    elif args.provider == "compat":
-        if not compat_key or not compat_base_url:
-            print(
-                "ERROR: --provider compat requested but OPENAI_COMPAT_API_KEY / OPENAI_COMPAT_BASE_URL is missing.",
-                file=sys.stderr,
-            )
-            return 1
-        gemini_key = ""
-        groq_key = ""
-        os.environ["GEMINI_API_KEY"] = ""
-        os.environ["GROQ_API_KEY"] = ""
-    elif not gemini_key and not groq_key and not compat_key:
+    elif not gemini_key and not groq_key:
         print(
-            "ERROR: Set GEMINI_API_KEY, GROQ_API_KEY, and/or OPENAI_COMPAT_API_KEY in environment or backend/.env.",
+            "ERROR: Set GEMINI_API_KEY or GROQ_API_KEY in the environment or backend/.env.",
             file=sys.stderr,
         )
         return 1
@@ -138,8 +121,6 @@ async def main() -> int:
     keys = BYOKKeys(
         gemini_api_key=gemini_key,
         groq_api_key=groq_key,
-        openai_compat_api_key=compat_key,
-        openai_compat_base_url=compat_base_url,
     )
     llm = LLMRouter(keys=keys, budget=budget)
 
@@ -170,8 +151,6 @@ async def main() -> int:
                     "gemini_fast": settings.gemini_fast_model,
                     "groq_primary": settings.groq_primary_model,
                     "groq_fast": settings.groq_fast_model,
-                    "compat_primary": settings.openai_compat_primary_model,
-                    "compat_fast": settings.openai_compat_fast_model,
                 },
                 "models_used": llm.budget.models_used,
                 "wall_clock_sec": wall_sec,
@@ -238,8 +217,6 @@ async def main() -> int:
             "gemini_fast": settings.gemini_fast_model,
             "groq_primary": settings.groq_primary_model,
             "groq_fast": settings.groq_fast_model,
-            "compat_primary": settings.openai_compat_primary_model,
-            "compat_fast": settings.openai_compat_fast_model,
         },
         "models_used": llm.budget.models_used,
         "wall_clock_sec": wall_sec,

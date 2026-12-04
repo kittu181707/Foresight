@@ -58,13 +58,6 @@ class BudgetManager:
         settings = get_settings()
         under_pressure = self.pressure_ratio >= 0.65
 
-        if provider == "bedrock":
-            if task_tier == "fast" or under_pressure:
-                if under_pressure and task_tier != "fast":
-                    self.downgraded_events.append(f"Stepped down Bedrock -> {settings.bedrock_fast_model}")
-                return settings.bedrock_fast_model
-            return settings.bedrock_primary_model
-
         if provider == "gemini":
             if task_tier == "fast" or under_pressure:
                 if under_pressure and task_tier != "fast":
@@ -78,13 +71,6 @@ class BudgetManager:
                     self.downgraded_events.append(f"Stepped down Groq -> {settings.groq_fast_model}")
                 return settings.groq_fast_model
             return settings.groq_primary_model
-
-        if provider == "compat":
-            if task_tier == "fast" or under_pressure:
-                if under_pressure and task_tier != "fast":
-                    self.downgraded_events.append(f"Stepped down Compat -> {settings.openai_compat_fast_model}")
-                return settings.openai_compat_fast_model
-            return settings.openai_compat_primary_model
 
         return settings.gemini_fast_model
 

@@ -75,28 +75,19 @@ def extract_status_code(exc: Exception) -> int | None:
     return None
 
 
-def extract_retry_after_seconds(exc: Exception, cap_seconds: float = 10.0) -> float | None:
-    """Extract Retry-After seconds from response headers if present, capped at `cap_seconds`."""
-    resp = getattr(exc, "response", None)
-    headers = getattr(resp, "headers", None) if resp is not None else getattr(exc, "headers", None)
-    if not headers:
-        return None
-    raw = headers.get("retry-after") or headers.get("Retry-After")
-    if raw is None:
-        return None
-    try:
-        return min(cap_seconds, max(0.0, float(raw)))
-    except (TypeError, ValueError):
-        return None
-
-
 def is_rate_limit_error(exc: Exception) -> bool:
-    """Detect 429 / quota errors via exception type or status_code (never message substrings)."""
-    if isinstance(exc, GroqRateLimitError):
+    """Recognize HTTP 429 and machine-readable quota errors without inspecting message prose."""
+    if isinstance(exc, GroqRateLimitError) or extract_status_code(exc) == 429:
         return True
-    if extract_status_code(exc) == 429:
+    if type(exc).__name__ in ("RateLimitError", "ResourceExhausted", "TooManyRequestsError", "QuotaExceeded", "QuotaExhausted"):
         return True
-    return type(exc).__name__ in ("RateLimitError", "ResourceExhausted", "TooManyRequestsError")
+    body = getattr(exc, "body", None) or getattr(exc, "response_json", None)
+    error = body.get("error", body) if isinstance(body, dict) else {}
+    quota_codes = {"RESOURCE_EXHAUSTED", "QUOTA_EXHAUSTED", "QUOTA_EXCEEDED", "INSUFFICIENT_QUOTA", "RATE_LIMIT_EXCEEDED"}
+    codes = [getattr(exc, "status", None), getattr(exc, "code", None)]
+    if isinstance(error, dict):
+        codes.extend(error.get(key) for key in ("code", "status", "type"))
+    return any(isinstance(code, str) and code.upper().replace("-", "_") in quota_codes for code in codes)
 
 
 def classify_llm_error(exc: Exception) -> str:

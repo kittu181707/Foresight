@@ -5,7 +5,7 @@
 Test pricing changes, monetization pivots, and strategic launches *before* shipping them — by simulating both **Main Street (Customer Panel)** and **Wall Street (Investor Panel)** reactions side-by-side, grounded in live market multiples, web/pasted signals, and interactive TradingView charts.
 
 - **Frontend (Vercel):** [market-mirror-ai.vercel.app](https://market-mirror-ai.vercel.app/). This release has no Vercel analysis endpoint and requires a real FastAPI origin for simulations.
-- **Full agent review:** Deploy [`render.yaml`](render.yaml) and set Vercel's `VITE_API_BASE_URL` to its HTTPS origin. The blueprint sets AWS Bedrock as primary and Gemini as fallback. Follow the [public smoke and keep-warm setup](backend/docs/DEPLOYMENT.md) before cutting over production.
+- **Full agent review:** Deploy the free service in [`render.yaml`](render.yaml) and set Vercel's `VITE_API_BASE_URL` to its HTTPS origin. Gemini is primary and requires a free-tier key; Groq is an optional free-tier fallback. Follow the [public smoke and keep-warm setup](backend/docs/DEPLOYMENT.md) before cutting over production.
 - **Architecture:** [Agent execution, evidence contracts, and storage](docs/ARCHITECTURE.md).
 - **Submission checkpoint:** [Hackathon plan and demo](docs/HACKATHON.md).
 
@@ -24,7 +24,7 @@ Strategy + Ticker + Context + Optional Constraint
    │
    ▼
 [2. Researcher] ──► yfinance (with as_of_date cutoff & short-history IPO guard)
-   │                DuckDuckGo Search + Gemini Search Grounding (fallback) + Context Chunks
+   │                DuckDuckGo Search + available pasted context
    ▼
 [3. PersonaArchitect (Blind)] ──► Generates Customer & Investor personas
    │                               without leaking the strategy proposal
@@ -57,14 +57,14 @@ Strategy + Ticker + Context + Optional Constraint
 ## Automated Verification & Root-Cause Failover Fixes
 
 ### Automated Test Suites
-- **Backend (`pytest tests/ -v` in `backend/`):** Passes cleanly across DB schema migrations, `PRAGMA journal_mode=WAL`, clean empty DB initialization, strict CORS defaults, `LLMRouter` provider priority (`Bedrock -> Gemini -> Groq -> OpenAI-compat`), secret scrubbing (`AIza`, `AQ.`, `gsk_`, `sk-`, `ABSK`, `Bearer`), objective-aware `select_winning_variant`, `GET`/`HEAD /api/health`, anonymous `X-Session-Id` scoping, live symbol search, short-history `yfinance` handling, paired intersection math, and offline eval checks (including `evals/reports/` <-> frontend mirror parity).
+- **Backend (`pytest tests/ -v` in `backend/`):** Covers DB migrations and WAL, CORS, Gemini → Groq routing, quota and circuit behavior, secret scrubbing, objective-aware strategy selection, session scoping, symbol search, short-history handling, paired math, and offline eval checks.
 - **Frontend (`npx tsc --noEmit && npm test -- --run && npm run build` in `frontend/`):** TypeScript check clean, Vitest live UI suite passes, Vite production build clean (plus CI check confirming the production JS bundle contains zero offline/canned fixtures).
 
 ### LLM Failover Diagnosis & Fixes
 Earlier smoke runs experienced multiple failovers without `429` errors (`failover_count=8, rate_limit_429s=0`) and high panel latency (`~197s`). Per-call diagnostics added to `LLMRouter` (`provider`, `model`, `schema`, `latency_ms`, `outcome`, `failure_class`) isolated four concrete root causes and fixed them directly:
 1. **`additionalProperties` Schema Rejection (`ValueError`):** `StrategyProposals` previously used `list[dict[str, str]]`, which Gemini Developer API rejects unconditionally (`0.0s` `json_parse` failure triggering immediate failover). Replaced with a typed Pydantic `ProposedStrategyVariant` model.
 2. **Slow / Overloaded Default Model (`503`/`504`/Timeouts):** `gemini-3.5-flash` repeatedly timed out (`15s+` / `504 DEADLINE_EXCEEDED` / `503 UNAVAILABLE`) under thinking overhead, while `gemini-3.5-flash-lite` responded cleanly across all schemas in `~0.8–4.7s` (without `thinking_budget=0`, which `flash-lite` rejects with `400`). Updated `gemini_primary_model` and `gemini_fast_model` to `gemini-3.5-flash-lite`.
-3. **Google Search Grounding Free-Tier Quota (`429`):** When DuckDuckGo returned 0 snippets, `use_google_search=True` hit immediate `429 RESOURCE_EXHAUSTED` on AI Studio free keys. `_call_gemini` now gracefully retries structured synthesis once without the `google_search` tool instead of failing over the entire call.
+3. **Search grounding quota and cost:** The current release does not enable model-hosted search grounding. When DuckDuckGo returns no snippets, the Researcher uses available financial data and supplied context.
 4. **Groq Free-Tier TPM Throttling (`429`):** Concurrent 8-persona panel calls pinned to Groq `qwen/qwen3.8-27b` exceeded per-minute token caps (`"Request too large ... on_demand"`). Removed hardcoded `preferred_provider="groq"` from panel/archetype calls (respecting `PRIMARY_PROVIDER=gemini` with compact JSON schemas on Groq fallback).
 
 After these fixes, re-running `smoke_live.py` dropped failovers from **8 → 0** (`429s=0`, `15/15` calls succeeded on `gemini-3.5-flash-lite`).
@@ -76,7 +76,7 @@ After these fixes, re-running `smoke_live.py` dropped failovers from **8 → 0**
 Every figure below comes directly from committed, secret-scrubbed JSON reports under [`evals/reports/`](evals/reports/):
 
 ### 1. Recorded end-to-end smoke runs — hypothetical Anthropic scenario
-These saved reports describe the providers and revisions that actually ran at the time. They do not verify the current Render deployment or Bedrock. `backend/scripts/bedrock_smoke.py` is a separate Bedrock-only check and never falls back to Gemini.
+These saved reports describe the providers and revisions that actually ran at the time. They do not verify the current Render deployment.
 
 - **Default (`auto`) Smoke Run:** [`evals/reports/smoke_ant.json`](evals/reports/smoke_ant.json)  
   Scenario: `"Raise Claude Pro from $20/mo to $35/mo immediately and restrict flagship Opus model access exclusively to Enterprise seat contracts."` (`population_size=16`, `max_rounds=2`)
@@ -94,7 +94,6 @@ These saved reports describe the providers and revisions that actually ran at th
   - **Status:** Failed at `13.89s` (`1` call succeeded on `openai/gpt-oss-120b` for `CompanyProfile`, `2,510` tokens; `2` attempts failed with `429 rate_limit_exceeded`).
   - **Root Cause Observed:** Groq free-tier `on_demand` `qwen/qwen3.8-27b` rejected `PersonaArchetypeList` on Output Tokens Per Minute (**`Limit 1000, Requested 1141`**), confirming that Groq free tier alone cannot execute large structured batches and functions best as fallback.
 
-- **OpenAI-Compat-Only (`--provider compat`):** Not yet run live in this workspace because `OPENAI_COMPAT_BASE_URL` / `OPENAI_COMPAT_API_KEY` are not configured (existing host `OPENAI_API_KEY` returned `401 Unauthorized` and local `ollama` failed to initialize); transport, BYOK header, scrubbing, and mocked 3-provider failover are covered in `backend/tests/test_checkpoint1.py`.
 
 ### 2. Ablation Study (`n=3` repeats per configuration, Spotify Pricing Case)
 Source report: [`evals/reports/ablation_spotify.json`](evals/reports/ablation_spotify.json) *(Dec 3, 2026)*  
@@ -120,10 +119,10 @@ Source report: [`evals/reports/consistency_netflix.json`](evals/reports/consiste
 
 ### Failure handling, limits, evals, and honesty
 
-- **Failures and limits:** The Render configuration uses Bedrock → Gemini. An unavailable provider can fall back to another configured provider. After three consecutive failed structured calls, its circuit skips it for 60 seconds, then allows one probe. SQLite, circuit state, and run caps are single-worker. The API allows three concurrent simulations, 10 starts per IP/hour by default and 30 with both usable BYOK keys. The UI reports cold starts, interruptions, and unavailable exports explicitly.
+- **Failures and limits:** Gemini → optional Groq; neither is called without a key. After three consecutive failed structured calls, the circuit skips that provider for 60 seconds, then allows one probe. If all configured providers are quota-limited, the run fails without retrying quota failures and opens **Backend & Keys**. SQLite, circuits and run caps are single-worker. The API allows three concurrent simulations, 10 starts per IP/hour by default and 30 with both usable BYOK keys.
 - **Evidence:** The Evidence Trail links a revision to an actual synthetic objection only if the Strategist cited a valid reaction ID. Nonselected options are not labeled as repeated. The Pilot Plan is a suggested hypothesis, with a proposed cohort, 3–4 measurements and a stop rule; none of those is presented as measured data.
 - **Evals:** The reports below are frozen observations, not live health checks or predictive validation. The Netflix run-to-run SD and a single run's paired bootstrap describe different kinds of uncertainty.
-- **Third parties and licensing:** See the [credits](#third-party-components--ai-tools-used) and [MIT license](LICENSE). Provider keys, databases, and generated TypeScript state are excluded from version control.
+- **Third parties and licensing:** See the [credits](#third-party-components-and-ai-disclosure) and [MIT license](LICENSE). Provider keys, databases, and generated TypeScript state are excluded from version control.
 
 ### How to read a verdict (reliability labels)
 Every result carries a deterministic reliability label computed from evidence already in the run (`backend/app/verdict_reliability.py`):
@@ -155,14 +154,15 @@ Source report: [`evals/reports/backtest_historical.json`](evals/reports/backtest
 
 ---
 
-## Third-Party Components & AI Tools Used
+## Third-party components and AI disclosure
 
 - **Backend Framework & Persistence:** [FastAPI](https://fastapi.tiangolo.com/), `uvicorn`, Pydantic v2, SQLite (`aiosqlite`, WAL mode), OpenTelemetry Python SDK, `pandas`, `numpy`, `scikit-learn` (K-Means + TF-IDF).
 - **Market & Web Signals:** [`yfinance`](https://github.com/ranaroussi/yfinance) (fundamentals & `as_of_date`-bounded price series), [`duckduckgo_search`](https://pypi.org/project/duckduckgo-search/), and embedded [TradingView](https://www.tradingview.com/widget-docs/widgets/) Advanced Chart & Financials widgets on the frontend.
 - **Frontend UI:** React 19, TypeScript, Vite, Tailwind CSS v4, Zustand, Recharts, Vitest / Testing Library.
-- **LLM & Embedding Providers:** Google Gemini API (`google-genai` — `gemini-3.5-flash-lite`, `gemini-embedding-001`), Groq API (`groq` — `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`), and optional 3rd OpenAI-compatible provider (`httpx` via `OPENAI_COMPAT_BASE_URL` / `OPENAI_COMPAT_API_KEY` or memory-only `X-OpenAI-Compat-Key`).
-- **Engineering Workflow:** Built and audited using AI coding agents (Google Antigravity) across architecture, multi-agent orchestration, frontend UI structuring, test suites, and benchmark verification.
-- **Product inspiration:** [Oracus AI](https://github.com/ishan-kshirsagar0-7/Oracus-AI) by Ishan Kshirsagar and contributors inspired the synthetic focus-group workflow, deterministic segment diagnostics, representative voices, and strategy re-simulation. Market Mirror's implementation is separate; no Oracus source code, prompts, or assets were copied into this checkpoint.
+- **Model providers:** Google Gemini API (`google-genai`; `gemini-3.5-flash-lite`, `gemini-embedding-001`) and optional Groq (`openai/gpt-oss-120b`, `qwen/qwen3.8-27b`). [GitHub Models](https://docs.github.com/en/github-models/prototyping-with-ai-models#rate-limits) was evaluated but excluded: the inference probe returned HTTP 200 with plain `OK`, not a model completion, and GitHub states that the service was retired.
+- **Market tools:** `yfinance` for financial data and [TradingView](https://www.tradingview.com/) for real symbol search, logos, and widgets. The India logo set uses the [20 November 2026 market-cap ranking](https://asiantradeconnect.com/it/magazine/the-15-largest-listed-companies-in-india), not a real-time ranking.
+- **AI coding tools used:** Google Antigravity and Codex via OpenCode assisted with implementation, frontend changes, debugging, testing, and documentation.
+- **Product inspiration:** [Oracus AI](https://github.com/ishan-kshirsagar0-7/Oracus-AI) by Ishan Kshirsagar and contributors inspired the synthetic focus group and segment diagnostics. No license was published in the reviewed repository; no Oracus source code, prompts, or assets were copied.
 
 ---
 
@@ -172,7 +172,7 @@ Source report: [`evals/reports/backtest_historical.json`](evals/reports/backtest
 - **Uncalibrated Heuristic Weights & Thresholds:** `nps_style_score` thresholds (`±0.35`), archetype revenue weights (`0.8 / 1.3 / 2.0` consumer, `1.0 / 3.0` investor), the `0.20 * divergence` penalty in `combined_alignment_score`, and `min_effect_points=3.0` are domain heuristics, not empirically fitted econometric parameters.
 - **LLM Knowledge Leakage in Historical Checks:** Setting `as_of_date` strictly gates `yfinance` history and suppresses current valuation multiples, but base models retain pre-cutoff training knowledge of public historical announcements (`NFLX`, `SPOT`, `U`, `TSLA`, `PTON`).
 - **Bootstrap Confidence Intervals Measure Persona-Resampling Spread, Not Run-to-Run Variance:** Single-run `ci_95_low / ci_95_high` and `paired_ci_low / paired_ci_high` resample the finite persona pool within a run; as shown in `consistency_netflix.json` (`std=11.06`, stability `33.3%`), end-to-end LLM stochasticity across fresh runs is larger than single-run bootstrap width alone.
-- **DuckDuckGo Rate Limits & Free-Tier Search Grounding Quota:** DuckDuckGo scraping frequently returns 0 snippets in automated environments, and Gemini's Google Search tool can hit `429` quota on free-tier API Studio keys (handled gracefully via direct structured synthesis fallback + `yfinance` / pasted context).
+- **Missing news data:** DuckDuckGo may return no usable snippets in automated environments. Market Mirror then uses available `yfinance` data and supplied context; it does not invoke paid web-grounding tools.
 
 ---
 
@@ -185,7 +185,7 @@ python -m venv .venv
 # Windows: .venv\Scripts\activate  |  macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
-# Add GEMINI_API_KEY, GROQ_API_KEY, and/or OPENAI_COMPAT_* to backend/.env (gitignored)
+# Add GEMINI_API_KEY and optionally GROQ_API_KEY to backend/.env (gitignored)
 uvicorn app.main:app --reload --port 8000
 ```
 

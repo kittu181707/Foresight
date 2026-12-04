@@ -39,9 +39,8 @@ export function MethodologyScreen() {
           <div className="rounded-xl border border-white/10 bg-black p-4">
             <div className="text-xs font-semibold text-white">Provider Priority &amp; Failover</div>
             <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">
-              Routes structured calls in priority order: <strong>Bedrock</strong> (no daily cap, when configured) →{" "}
-              <strong>Gemini</strong> (<code className="font-mono">gemini-3.5-flash-lite</code>) → <strong>Groq</strong> →{" "}
-              <strong>OpenAI-Compat</strong>, with automatic key/token scrubbing.
+              <strong>Gemini</strong> (<code className="font-mono">gemini-3.5-flash-lite</code>) runs first. Optional{" "}
+              <strong>Groq</strong> runs only as a fallback. If both are quota-limited, the run stops and opens Backend &amp; Keys.
             </p>
           </div>
           <div className="rounded-xl border border-white/10 bg-black p-4">

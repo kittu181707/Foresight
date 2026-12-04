@@ -8,17 +8,11 @@ services:
     healthCheckPath: /api/health
     envVars:
       - key: PRIMARY_PROVIDER
-        value: bedrock
-      - key: FALLBACK_PROVIDER
         value: gemini
-      - key: AWS_BEARER_TOKEN_BEDROCK
+      - key: FALLBACK_PROVIDER
+        value: groq
+      - key: GROQ_API_KEY
         sync: false
-      - key: AWS_REGION
-        value: us-east-1
-      - key: BEDROCK_PRIMARY_MODEL
-        value: us.anthropic.claude-sonnet-4-20250514-v1:0
-      - key: BEDROCK_FAST_MODEL
-        value: us.anthropic.claude-haiku-4-5-20251001-v1:0
       - key: TRUST_PROXY_HEADERS
         value: "true"
       - key: TRUSTED_PROXY_HOPS

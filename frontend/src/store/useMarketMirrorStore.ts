@@ -19,6 +19,7 @@ import type {
 
 export type AppScreen = "home" | "analysis" | "analyses" | "methodology";
 export type DashboardTab = "overview" | "evidence" | "trace" | "intel" | "landscape" | "panels" | "metrics" | "analysis" | "compare";
+export const FREE_QUOTA_MESSAGE = "Daily free quota reached. Add your own key under Backend & Keys or try again tomorrow.";
 
 interface MarketMirrorState {
   screen: AppScreen;
@@ -46,7 +47,6 @@ interface MarketMirrorState {
   // BYOK kept strictly in memory (never localStorage)
   geminiKey: string;
   groqKey: string;
-  compatKey: string;
 
   // Active run state
   lastRequest: CreateRunRequest | null;
@@ -101,7 +101,7 @@ interface MarketMirrorState {
     draftUseSkeptic: boolean;
     draftBlindPersonas: boolean;
   }>) => void;
-  setBYOKKeys: (geminiKey: string, groqKey: string, compatKey?: string) => void;
+  setBYOKKeys: (geminiKey: string, groqKey: string) => void;
   beginDataPull: (params: {
     companyName: string;
     ticker: string | null;
@@ -171,7 +171,6 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
 
   geminiKey: "",
   groqKey: "",
-  compatKey: "",
 
   lastRequest: null,
   runId: null,
@@ -216,7 +215,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
   setDraftTarget: (draftCompanyName, draftTicker, draftLogoUrl = "") =>
     set({ draftCompanyName, draftTicker, draftLogoUrl }),
   setDraftForm: (patch) => set((s) => ({ ...s, ...patch })),
-  setBYOKKeys: (geminiKey, groqKey, compatKey = "") => set({ geminiKey, groqKey, compatKey }),
+  setBYOKKeys: (geminiKey, groqKey) => set({ geminiKey, groqKey }),
 
   beginDataPull: ({ companyName, ticker, logoUrl, scenarioText }) =>
     set({
@@ -363,7 +362,11 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
 
   setCompareData: (compareData) => set({ compareData }),
 
-  setFailed: (errorMessage) => set({ status: "failed", errorMessage }),
+  setFailed: (errorMessage) => set((state) => ({
+    status: "failed",
+    errorMessage,
+    settingsModalOpen: state.settingsModalOpen || errorMessage === FREE_QUOTA_MESSAGE,
+  })),
 
   pushEvent: (event) => set((s) => ({ events: [...s.events, event] })),
 
@@ -421,6 +424,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       traceId: String(run.trace_id || ""),
       constraintWarning: String(run.constraint_warning || ""),
       errorMessage: (run.error_message as string | null) || null,
+      settingsModalOpen: run.status === "failed" && run.error_message === FREE_QUOTA_MESSAGE,
       companyProfile: (run.company_profile as CompanyProfile | null) || null,
       financialBaseline: (run.financial_baseline as FinancialBaseline | null) || null,
       budgetSummary: (run.budget_summary as BudgetSummary | null) || null,

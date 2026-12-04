@@ -2,11 +2,13 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.agents import orchestrator
 from app.agents.strategist import propose_strategy_variants
 from app.config import Settings
+from app.db import get_db
 from app.providers import circuit_breaker, llm
 from app.report_evidence import observed_objections, suggested_pilot
-from app.schemas import AlignmentScore, CompanyProfile, FinancialBaseline, PersonaReaction, StrategyProposals
+from app.schemas import AlignmentScore, CompanyProfile, CreateRunRequest, FinancialBaseline, PersonaReaction, StrategyProposals
 
 
 def test_provider_circuit_trips_and_probes_once(monkeypatch) -> None:
@@ -30,28 +32,55 @@ def test_provider_circuit_trips_and_probes_once(monkeypatch) -> None:
 
 @pytest.mark.asyncio
 async def test_routers_share_server_cooldown_without_inheriting_it_for_byok(monkeypatch) -> None:
-    settings = Settings(primary_provider="bedrock", fallback_provider="gemini",
-                        aws_bearer_token_bedrock="fixture", gemini_api_key="fixture")
+    settings = Settings(gemini_api_key="fixture", groq_api_key="fixture")
     monkeypatch.setattr(llm, "get_settings", lambda: settings)
     monkeypatch.setattr(llm, "_SERVER_CIRCUITS", {name: circuit_breaker.ProviderCircuit() for name in llm._SERVER_CIRCUITS})
     calls = []
 
-    async def bedrock(self, **kwargs):
-        calls.append("bedrock")
-        raise ValueError("invalid provider response")
-
     async def gemini(self, **kwargs):
         calls.append("gemini")
-        return llm.LLMCallResult(CompanyProfile(company_name="TestCo"), "gemini", "fixture", 1)
+        raise ValueError("invalid provider response")
 
-    monkeypatch.setattr(llm.LLMRouter, "_call_bedrock", bedrock)
+    async def groq(self, **kwargs):
+        calls.append("groq")
+        return llm.LLMCallResult(CompanyProfile(company_name="TestCo"), "groq", "fixture", 1)
+
     monkeypatch.setattr(llm.LLMRouter, "_call_gemini", gemini)
+    monkeypatch.setattr(llm.LLMRouter, "_call_groq", groq)
     request = dict(system_prompt="system", user_prompt="user", response_model=CompanyProfile)
     for _ in range(4):
-        assert (await llm.LLMRouter().generate_structured(**request)).provider == "gemini"
-    assert calls == ["bedrock", "gemini"] * 3 + ["gemini"]
-    await llm.LLMRouter(keys=llm.BYOKKeys(bedrock_api_key="caller-fixture")).generate_structured(**request)
-    assert calls[-2:] == ["bedrock", "gemini"]
+        assert (await llm.LLMRouter().generate_structured(**request)).provider == "groq"
+    assert calls == ["gemini", "groq"] * 3 + ["groq"]
+    await llm.LLMRouter(keys=llm.BYOKKeys(gemini_api_key="caller-fixture")).generate_structured(**request)
+    assert calls[-2:] == ["gemini", "groq"]
+
+
+@pytest.mark.asyncio
+async def test_quota_exhaustion_fails_and_streams_the_exact_run_message(tmp_path, monkeypatch) -> None:
+    db = get_db(str(tmp_path / "quota.db"))
+    await db.init()
+    run_id = "quota-run"
+    req = CreateRunRequest(company_name="TestCo", scenario_text="Test a pricing change")
+    await db.execute(
+        "INSERT INTO runs (id, created_at, company_name, mode, scenario_text, status) VALUES (?, ?, ?, ?, ?, 'running')",
+        (run_id, "2026-12-04T00:00:00Z", req.company_name, req.mode, req.scenario_text),
+    )
+
+    async def exhausted(**kwargs):
+        raise llm.DailyQuotaReached()
+
+    monkeypatch.setattr(orchestrator, "run_researcher", exhausted)
+    try:
+        with pytest.raises(llm.DailyQuotaReached):
+            await orchestrator.execute_run(run_id=run_id, req=req, keys=llm.BYOKKeys(), db=db)
+        assert await db.fetchone("SELECT status, error_message FROM runs WHERE id = ?", (run_id,)) == {
+            "status": "failed", "error_message": llm.QUOTA_MESSAGE,
+        }
+        events = orchestrator.event_bus._history[run_id]
+        assert events[-1]["event"] == "error" and events[-1]["data"]["message"] == llm.QUOTA_MESSAGE
+        assert not any(event["event"] == "complete" for event in events)
+    finally:
+        orchestrator.event_bus._history.pop(run_id, None)
 
 
 @pytest.mark.asyncio

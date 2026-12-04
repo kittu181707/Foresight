@@ -22,7 +22,7 @@ function ScoreBar({ label, value, color }: { label: string; value: number; color
 }
 
 export function TabCompare() {
-  const { variants, winner, compareData, confirmation, lastRequest, constraintWarning, geminiKey, groqKey, compatKey } = useMarketMirrorStore();
+  const { variants, winner, compareData, confirmation, lastRequest, constraintWarning, geminiKey, groqKey } = useMarketMirrorStore();
   const [resimulating, setResimulating] = useState(false);
 
   if (!winner) return <p className="finova-card rounded-2xl p-6 text-sm text-zinc-400">Strategy comparison appears after scoring.</p>;
@@ -36,7 +36,7 @@ export function TabCompare() {
     if (!lastRequest || !winner) return;
     setResimulating(true);
     try {
-      await runLiveSimulation({ ...lastRequest, scenario_text: winner.strategy_text }, { geminiKey, groqKey, compatKey });
+      await runLiveSimulation({ ...lastRequest, scenario_text: winner.strategy_text }, { geminiKey, groqKey });
     } finally {
       setResimulating(false);
     }

@@ -10,6 +10,7 @@ class ProviderCircuit:
     open_until: float = 0.0
     generation: int = 0
     probing: bool = False
+    quota_limited: bool = False
 
     def ready(self) -> bool:
         return not self.probing and monotonic() >= self.open_until
@@ -26,12 +27,14 @@ class ProviderCircuit:
             self.failures = 0
             self.open_until = 0.0
             self.probing = False
+            self.quota_limited = False
 
-    def failed(self, generation: int) -> None:
+    def failed(self, generation: int, *, quota_limited: bool = False) -> None:
         if generation == self.generation:
             self.failures += 1
             if self.failures >= 3:
                 self.open_until = monotonic() + 60.0
+                self.quota_limited = quota_limited
                 self.generation += 1  # Ignore late results from calls already in flight.
                 self.probing = False
 

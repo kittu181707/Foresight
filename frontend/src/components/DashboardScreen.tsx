@@ -111,7 +111,6 @@ export function DashboardScreen() {
   const draftUserConstraint = useMarketMirrorStore((s) => s.draftUserConstraint);
   const geminiKey = useMarketMirrorStore((s) => s.geminiKey);
   const groqKey = useMarketMirrorStore((s) => s.groqKey);
-  const compatKey = useMarketMirrorStore((s) => s.compatKey);
   const setActiveTab = useMarketMirrorStore((s) => s.setActiveTab);
   const setDraftForm = useMarketMirrorStore((s) => s.setDraftForm);
   const setSelectingLens = useMarketMirrorStore((s) => s.setSelectingLens);
@@ -160,7 +159,7 @@ export function DashboardScreen() {
         optimize_for: selectedObjective,
         user_constraint: draftUserConstraint.trim() || null,
       },
-      { geminiKey, groqKey, compatKey }
+      { geminiKey, groqKey }
     );
   };
 
@@ -169,7 +168,7 @@ export function DashboardScreen() {
       editAndRerun();
       return;
     }
-    await runLiveSimulation(lastRequest, { geminiKey, groqKey, compatKey });
+    await runLiveSimulation(lastRequest, { geminiKey, groqKey });
   };
 
   const handleExportMarkdown = async () => {

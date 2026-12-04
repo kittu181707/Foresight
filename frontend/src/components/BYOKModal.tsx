@@ -14,13 +14,11 @@ export function BYOKModal({ open, onClose }: BYOKModalProps) {
   const setBackendStatus = useMarketMirrorStore((s) => s.setBackendStatus);
   const geminiKey = useMarketMirrorStore((s) => s.geminiKey);
   const groqKey = useMarketMirrorStore((s) => s.groqKey);
-  const compatKey = useMarketMirrorStore((s) => s.compatKey);
   const setBYOKKeys = useMarketMirrorStore((s) => s.setBYOKKeys);
 
   const [urlInput, setUrlInput] = useState(apiBaseUrl);
   const [gKey, setGKey] = useState(geminiKey);
   const [qKey, setQKey] = useState(groqKey);
-  const [cKey, setCKey] = useState(compatKey);
   const [testing, setTesting] = useState(false);
   const [healthMsg, setHealthMsg] = useState<string | null>(null);
 
@@ -29,9 +27,8 @@ export function BYOKModal({ open, onClose }: BYOKModalProps) {
     setUrlInput(apiBaseUrl);
     setGKey(geminiKey);
     setQKey(groqKey);
-    setCKey(compatKey);
     setHealthMsg(null);
-  }, [open, apiBaseUrl, geminiKey, groqKey, compatKey]);
+  }, [open, apiBaseUrl, geminiKey, groqKey]);
 
   if (!open) return null;
 
@@ -51,25 +48,23 @@ export function BYOKModal({ open, onClose }: BYOKModalProps) {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    setApiBaseUrl(urlInput);
-    setBYOKKeys(gKey, qKey, cKey);
-    const res = await checkBackendHealth(urlInput);
-    setBackendStatus(res.ok ? "connected" : "unreachable");
+    if (import.meta.env.DEV) setApiBaseUrl(urlInput);
+    setBYOKKeys(gKey, qKey);
     onClose();
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+    <div role="dialog" aria-modal="true" aria-labelledby="backend-keys-heading" className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
       <form
         onSubmit={handleSave}
         className="finova-card w-full max-w-md space-y-4 rounded-2xl p-6 shadow-2xl"
       >
         <div className="flex items-center justify-between border-b border-white/10 pb-3">
-          <div className="flex items-center gap-2 text-sm font-semibold text-white">
+          <h2 id="backend-keys-heading" className="flex items-center gap-2 text-sm font-semibold text-white">
             <KeyRound className="h-4 w-4 text-zinc-300" />
-            Live Backend &amp; BYOK Keys (Memory Only)
-          </div>
-          <button type="button" onClick={onClose} className="rounded-full p-1 text-zinc-400 hover:bg-white/10 hover:text-white">
+            Backend &amp; Keys
+          </h2>
+          <button type="button" aria-label="Close Backend & Keys" onClick={onClose} className="rounded-full p-1 text-zinc-400 hover:bg-white/10 hover:text-white">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -84,6 +79,7 @@ export function BYOKModal({ open, onClose }: BYOKModalProps) {
               id="backendApiUrlInput"
               type="url"
               value={urlInput}
+              readOnly={!import.meta.env.DEV}
               onChange={(e) => setUrlInput(e.target.value)}
               placeholder="https://your-backend-host (or leave blank for local proxy)"
               className="w-full rounded-xl border border-white/15 bg-black px-3 py-2 font-mono text-xs text-white placeholder:text-zinc-600 focus:border-white/40 focus:outline-none"
@@ -113,8 +109,9 @@ export function BYOKModal({ open, onClose }: BYOKModalProps) {
         </div>
 
         <div>
-          <label className="mb-1.5 block text-xs font-medium text-zinc-300">Gemini API Key (Research &amp; Strategy)</label>
+          <label htmlFor="gemini-api-key" className="mb-1.5 block text-xs font-medium text-zinc-300">Gemini API key · primary</label>
           <input
+            id="gemini-api-key"
             type="password"
             value={gKey}
             onChange={(e) => setGKey(e.target.value)}
@@ -124,23 +121,13 @@ export function BYOKModal({ open, onClose }: BYOKModalProps) {
         </div>
 
         <div>
-          <label className="mb-1.5 block text-xs font-medium text-zinc-300">Groq API Key (Fast Panel Batches)</label>
+          <label htmlFor="groq-api-key" className="mb-1.5 block text-xs font-medium text-zinc-300">Groq API key · optional fallback</label>
           <input
+            id="groq-api-key"
             type="password"
             value={qKey}
             onChange={(e) => setQKey(e.target.value)}
             placeholder="gsk_..."
-            className="w-full rounded-xl border border-white/15 bg-black px-3.5 py-2 font-mono text-xs text-white placeholder:text-zinc-600 focus:border-white/40 focus:outline-none"
-          />
-        </div>
-
-        <div>
-          <label className="mb-1.5 block text-xs font-medium text-zinc-300">OpenAI-Compatible API Key (Optional 3rd Failover)</label>
-          <input
-            type="password"
-            value={cKey}
-            onChange={(e) => setCKey(e.target.value)}
-            placeholder="sk-..."
             className="w-full rounded-xl border border-white/15 bg-black px-3.5 py-2 font-mono text-xs text-white placeholder:text-zinc-600 focus:border-white/40 focus:outline-none"
           />
         </div>
@@ -151,8 +138,7 @@ export function BYOKModal({ open, onClose }: BYOKModalProps) {
             onClick={() => {
               setGKey("");
               setQKey("");
-              setCKey("");
-              setBYOKKeys("", "", "");
+              setBYOKKeys("", "");
               onClose();
             }}
             className="rounded-full border border-white/15 px-4 py-1.5 text-xs text-zinc-300 hover:border-white/40"

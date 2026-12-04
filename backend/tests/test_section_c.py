@@ -78,7 +78,7 @@ async def test_429_does_not_retry_same_provider_and_fails_over_immediately(monke
 
 
 @pytest.mark.asyncio
-async def test_429_retries_first_provider_only_after_fallback_fails_with_capped_wait(monkeypatch) -> None:
+async def test_mixed_failure_does_not_retry_rate_limited_provider(monkeypatch) -> None:
     budget = BudgetManager(max_calls=10, max_duration_sec=30.0)
     router = LLMRouter(
         keys=BYOKKeys(gemini_api_key="AIzaTestKey1234567890", groq_api_key="gsk_TestKey1234567890"),
@@ -109,12 +109,10 @@ async def test_429_retries_first_provider_only_after_fallback_fails_with_capped_
     monkeypatch.setattr(router, "_call_gemini", fake_gemini)
     monkeypatch.setattr(router, "_call_groq", fake_groq)
 
-    res = await router.generate_structured(
-        system_prompt="s", user_prompt="u", response_model=_Out, preferred_provider="gemini"
-    )
-    assert res.provider == "gemini"
-    assert calls == ["gemini", "groq", "gemini"]
-    assert any(s <= 10.0 for s in slept)
+    with pytest.raises(_FakeHTTPError, match="Bad request"):
+        await router.generate_structured(system_prompt="s", user_prompt="u", response_model=_Out)
+    assert calls == ["gemini", "groq"]
+    assert slept == []
 
 
 @pytest.mark.asyncio

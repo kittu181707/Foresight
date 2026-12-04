@@ -28,7 +28,7 @@ from app.agents.strategist import (
 from app.config import get_settings
 from app.db import Database
 from app.providers.budget import BudgetExceeded, BudgetManager
-from app.providers.llm import BYOKKeys, LLMRouter
+from app.providers.llm import BYOKKeys, DailyQuotaReached, LLMRouter
 from app.report_evidence import observed_objections
 from app.schemas import (
     AgentStepRecord,
@@ -563,6 +563,8 @@ async def execute_run(
                             "confirmation": confirmation.model_dump(),
                         },
                     )
+                except DailyQuotaReached:
+                    raise
                 except (RuntimeError, TimeoutError) as conf_exc:
                     confirmation = None
                     await emit(

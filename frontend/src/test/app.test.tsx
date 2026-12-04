@@ -324,7 +324,8 @@ describe("Market Mirror Live-Only Frontend", () => {
       draftOptimizeFor: "balanced",
     });
     useMarketMirrorStore.getState().resetToLanding();
-    useMarketMirrorStore.getState().setBYOKKeys("", "", "");
+    useMarketMirrorStore.getState().setBYOKKeys("", "");
+    useMarketMirrorStore.getState().setSettingsModalOpen(false);
     vi.stubGlobal("fetch", async (url: string) => {
       const u = String(url);
       if (u.endsWith("/api/health")) {
@@ -425,6 +426,19 @@ describe("Market Mirror Live-Only Frontend", () => {
     expect(left).toHaveLength(25);
     expect(right).toHaveLength(25);
     expect(new Set([...left, ...right]).size).toBe(50);
+    expect(container.querySelectorAll('.landing-rail-group:first-child [data-market="US"]')).toHaveLength(40);
+    expect(container.querySelectorAll('.landing-rail-group:first-child [data-market="IN"]')).toHaveLength(10);
+  });
+
+  it("opens Backend & Keys for the daily free quota message", () => {
+    const store = useMarketMirrorStore.getState();
+    store.setScreen("analysis");
+    const message = "Daily free quota reached. Add your own key under Backend & Keys or try again tomorrow.";
+    store.setFailed(message);
+    render(<App />);
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Backend & Keys" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Gemini API key · primary")).toBeInTheDocument();
   });
 
   it("renders minimal 2-field Home without Settings/Saved Reports, blinks placeholder only on click in empty field, and flows to perspective selection", async () => {

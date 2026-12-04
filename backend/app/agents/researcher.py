@@ -58,7 +58,7 @@ async def run_researcher(
             {
                 "agent": "Researcher",
                 "tool": "web_search",
-                "message": "DuckDuckGo web search returned no snippets (rate-limited or blocked); falling back to Gemini Search grounding if available.",
+                "message": "DuckDuckGo returned no snippets; using available financial data and supplied context.",
             },
         )
 
@@ -116,7 +116,6 @@ async def run_researcher(
         ),
         response_model=CompanyProfile,
         task_tier="standard",
-        use_google_search=(not as_of_date and len(web_citations) == 0),
         temperature=0.2,
     )
     profile: CompanyProfile = llm_res.data
