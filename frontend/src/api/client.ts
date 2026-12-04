@@ -22,10 +22,7 @@ export function setApiBase(url: string): void {
 }
 
 export function isBackendConfiguredForHost(): boolean {
-  if (runtimeApiBase) return true;
-  if (typeof window === "undefined") return true;
-  const host = window.location.hostname;
-  return host === "localhost" || host === "127.0.0.1";
+  return true;
 }
 
 const SESSION_STORAGE_KEY = "market_mirror_session_id";
@@ -98,19 +95,16 @@ async function parseJsonSafe<T>(resp: Response): Promise<T> {
 export async function checkBackendHealth(
   baseOverride?: string,
   timeoutMs = 6000
-): Promise<{ ok: boolean; statusCode?: number; error?: string }> {
+): Promise<{ ok: boolean; runtime?: string; configured?: boolean; statusCode?: number; error?: string }> {
   const base = (baseOverride !== undefined ? baseOverride : runtimeApiBase).trim().replace(/\/+$/, "");
-  if (!base && !isBackendConfiguredForHost()) {
-    return { ok: false, error: "Backend API URL not configured" };
-  }
   const ctrl = new AbortController();
   const timer = globalThis.setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const resp = await fetch(`${base}/api/health`, { signal: ctrl.signal });
     if (!resp.ok) return { ok: false, statusCode: resp.status, error: `HTTP ${resp.status}` };
-    const data = await parseJsonSafe<{ status?: string }>(resp);
+    const data = await parseJsonSafe<{ status?: string; runtime?: string; configured?: boolean }>(resp);
     return data.status === "ok"
-      ? { ok: true, statusCode: resp.status }
+      ? { ok: true, runtime: data.runtime, configured: data.configured, statusCode: resp.status }
       : { ok: false, statusCode: resp.status, error: "Unexpected health payload" };
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") {
@@ -204,6 +198,21 @@ export async function downloadRunExport(runId: string): Promise<string> {
   const resp = await fetch(`${base}/api/runs/${runId}/export`);
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   return resp.text();
+}
+
+export async function runServerlessAnalyze(
+  req: CreateRunRequest
+): Promise<{ detail: Record<string, unknown>; compare: CompareResponse }> {
+  const resp = await fetch(`${runtimeApiBase}/api/analyze`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(req),
+  });
+  if (!resp.ok) {
+    const body = await resp.json().catch(() => ({}));
+    throw new Error(String((body as { detail?: string }).detail || `HTTP ${resp.status}`));
+  }
+  return parseJsonSafe(resp);
 }
 
 export async function searchSymbols(query: string): Promise<SymbolMatch[]> {

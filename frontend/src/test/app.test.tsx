@@ -379,10 +379,11 @@ describe("Market Mirror Live-Only Frontend", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders minimal 2-field Home with 1-char NASDAQ/NYSE logo search, blinking placeholders, pull animation, and perspective selector", async () => {
-    render(<App />);
+  it("renders minimal 2-field Home without Settings/Saved Reports, blinks placeholder only on click in empty field, and flows to perspective selection", async () => {
+    const { container } = render(<App />);
     expect(screen.queryByText(/How It Works/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Synthetic simulation/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Saved Reports/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Settings/i)).not.toBeInTheDocument();
     expect(screen.queryByTestId("backend-status-banner")).not.toBeInTheDocument();
 
     const companyInput = screen.getByLabelText(/^Company$/i) as HTMLInputElement;
@@ -390,8 +391,14 @@ describe("Market Mirror Live-Only Frontend", () => {
     expect(companyInput.value).toBe("");
     expect(decisionBox.value).toBe("");
 
-    // Instant live lookup starts on first character ('T')
+    // Before clicking inside empty inputs, caret should NOT blink
+    expect(container.querySelectorAll(".animate-caret-blink").length).toBe(0);
+
+    // Clicking inside empty Company box shows blinking caret right at start
     fireEvent.focus(companyInput);
+    expect(container.querySelectorAll(".animate-caret-blink").length).toBe(1);
+
+    // Instant live lookup starts on first character ('T')
     fireEvent.change(companyInput, { target: { value: "T" } });
     const option = await screen.findByRole("option", { name: /TestCo Corp\./i });
     const logoImg = option.querySelector("img");
@@ -401,7 +408,12 @@ describe("Market Mirror Live-Only Frontend", () => {
     const badge = screen.getByTestId("selected-symbol-badge");
     expect(badge).toHaveTextContent("TEST");
 
+    // Clicking inside empty Decision box shows blinking caret right at start
+    fireEvent.focus(decisionBox);
+    expect(container.querySelectorAll(".animate-caret-blink").length).toBe(1);
+
     fireEvent.change(decisionBox, { target: { value: "Introduce a $29 Pro plan" } });
+    expect(container.querySelectorAll(".animate-caret-blink").length).toBe(0);
     fireEvent.click(screen.getByRole("button", { name: /Continue/i }));
 
     // Stage 1: Animated company data pull -> Stage 2: Perspective selector
@@ -446,7 +458,7 @@ describe("Market Mirror Live-Only Frontend", () => {
     expect(screen.getByLabelText(/^Decision$/i)).toHaveValue("Test subscription pricing update");
   });
 
-  it("shows Waking server state and clear failure UI (Retry + API Keys, zero fallback)", () => {
+  it("shows clean failure UI (Try Again + Edit Decision, zero Settings/API Keys clutter)", () => {
     useMarketMirrorStore.getState().setWaking(12, {
       company_name: "TestCo",
       ticker: "TEST",
@@ -459,41 +471,15 @@ describe("Market Mirror Live-Only Frontend", () => {
     });
     const { rerender } = render(<App />);
     expect(screen.getByTestId("waking-server-panel")).toBeInTheDocument();
-    expect(screen.getByText(/Preparing analysis engine… \(12s\)/i)).toBeInTheDocument();
 
-    useMarketMirrorStore.getState().setFailed("429 quota exceeded on provider");
+    useMarketMirrorStore.getState().setFailed("Temporary service interruption");
     rerender(<App />);
     expect(screen.getByTestId("run-failure-panel")).toBeInTheDocument();
-    expect(screen.getByText(/429 quota exceeded on provider/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Retry Analysis/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /API Keys/i })).toBeInTheDocument();
+    expect(screen.getByText(/Temporary service interruption/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Try Again/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Edit Decision/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /API Keys/i })).not.toBeInTheDocument();
     expect(screen.queryByTestId("verdict-panel")).not.toBeInTheDocument();
-  });
-
-  it("renders Saved Reports and keeps BYOK keys in memory only", async () => {
-    render(<App />);
-
-    // 1. BYOK keys stay in memory only (localStorage only stores anonymous session ID)
-    fireEvent.click(screen.getByRole("button", { name: /API Settings/i }));
-    fireEvent.change(screen.getByPlaceholderText("AIza..."), { target: { value: "AIzaSessionOnlyKey123" } });
-    fireEvent.change(screen.getByPlaceholderText("gsk_..."), { target: { value: "gsk_SessionOnlyKey123" } });
-    fireEvent.change(screen.getByPlaceholderText("sk-..."), { target: { value: "sk-SessionOnlyCompatKey123" } });
-    fireEvent.click(screen.getByRole("button", { name: /Save to Memory/i }));
-
-    await waitFor(() => {
-      const s = useMarketMirrorStore.getState();
-      expect(s.geminiKey).toBe("AIzaSessionOnlyKey123");
-      expect(s.groqKey).toBe("gsk_SessionOnlyKey123");
-      expect(s.compatKey).toBe("sk-SessionOnlyCompatKey123");
-    });
-    const storedValues = Object.values(window.localStorage);
-    expect(storedValues.some((v) => String(v).includes("AIza") || String(v).includes("gsk_") || String(v).includes("sk-"))).toBe(false);
-
-    // 2. Saved Reports screen
-    fireEvent.click(screen.getByRole("button", { name: /Saved Reports/i }));
-    await waitFor(() => {
-      expect(screen.getByText(/TestCo Corp\./i)).toBeInTheDocument();
-    });
   });
 
   it("shows Inconclusive on confirmation failure and re-ranks candidates by objective", () => {

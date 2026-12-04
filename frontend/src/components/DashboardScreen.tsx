@@ -8,11 +8,9 @@ import {
   Compass,
   Download,
   GitCompare,
-  KeyRound,
   Layers,
   PencilLine,
   RefreshCw,
-  Server,
   Sparkles,
   TrendingUp,
   Users,
@@ -110,7 +108,6 @@ export function DashboardScreen() {
   const setSelectingLens = useMarketMirrorStore((s) => s.setSelectingLens);
   const setBackendStatus = useMarketMirrorStore((s) => s.setBackendStatus);
   const editAndRerun = useMarketMirrorStore((s) => s.editAndRerun);
-  const setSettingsModalOpen = useMarketMirrorStore((s) => s.setSettingsModalOpen);
 
   const [exporting, setExporting] = useState(false);
   const [pullTick, setPullTick] = useState(0);
@@ -167,7 +164,26 @@ export function DashboardScreen() {
     if (!runId) return;
     setExporting(true);
     try {
-      const mdText = await downloadRunExport(runId);
+      let mdText = "";
+      if (!runId.startsWith("mm-")) {
+        mdText = await downloadRunExport(runId).catch(() => "");
+      }
+      if (!mdText && displayWinner) {
+        mdText = [
+          `# ${companyName}${ticker ? ` (${ticker})` : ""} — Strategy Brief`,
+          "",
+          `## Decision Evaluated`,
+          scenarioText,
+          "",
+          `## Recommended Strategy: ${displayWinner.label}`,
+          displayWinner.strategy_text,
+          "",
+          `- **Verdict:** ${displayWinner.alignment?.verdict ?? "N/A"} (${displayWinner.alignment?.quadrant ?? ""})`,
+          `- **Customer Score:** ${displayWinner.alignment?.customer_score ?? "N/A"}`,
+          `- **Investor Score:** ${displayWinner.alignment?.investor_score ?? "N/A"}`,
+        ].join("\n");
+      }
+      if (!mdText) return;
       const blob = new Blob([mdText], { type: "text/markdown" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -408,14 +424,6 @@ export function DashboardScreen() {
             </button>
             <button
               type="button"
-              onClick={() => setSettingsModalOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black px-3.5 py-1.5 text-xs font-medium text-zinc-300 hover:border-white/40"
-            >
-              <Server className="h-3.5 w-3.5" />
-              API Settings
-            </button>
-            <button
-              type="button"
               onClick={() => {
                 cancelActiveRunConnection();
                 editAndRerun();
@@ -450,15 +458,7 @@ export function DashboardScreen() {
               className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-zinc-200"
             >
               <RefreshCw className="h-3.5 w-3.5" />
-              Retry Analysis
-            </button>
-            <button
-              type="button"
-              onClick={() => setSettingsModalOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-black px-4 py-2 text-xs font-semibold text-white hover:border-white/50"
-            >
-              <KeyRound className="h-3.5 w-3.5" />
-              API Keys
+              Try Again
             </button>
             <button
               type="button"
@@ -466,7 +466,7 @@ export function DashboardScreen() {
               className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black px-4 py-2 text-xs text-zinc-200 hover:border-white/40"
             >
               <PencilLine className="h-3.5 w-3.5" />
-              Edit and re-run
+              Edit Decision
             </button>
           </div>
         </div>

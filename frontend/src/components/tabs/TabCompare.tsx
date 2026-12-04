@@ -65,7 +65,7 @@ export function TabCompare() {
 
   const handleDownloadBrief = async () => {
     let mdText = "";
-    if (runId) {
+    if (runId && !runId.startsWith("mm-")) {
       try {
         mdText = await downloadRunExport(runId);
       } catch {

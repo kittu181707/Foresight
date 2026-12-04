@@ -102,13 +102,13 @@ export function CompanySymbolInput({
       <div className="relative flex items-center rounded-xl border border-white/15 bg-black transition focus-within:border-white/45">
         <Search className="pointer-events-none ml-3.5 h-4 w-4 shrink-0 text-zinc-500" />
         <div className="relative flex-1">
-          {!companyName && !focused && (
+          {!companyName && focused && (
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 flex items-center px-3 text-sm text-zinc-500"
             >
+              <span className="animate-caret-blink mr-1 inline-block h-4 w-[1.5px] bg-white" />
               <span>Search NASDAQ or NYSE company</span>
-              <span className="animate-caret-blink ml-1 inline-block h-4 w-[1.5px] bg-zinc-400" />
             </div>
           )}
           <input
@@ -127,8 +127,10 @@ export function CompanySymbolInput({
               setOpen(val.trim().length >= 1);
             }}
             onKeyDown={handleKeyDown}
-            placeholder={focused ? "Search company name or ticker..." : ""}
-            className="w-full bg-transparent px-3 py-3 text-sm text-white placeholder:text-zinc-600 focus:outline-none"
+            placeholder={focused ? "" : "Search NASDAQ or NYSE company"}
+            className={`w-full bg-transparent px-3 py-3 text-sm text-white placeholder:text-zinc-500 focus:outline-none ${
+              !companyName && focused ? "caret-transparent" : ""
+            }`}
           />
         </div>
         {ticker && (

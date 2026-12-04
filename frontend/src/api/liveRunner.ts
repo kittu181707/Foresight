@@ -4,7 +4,7 @@ import {
   fetchRunCompare,
   getApiBase,
   getStreamUrl,
-  isBackendConfiguredForHost,
+  runServerlessAnalyze,
   waitForServerWakeup,
   type BYOKHeaders,
 } from "./client";
@@ -59,16 +59,32 @@ export async function runLiveSimulation(
   const store = useMarketMirrorStore.getState();
   cancelActiveRunConnection();
 
-  if (!isBackendConfiguredForHost()) {
-    store.setWaking(0, req);
-    store.setFailed(
-      "Live backend API URL is not configured for this host. Configure your backend API URL in Settings before launching a run."
-    );
+  const quickHealth = await checkBackendHealth(getApiBase(), 4500);
+
+  // If Vercel serverless API is answering on same origin, run directly via /api/analyze
+  if (quickHealth.ok && quickHealth.runtime === "vercel-serverless") {
+    store.startNewRunState({
+      runId: `mm-${Date.now().toString(36)}`,
+      req,
+      mode: req.mode,
+      optimizeFor: req.optimize_for,
+      companyName: req.company_name,
+      ticker: req.ticker?.trim().toUpperCase() || null,
+      scenarioText: req.scenario_text,
+      userConstraint: req.user_constraint || "",
+    });
+    try {
+      const { detail, compare } = await runServerlessAnalyze(req);
+      useMarketMirrorStore.getState().hydrateLoadedRun(detail, compare);
+    } catch (err) {
+      useMarketMirrorStore
+        .getState()
+        .setFailed(err instanceof Error ? err.message : "Analysis could not complete.");
+    }
     return;
   }
 
-  // Wake up sleeping/cold-starting server (free-tier Render containers take ~30-50s)
-  const quickHealth = await checkBackendHealth(getApiBase(), 3500);
+  // External FastAPI backend: wake up sleeping container if needed
   if (!quickHealth.ok) {
     activeWakeController = new AbortController();
     store.setWaking(0, req);
@@ -86,7 +102,7 @@ export async function runLiveSimulation(
     activeWakeController = null;
     if (!wake.ready) {
       store.setBackendStatus("unreachable");
-      store.setFailed(wake.reason || "Server failed to wake up within timeout.");
+      store.setFailed(wake.reason || "Unable to reach the analysis service. Please try again.");
       return;
     }
     store.setBackendStatus("connected");
@@ -96,7 +112,7 @@ export async function runLiveSimulation(
   try {
     created = await createLiveRun(req, byok);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : "Failed to start live analysis";
+    const msg = err instanceof Error ? err.message : "Failed to start analysis";
     store.setWaking(0, req);
     store.setFailed(msg);
     return;

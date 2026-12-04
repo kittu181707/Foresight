@@ -76,13 +76,13 @@ export function LandingScreen() {
             Decision
           </label>
           <div className="relative rounded-xl border border-white/15 bg-black transition focus-within:border-white/45">
-            {!scenarioText && !decisionFocused && (
+            {!scenarioText && decisionFocused && (
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-x-3.5 top-3 flex items-center text-sm text-zinc-500"
               >
+                <span className="animate-caret-blink mr-1 inline-block h-4 w-[1.5px] bg-white" />
                 <span>Describe a pricing, packaging, or tier change</span>
-                <span className="animate-caret-blink ml-1 inline-block h-4 w-[1.5px] bg-zinc-400" />
               </div>
             )}
             <textarea
@@ -99,8 +99,10 @@ export function LandingScreen() {
                   e.currentTarget.form?.requestSubmit();
                 }
               }}
-              placeholder={decisionFocused ? "e.g. Increase core subscription pricing by 15% while keeping annual plan discounts..." : ""}
-              className="w-full resize-none bg-transparent px-3.5 py-3 text-sm text-white placeholder:text-zinc-600 focus:outline-none"
+              placeholder={decisionFocused ? "" : "Describe a pricing, packaging, or tier change"}
+              className={`w-full resize-none bg-transparent px-3.5 py-3 text-sm text-white placeholder:text-zinc-500 focus:outline-none ${
+                !scenarioText && decisionFocused ? "caret-transparent" : ""
+              }`}
             />
           </div>
         </div>
