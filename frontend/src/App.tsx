@@ -1,4 +1,3 @@
-import { PlusCircle } from "lucide-react";
 import { cancelActiveRunConnection } from "./api/liveRunner";
 import { BYOKModal } from "./components/BYOKModal";
 import { DashboardScreen } from "./components/DashboardScreen";
@@ -26,13 +25,13 @@ export function App() {
         <header className="review-masthead mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 pt-6 sm:px-6">
             <button
               type="button"
+              aria-label="Market Mirror home"
               onClick={goHome}
               className="group flex items-center gap-2.5 text-left transition hover:opacity-90"
             >
               <MarketMirrorLogo />
               <span className="landing-wordmark">Market Mirror</span>
             </button>
-            <button type="button" onClick={goHome} className="review-action"><PlusCircle size={14} /> New Analysis</button>
         </header>
       )}
 

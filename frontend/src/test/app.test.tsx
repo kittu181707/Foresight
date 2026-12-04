@@ -643,9 +643,14 @@ describe("Market Mirror Live-Only Frontend", () => {
       sales_sources: [{ title: "iPhone category net sales", url: "https://www.apple.com/newsroom/", snippet: "Apple reports category sales, with no breakout by model." }],
     }));
     expect(await screen.findByRole("heading", { name: "What we found" })).toBeInTheDocument();
-    expect(screen.getByText("Starts at $1,199.00 USD.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "iPhone category net sales" })).toBeInTheDocument();
+    expect(screen.getByText(/Starts at \$1,199\.00 USD/)).toBeInTheDocument();
+    expect(screen.getByText(/Apple reports category sales/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Source: iPhone category net sales" })).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Research pages" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^(Edit|New Analysis)$/i })).not.toBeInTheDocument();
     expect(send).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Market Mirror home" }));
+    expect(screen.getByRole("textbox", { name: "Decision" })).toHaveValue("Increase iPhone 18 Pro base price to $1500");
   });
 
   it("waits for the FastAPI health response instead of accepting the old Vercel response", async () => {

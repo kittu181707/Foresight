@@ -16,6 +16,7 @@ import httpx
 from app.schemas import Citation, DecisionResearchPreview, DecisionResearchRequest, FinancialBaseline
 from app.tools.apple import iphone_family, iphone_prices, iphone_sales
 from app.tools.market import fetch_fundamentals
+from app.tools.public_evidence import publisher_excerpt, spotify_prices, spotify_subscribers
 from app.tools.search import web_search
 
 logger = logging.getLogger(__name__)
@@ -132,7 +133,11 @@ async def _search_sources(
     query = f'"{company}" {keywords or subject} {purpose}'
     results = await asyncio.gather(web_search(query, 10), _recent_headlines(client, query), return_exceptions=True)
     citations = [citation for result in results if isinstance(result, list) for citation in result]
-    return _rank_sources(citations, company, focus, sales=sales)
+    ranked = _rank_sources(citations, company, focus, sales=sales)
+    company_words = set(re.findall(r"[^\W_]+", company.casefold()))
+    signal = _SALES_SIGNAL if sales else _PRICE_SIGNAL
+    enriched = await asyncio.gather(*(publisher_excerpt(client, source, company_words, focus, signal) for source in ranked))
+    return sorted(enriched, key=lambda source: source.snippet.startswith("Published headline"))
 
 
 async def fetch_decision_research(request: DecisionResearchRequest) -> DecisionResearchPreview:
@@ -143,6 +148,9 @@ async def fetch_decision_research(request: DecisionResearchRequest) -> DecisionR
     family = iphone_family(request.scenario_text) if apple else None
     short_company = _COMPANY_SUFFIX.sub("", company) or company
     subject, focus = _search_focus(short_company, request.scenario_text)
+    spotify = (ticker.upper().split(":")[-1] == "SPOT" or short_company.casefold() == "spotify") and bool(
+        re.search(r"\b(?:premium|subscription|plan|tier)\b", request.scenario_text, re.I)
+    )
 
     async def financials() -> FinancialBaseline | None:
         if not ticker:
@@ -150,18 +158,23 @@ async def fetch_decision_research(request: DecisionResearchRequest) -> DecisionR
         return await fetch_fundamentals(ticker)
 
     async with httpx.AsyncClient(timeout=5.0, follow_redirects=False) as client:
-        product_task = iphone_prices(client, family) if family else _search_sources(client, short_company, subject, focus)
-        sales_task = iphone_sales(client) if family else _search_sources(client, short_company, subject, focus, sales=True)
+        if family:
+            product_task, sales_task = iphone_prices(client, family), iphone_sales(client)
+        elif spotify:
+            product_task, sales_task = spotify_prices(client, request.scenario_text), spotify_subscribers(client)
+        else:
+            product_task = _search_sources(client, short_company, subject, focus)
+            sales_task = _search_sources(client, short_company, subject, focus, sales=True)
         products, sales, baseline = await asyncio.gather(
             _bounded("product and pricing", product_task),
             _bounded("sales and earnings", sales_task),
             _bounded("market figures", financials()),
         )
 
-    products = _web_citations(products or [], distinct_titles=bool(family))
+    products = _web_citations(products or [], distinct_titles=bool(family or spotify))
     product_urls = {source.url for source in products}
     sales = [source for source in _web_citations(sales or []) if source.url not in product_urls]
-    if not family and (products or sales):
+    if not family and not spotify and (products or sales):
         notes.append("Search results are source leads. Check the linked publisher before treating an excerpt or headline as verified pricing or sales.")
     if not products:
         notes.append("No current product prices were verified from the sources checked. The price in your decision is a proposal.")
