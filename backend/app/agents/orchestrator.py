@@ -206,6 +206,17 @@ async def execute_run(
         phase_timings_sec: dict[str, float] = {}
         run_t0 = time.perf_counter()
 
+        def run_summary() -> dict[str, Any]:
+            phase_timings_sec["total_wall_clock_sec"] = round(time.perf_counter() - run_t0, 2)
+            summary = {**llm.budget.summary(), "phase_timings_sec": phase_timings_sec}
+            if isinstance(llm, LLMRouter):
+                summary.update(
+                    calls_per_provider=dict(llm.provider_calls),
+                    failover_count=llm.failover_count,
+                    rate_limit_hits=llm.rate_limit_hits,
+                )
+            return summary
+
         try:
             # 1. Researcher
             if not llm.budget.has_budget(min_calls=1, min_seconds=3.0):
@@ -602,8 +613,7 @@ async def execute_run(
                 if constraint_warning:
                     await emit("warning", {"agent": "Orchestrator", "message": constraint_warning})
 
-            phase_timings_sec["total_wall_clock_sec"] = round(time.perf_counter() - run_t0, 2)
-            budget_summary = {**llm.budget.summary(), "phase_timings_sec": phase_timings_sec}
+            budget_summary = run_summary()
             await db.execute(
                 "UPDATE runs SET status = ?, budget_summary_json = ?, confirmation_json = ?, constraint_warning = ? WHERE id = ?",
                 (
@@ -662,7 +672,7 @@ async def execute_run(
                     elif partial_winner.constraint_status == "unverified":
                         constraint_warning = "Winner's constraint could not be verified"
 
-            budget_summary = llm.budget.summary()
+            budget_summary = run_summary()
             await db.execute(
                 "UPDATE runs SET status = ?, budget_summary_json = ?, constraint_warning = ?, error_message = ? WHERE id = ?",
                 ("completed", json.dumps(budget_summary), constraint_warning, msg, run_id),
@@ -690,7 +700,10 @@ async def execute_run(
 
         except Exception as exc:
             err_msg = scrub_secrets(str(exc))
-            await db.execute("UPDATE runs SET status = ?, error_message = ? WHERE id = ?", ("failed", err_msg, run_id))
+            await db.execute(
+                "UPDATE runs SET status = ?, error_message = ?, budget_summary_json = ? WHERE id = ?",
+                ("failed", err_msg, json.dumps(run_summary()), run_id),
+            )
             await emit("error", {"run_id": run_id, "message": err_msg})
             raise
 

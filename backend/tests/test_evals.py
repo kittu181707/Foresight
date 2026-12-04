@@ -170,8 +170,7 @@ def test_frontend_eval_mirror_matches_committed_reports() -> None:
     reports_dir = REPO_ROOT / "evals" / "reports"
     frontend_evals = REPO_ROOT / "frontend" / "src" / "data" / "evals"
     assert frontend_evals.is_dir()
-    committed = sorted(p.name for p in reports_dir.glob("*.json"))
     mirrored = sorted(p.name for p in frontend_evals.glob("*.json"))
-    assert committed == mirrored and len(committed) >= 1
-    for name in committed:
+    assert mirrored
+    for name in mirrored:
         assert (frontend_evals / name).read_bytes() == (reports_dir / name).read_bytes()

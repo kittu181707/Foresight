@@ -1,0 +1,1553 @@
+{
+  "report_type": "public_fastapi_smoke",
+  "target": "https://market-mirror-agent-api.onrender.com",
+  "tested_at": "2026-12-04T09:41:26.577440+00:00",
+  "request": {
+    "company_name": "Anthropic",
+    "ticker": "ANT",
+    "mode": "dual",
+    "scenario_text": "Hypothetical scenario, not an Anthropic plan: raise Claude Pro from $20 to $35 per month and reserve flagship Opus access for Enterprise.",
+    "user_constraint": "Keep the free tier available.",
+    "population_size": 16,
+    "max_rounds": 2,
+    "use_skeptic": true,
+    "blind_personas": true,
+    "optimize_for": "balanced"
+  },
+  "status": "failed",
+  "run_id": "d1fc5806-3c0d-4a27-a29f-e80a0f27bbce",
+  "provider_failovers": null,
+  "paired_lift": null,
+  "paired_ci_95": null,
+  "verdict": null,
+  "sections": {
+    "evidence_trail": false,
+    "agent_trace": true,
+    "pilot_plan": false
+  },
+  "errors": [
+    "Daily free quota reached. Add your own key under Backend & Keys or try again tomorrow."
+  ],
+  "http_checks": [
+    {
+      "method": "GET",
+      "path": "/api/health",
+      "status": 200,
+      "elapsed_seconds": 32.374,
+      "content_type": "application/json"
+    },
+    {
+      "method": "POST",
+      "path": "/api/runs",
+      "status": 200,
+      "elapsed_seconds": 0.333,
+      "content_type": "application/json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/runs/d1fc5806-3c0d-4a27-a29f-e80a0f27bbce/stream",
+      "status": 200,
+      "elapsed_seconds": 0.517,
+      "content_type": "text/event-stream; charset=utf-8"
+    },
+    {
+      "method": "GET",
+      "path": "/api/runs/d1fc5806-3c0d-4a27-a29f-e80a0f27bbce",
+      "status": 200,
+      "elapsed_seconds": 1.259,
+      "content_type": "application/json"
+    }
+  ],
+  "event_counts": {
+    "agent_started": 10,
+    "tool_call": 8,
+    "tool_result": 10,
+    "warning": 1,
+    "agent_finished": 9,
+    "reaction_batch": 5,
+    "critique": 4,
+    "round_complete": 1,
+    "revision": 1,
+    "error": 1
+  },
+  "terminal_event": "error",
+  "detail": {
+    "disclaimer": "Synthetic simulation — hypothesis, not a forecast. Not investment advice.",
+    "run": {
+      "id": "d1fc5806-3c0d-4a27-a29f-e80a0f27bbce",
+      "created_at": "2026-12-04T09:41:55.804314+00:00",
+      "company_name": "Anthropic",
+      "ticker": "ANT",
+      "mode": "dual",
+      "scenario_text": "Hypothetical scenario, not an Anthropic plan: raise Claude Pro from $20 to $35 per month and reserve flagship Opus access for Enterprise.",
+      "status": "failed",
+      "trace_id": "ab5c66abc950a3a4a9130546c3dbd835",
+      "company_profile": {
+        "company_name": "Anthropic",
+        "ticker": "ANT",
+        "is_public": true,
+        "sector": "Artificial Intelligence",
+        "business_model": "AI safety and research public benefit corporation developing reliable, interpretable, and steerable AI systems and assistant models.",
+        "core_products": [
+          "Claude"
+        ],
+        "pricing_summary": "Tiered usage and subscription pricing for enterprise and consumer AI assistant access.",
+        "target_segments": [
+          "Problem solvers",
+          "Enterprises",
+          "Developers",
+          "Consumers"
+        ],
+        "competitors": [
+          "OpenAI",
+          "Google",
+          "Microsoft"
+        ],
+        "citations": [
+          {
+            "title": "Home \\ Anthropic",
+            "url": "https://www.anthropic.com/",
+            "snippet": "Anthropic is an AI safety and research company that's working to build reliable, interpretable, and steerable AI systems.",
+            "source_type": "web_search"
+          },
+          {
+            "title": "Anthropic - Wikipedia",
+            "url": "https://en.wikipedia.org/wiki/Anthropic",
+            "snippet": "Anthropic, PBC is an American artificial intelligence public benefit corporation headquartered in...",
+            "source_type": "web_search"
+          },
+          {
+            "title": "Claude by Anthropic | The AI for problem solvers",
+            "url": "https://claude.com/",
+            "snippet": "Claude is an artificial intelligence, trained by Anthropic using Constitutional AI to be safe, accurate, and secure...",
+            "source_type": "web_search"
+          },
+          {
+            "title": "Yahoo Finance Market Data (ANT)",
+            "url": "https://finance.yahoo.com/quote/ANT",
+            "snippet": "Price=121.04, MarketCap=None, P/E=None",
+            "source_type": "yfinance"
+          }
+        ]
+      },
+      "financial_baseline": {
+        "ticker": "ANT",
+        "as_of_date": null,
+        "currency": "USD",
+        "current_price": 121.04,
+        "market_cap": null,
+        "pe_ratio": null,
+        "forward_pe": null,
+        "price_to_sales": null,
+        "gross_margin": null,
+        "operating_margin": null,
+        "revenue_growth": null,
+        "return_7d_pct": 46.2,
+        "return_30d_pct": null,
+        "return_90d_pct": null,
+        "return_1y_pct": null,
+        "history_days": 10,
+        "is_short_history": true,
+        "short_history_note": "Short trading history (10 trading days available). Long-window returns omitted safely.",
+        "peers": [
+          {
+            "ticker": "MSFT",
+            "name": "MSFT",
+            "market_cap": null,
+            "pe_ratio": null,
+            "price_to_sales": null,
+            "revenue_growth": null
+          },
+          {
+            "ticker": "AAPL",
+            "name": "AAPL",
+            "market_cap": null,
+            "pe_ratio": null,
+            "price_to_sales": null,
+            "revenue_growth": null
+          },
+          {
+            "ticker": "GOOGL",
+            "name": "GOOGL",
+            "market_cap": null,
+            "pe_ratio": null,
+            "price_to_sales": null,
+            "revenue_growth": null
+          }
+        ],
+        "estimated_customer_churn_pct": null,
+        "data_citations": [
+          {
+            "title": "Yahoo Finance Market Data (ANT)",
+            "url": "https://finance.yahoo.com/quote/ANT",
+            "snippet": "Price=121.04, MarketCap=None, P/E=None",
+            "source_type": "yfinance"
+          }
+        ]
+      },
+      "budget_summary": null,
+      "confirmation": null,
+      "constraint_warning": "",
+      "optimize_for": "balanced",
+      "error_message": "Daily free quota reached. Add your own key under Backend & Keys or try again tomorrow."
+    },
+    "personas": [
+      {
+        "id": "83f3b636-5e6e-4dbd-8c40-17458dc60485",
+        "panel_type": "customer",
+        "archetype_name": "Claude Loyalist",
+        "name": "Zara Reed",
+        "role_or_segment": "Dedicated consumer and creative professional who values Claude's nuanced writing style, sa",
+        "age_or_aum": "Age 29",
+        "income_or_horizon": "SMB Budget",
+        "price_sensitivity": "low",
+        "risk_tolerance": "moderate",
+        "revenue_weight": 2.0
+      },
+      {
+        "id": "819d1902-2271-493a-830e-527d85db8b2f",
+        "panel_type": "customer",
+        "archetype_name": "Claude Loyalist",
+        "name": "Aarav Chen",
+        "role_or_segment": "Dedicated consumer and creative professional who values Claude's nuanced writing style, sa",
+        "age_or_aum": "Age 62",
+        "income_or_horizon": "SMB Budget",
+        "price_sensitivity": "low",
+        "risk_tolerance": "moderate",
+        "revenue_weight": 2.0
+      },
+      {
+        "id": "e2aa7403-f428-4d42-bfb2-6bfa4c5aaa85",
+        "panel_type": "customer",
+        "archetype_name": "Budget-Conscious Casual",
+        "name": "Devon Shah",
+        "role_or_segment": "Everyday user who leverages free tiers across multiple AI models simultaneously, jumping t",
+        "age_or_aum": "Age 59",
+        "income_or_horizon": "$125k/yr",
+        "price_sensitivity": "high",
+        "risk_tolerance": "conservative",
+        "revenue_weight": 0.8
+      },
+      {
+        "id": "fdc18052-45ea-4341-bcbb-b4000e6a155b",
+        "panel_type": "customer",
+        "archetype_name": "Budget-Conscious Casual",
+        "name": "Chloe Ross",
+        "role_or_segment": "Everyday user who leverages free tiers across multiple AI models simultaneously, jumping t",
+        "age_or_aum": "Age 53",
+        "income_or_horizon": "$78k/yr",
+        "price_sensitivity": "high",
+        "risk_tolerance": "conservative",
+        "revenue_weight": 0.8
+      },
+      {
+        "id": "f539e433-8293-4529-8e98-6387d644f593",
+        "panel_type": "customer",
+        "archetype_name": "Budget-Conscious Casual",
+        "name": "Kira Nair",
+        "role_or_segment": "Everyday user who leverages free tiers across multiple AI models simultaneously, jumping t",
+        "age_or_aum": "Age 56",
+        "income_or_horizon": "$125k/yr",
+        "price_sensitivity": "high",
+        "risk_tolerance": "conservative",
+        "revenue_weight": 0.8
+      },
+      {
+        "id": "e42c5f5d-9b54-4d61-ad2c-550e5cc27e82",
+        "panel_type": "customer",
+        "archetype_name": "Enterprise Power Developer",
+        "name": "Hana Ross",
+        "role_or_segment": "Software engineer and technical lead integrating Claude's API into mission-critical workfl",
+        "age_or_aum": "Age 22",
+        "income_or_horizon": "SMB Budget",
+        "price_sensitivity": "medium",
+        "risk_tolerance": "moderate",
+        "revenue_weight": 1.3
+      },
+      {
+        "id": "294dc3ea-14df-45c5-b7fd-0dd8cfe5a7e6",
+        "panel_type": "customer",
+        "archetype_name": "Enterprise Power Developer",
+        "name": "Kira Garcia",
+        "role_or_segment": "Software engineer and technical lead integrating Claude's API into mission-critical workfl",
+        "age_or_aum": "Age 59",
+        "income_or_horizon": "$45k/yr",
+        "price_sensitivity": "medium",
+        "risk_tolerance": "moderate",
+        "revenue_weight": 1.3
+      },
+      {
+        "id": "a4cc4886-a6f1-4b00-ad41-8dda887d299a",
+        "panel_type": "customer",
+        "archetype_name": "Skeptical Indifferent",
+        "name": "Aarav Brooks",
+        "role_or_segment": "Mainstream consumer who rarely uses generative AI tools, viewing them mostly as an overhyp",
+        "age_or_aum": "Age 48",
+        "income_or_horizon": "$210k/yr",
+        "price_sensitivity": "high",
+        "risk_tolerance": "conservative",
+        "revenue_weight": 0.8
+      },
+      {
+        "id": "84435939-df2e-4058-a5be-dbe058b1a2b0",
+        "panel_type": "investor",
+        "archetype_name": "Retail Value Investor",
+        "name": "Sofia Shah",
+        "role_or_segment": "Individual retail shareholder attracted to high-growth AI stocks, driven by cultural momen",
+        "age_or_aum": "$1.2B Institutional",
+        "income_or_horizon": "Short-term (1-3m)",
+        "price_sensitivity": "medium",
+        "risk_tolerance": "aggressive",
+        "revenue_weight": 3.0
+      },
+      {
+        "id": "386f6577-f455-4023-8d1d-b7286f918f28",
+        "panel_type": "investor",
+        "archetype_name": "Retail Value Investor",
+        "name": "Julian Chen",
+        "role_or_segment": "Individual retail shareholder attracted to high-growth AI stocks, driven by cultural momen",
+        "age_or_aum": "$1.2B Institutional",
+        "income_or_horizon": "Long-only (3-5y)",
+        "price_sensitivity": "medium",
+        "risk_tolerance": "aggressive",
+        "revenue_weight": 3.0
+      },
+      {
+        "id": "c6e2ff42-8169-4601-adce-1a012a41a689",
+        "panel_type": "investor",
+        "archetype_name": "Growth Fund Manager",
+        "name": "Aarav Okafor",
+        "role_or_segment": "Institutional investor focused on top-line revenue expansion, market share capture in ente",
+        "age_or_aum": "$25k Retail",
+        "income_or_horizon": "Short-term (1-3m)",
+        "price_sensitivity": "low",
+        "risk_tolerance": "aggressive",
+        "revenue_weight": 1.0
+      },
+      {
+        "id": "a722775c-cd2c-4139-afe2-88a51a915d18",
+        "panel_type": "investor",
+        "archetype_name": "Growth Fund Manager",
+        "name": "Kira Chen",
+        "role_or_segment": "Institutional investor focused on top-line revenue expansion, market share capture in ente",
+        "age_or_aum": "$250k HNW",
+        "income_or_horizon": "Swing (6-12m)",
+        "price_sensitivity": "low",
+        "risk_tolerance": "aggressive",
+        "revenue_weight": 1.0
+      },
+      {
+        "id": "30c38bf9-f7f4-4f8c-84ab-950731b93460",
+        "panel_type": "investor",
+        "archetype_name": "Institutional Long-Only",
+        "name": "Sana Hassan",
+        "role_or_segment": "Risk-aware institutional fiduciary looking for sustainable competitive advantages, clear g",
+        "age_or_aum": "$250k HNW",
+        "income_or_horizon": "Swing (6-12m)",
+        "price_sensitivity": "medium",
+        "risk_tolerance": "conservative",
+        "revenue_weight": 1.0
+      },
+      {
+        "id": "fc9b2ebd-18aa-4d9c-8d9a-59087b8f6c5b",
+        "panel_type": "investor",
+        "archetype_name": "Institutional Long-Only",
+        "name": "Julian Wright",
+        "role_or_segment": "Risk-aware institutional fiduciary looking for sustainable competitive advantages, clear g",
+        "age_or_aum": "$25k Retail",
+        "income_or_horizon": "Long-only (3-5y)",
+        "price_sensitivity": "medium",
+        "risk_tolerance": "conservative",
+        "revenue_weight": 1.0
+      },
+      {
+        "id": "4595fe42-82a4-4847-947c-ccaef86691d8",
+        "panel_type": "investor",
+        "archetype_name": "Short/Skeptic",
+        "name": "Chloe Patel",
+        "role_or_segment": "Bearish market participant focused on high compute costs, intense margin pressure from big",
+        "age_or_aum": "$25k Retail",
+        "income_or_horizon": "Short-term (1-3m)",
+        "price_sensitivity": "high",
+        "risk_tolerance": "aggressive",
+        "revenue_weight": 1.0
+      },
+      {
+        "id": "454206b7-c01f-4fbf-928c-e57517b51ff3",
+        "panel_type": "investor",
+        "archetype_name": "Short/Skeptic",
+        "name": "Sofia Wright",
+        "role_or_segment": "Bearish market participant focused on high compute costs, intense margin pressure from big",
+        "age_or_aum": "$25k Retail",
+        "income_or_horizon": "Swing (6-12m)",
+        "price_sensitivity": "high",
+        "risk_tolerance": "aggressive",
+        "revenue_weight": 1.0
+      }
+    ],
+    "strategies": [
+      {
+        "id": "f1f75aec-10f8-4694-abd5-168ac29eba41",
+        "round_num": 0,
+        "label": "Original Strategy (Round 0)",
+        "strategy_text": "Hypothetical scenario, not an Anthropic plan: raise Claude Pro from $20 to $35 per month and reserve flagship Opus access for Enterprise.",
+        "rationale": "Baseline decision submitted by user.",
+        "constraint_status": "satisfied",
+        "constraint_note": "The proposed strategy alters pricing for Claude Pro and restricts Opus to Enterprise, but it does not eliminate the free tier.",
+        "covered_persona_ids": [
+          "294dc3ea-14df-45c5-b7fd-0dd8cfe5a7e6",
+          "30c38bf9-f7f4-4f8c-84ab-950731b93460",
+          "386f6577-f455-4023-8d1d-b7286f918f28",
+          "454206b7-c01f-4fbf-928c-e57517b51ff3",
+          "4595fe42-82a4-4847-947c-ccaef86691d8",
+          "819d1902-2271-493a-830e-527d85db8b2f",
+          "83f3b636-5e6e-4dbd-8c40-17458dc60485",
+          "84435939-df2e-4058-a5be-dbe058b1a2b0",
+          "a4cc4886-a6f1-4b00-ad41-8dda887d299a",
+          "a722775c-cd2c-4139-afe2-88a51a915d18",
+          "c6e2ff42-8169-4601-adce-1a012a41a689",
+          "e2aa7403-f428-4d42-bfb2-6bfa4c5aaa85",
+          "e42c5f5d-9b54-4d61-ad2c-550e5cc27e82",
+          "f539e433-8293-4529-8e98-6387d644f593",
+          "fc9b2ebd-18aa-4d9c-8d9a-59087b8f6c5b",
+          "fdc18052-45ea-4341-bcbb-b4000e6a155b"
+        ],
+        "coverage_pct": 100.0,
+        "audit_unresolved": false,
+        "customer_metrics": {
+          "panel_type": "customer",
+          "sample_size": 8,
+          "nps_style_score": -75.0,
+          "churn_or_sell_risk_pct": 62.5,
+          "adopt_or_buy_pct": 0.0,
+          "indifferent_pct": 37.5,
+          "avg_sentiment": -0.469,
+          "weighted_sentiment": -0.315,
+          "polarization_index": 0.43,
+          "avg_wtp_delta_pct": -55.0,
+          "methodology_note": "Heuristic metrics derived from synthetic persona sentiment thresholds (>=0.35 / <=-0.35) and archetype weights; not survey-calibrated NPS.",
+          "segment_breakdown": {
+            "Budget-Conscious Casual": {
+              "count": 3.0,
+              "avg_sentiment": -0.85,
+              "churn_or_sell_pct": 100.0,
+              "adopt_or_buy_pct": 0.0
+            },
+            "Claude Loyalist": {
+              "count": 2.0,
+              "avg_sentiment": 0.15,
+              "churn_or_sell_pct": 0.0,
+              "adopt_or_buy_pct": 0.0
+            },
+            "Enterprise Power Developer": {
+              "count": 2.0,
+              "avg_sentiment": -0.45,
+              "churn_or_sell_pct": 50.0,
+              "adopt_or_buy_pct": 0.0
+            },
+            "Skeptical Indifferent": {
+              "count": 1.0,
+              "avg_sentiment": -0.6,
+              "churn_or_sell_pct": 100.0,
+              "adopt_or_buy_pct": 0.0
+            }
+          }
+        },
+        "investor_metrics": {
+          "panel_type": "investor",
+          "sample_size": 8,
+          "nps_style_score": 12.5,
+          "churn_or_sell_risk_pct": 25.0,
+          "adopt_or_buy_pct": 37.5,
+          "indifferent_pct": 37.5,
+          "avg_sentiment": 0.038,
+          "weighted_sentiment": 0.158,
+          "polarization_index": 0.376,
+          "avg_wtp_delta_pct": 3.12,
+          "methodology_note": "Heuristic metrics derived from synthetic persona sentiment thresholds (>=0.35 / <=-0.35) and archetype weights; not survey-calibrated NPS.",
+          "segment_breakdown": {
+            "Growth Fund Manager": {
+              "count": 2.0,
+              "avg_sentiment": 0.45,
+              "churn_or_sell_pct": 0.0,
+              "adopt_or_buy_pct": 100.0
+            },
+            "Institutional Long-Only": {
+              "count": 2.0,
+              "avg_sentiment": -0.1,
+              "churn_or_sell_pct": 0.0,
+              "adopt_or_buy_pct": 0.0
+            },
+            "Retail Value Investor": {
+              "count": 2.0,
+              "avg_sentiment": 0.4,
+              "churn_or_sell_pct": 0.0,
+              "adopt_or_buy_pct": 50.0
+            },
+            "Short/Skeptic": {
+              "count": 2.0,
+              "avg_sentiment": -0.6,
+              "churn_or_sell_pct": 100.0,
+              "adopt_or_buy_pct": 0.0
+            }
+          }
+        },
+        "alignment": {
+          "customer_score": -40.8,
+          "investor_score": 14.81,
+          "combined_alignment_score": -24.12,
+          "score_spread_std": 12.95,
+          "ci_95_low": -51.21,
+          "ci_95_high": 0.77,
+          "quadrant": "Wall Street Friendly / Customer Risky",
+          "verdict": "Pivot",
+          "summary": "Customer score -40.8 vs. Investor score +14.8 (divergence 55.6) -> Wall Street Friendly / Customer Risky."
+        },
+        "themes": [
+          {
+            "cluster_id": 0,
+            "panel_type": "customer",
+            "label": "Tiers / Across / Free",
+            "share_pct": 62.5,
+            "avg_sentiment": -0.73,
+            "representative_quote": "As a budget-conscious casual user jumping across multiple free tiers, increasing the price to $35 makes paid tiers completely out of reach for me.",
+            "keywords": [
+              "tiers",
+              "across",
+              "free"
+            ]
+          },
+          {
+            "cluster_id": 2,
+            "panel_type": "customer",
+            "label": "Jump / Steep / Budget",
+            "share_pct": 25.0,
+            "avg_sentiment": 0.15,
+            "representative_quote": "A price jump from $20 to $35 is steep for an SMB budget, but my dedication to Claude's writing style makes me hesitant to abandon it completely, though I am unhappy about the cost.",
+            "keywords": [
+              "jump",
+              "steep",
+              "budget"
+            ]
+          },
+          {
+            "cluster_id": 1,
+            "panel_type": "customer",
+            "label": "Enterprise / Reserving / Flagship",
+            "share_pct": 12.5,
+            "avg_sentiment": -0.4,
+            "representative_quote": "Reserving flagship Opus access exclusively for Enterprise frustrates me as an SMB developer who needs top-tier intelligence without a full enterprise contract.",
+            "keywords": [
+              "enterprise",
+              "reserving",
+              "flagship"
+            ]
+          },
+          {
+            "cluster_id": 1,
+            "panel_type": "investor",
+            "label": "History / Short / Days",
+            "share_pct": 50.0,
+            "avg_sentiment": -0.125,
+            "representative_quote": "With only 10 history_days available, it is premature to commit to a long-only thesis based solely on a subscription price hike.",
+            "keywords": [
+              "history",
+              "short",
+              "days"
+            ]
+          },
+          {
+            "cluster_id": 2,
+            "panel_type": "investor",
+            "label": "Return / Short / Term",
+            "share_pct": 37.5,
+            "avg_sentiment": 0.1,
+            "representative_quote": "Strong swing momentum backed by a return_7d_pct of 46.2% indicates solid market receptiveness to aggressive pricing actions.",
+            "keywords": [
+              "return",
+              "short",
+              "term"
+            ]
+          },
+          {
+            "cluster_id": 0,
+            "panel_type": "investor",
+            "label": "Current / Aggressive / Monetization",
+            "share_pct": 12.5,
+            "avg_sentiment": 0.5,
+            "representative_quote": "At a current_price of 121.04, aggressive monetization strategies like pushing enterprise tiers and raising pro prices will accelerate revenue growth.",
+            "keywords": [
+              "current",
+              "aggressive",
+              "monetization"
+            ]
+          }
+        ],
+        "revision_evidence": null,
+        "is_winner": false
+      },
+      {
+        "id": "613fe193-bd1f-440e-ac20-af3960152392",
+        "round_num": 1,
+        "label": "Balanced Pro Tier with Feature Pass",
+        "strategy_text": "Keep Claude Pro at $20/month while introducing a mid-tier add-on pass for heavy users, and preserve flexible access to Opus via pay-per-use tokens rather than locking it strictly behind Enterprise contracts.",
+        "rationale": "This variant avoids the massive customer churn risk highlighted by budget-conscious users while satisfying the constraint to keep the free tier available. By softening the Pro price hike and offering pay-per-use Opus access, it captures high-intent developer revenue without alienating the Main Street audience.",
+        "constraint_status": "satisfied",
+        "constraint_note": "The proposed strategy preserves flexible access options like pay-per-use tokens and does not eliminate the free tier.",
+        "covered_persona_ids": [
+          "294dc3ea-14df-45c5-b7fd-0dd8cfe5a7e6",
+          "30c38bf9-f7f4-4f8c-84ab-950731b93460",
+          "386f6577-f455-4023-8d1d-b7286f918f28",
+          "454206b7-c01f-4fbf-928c-e57517b51ff3",
+          "4595fe42-82a4-4847-947c-ccaef86691d8",
+          "819d1902-2271-493a-830e-527d85db8b2f",
+          "83f3b636-5e6e-4dbd-8c40-17458dc60485",
+          "84435939-df2e-4058-a5be-dbe058b1a2b0",
+          "a4cc4886-a6f1-4b00-ad41-8dda887d299a",
+          "a722775c-cd2c-4139-afe2-88a51a915d18",
+          "c6e2ff42-8169-4601-adce-1a012a41a689",
+          "e2aa7403-f428-4d42-bfb2-6bfa4c5aaa85",
+          "e42c5f5d-9b54-4d61-ad2c-550e5cc27e82",
+          "f539e433-8293-4529-8e98-6387d644f593",
+          "fc9b2ebd-18aa-4d9c-8d9a-59087b8f6c5b",
+          "fdc18052-45ea-4341-bcbb-b4000e6a155b"
+        ],
+        "coverage_pct": 100.0,
+        "audit_unresolved": false,
+        "customer_metrics": {
+          "panel_type": "customer",
+          "sample_size": 8,
+          "nps_style_score": 50.0,
+          "churn_or_sell_risk_pct": 0.0,
+          "adopt_or_buy_pct": 50.0,
+          "indifferent_pct": 50.0,
+          "avg_sentiment": 0.325,
+          "weighted_sentiment": 0.452,
+          "polarization_index": 0.351,
+          "avg_wtp_delta_pct": 5.0,
+          "methodology_note": "Heuristic metrics derived from synthetic persona sentiment thresholds (>=0.35 / <=-0.35) and archetype weights; not survey-calibrated NPS.",
+          "segment_breakdown": {
+            "Budget-Conscious Casual": {
+              "count": 3.0,
+              "avg_sentiment": 0.0,
+              "churn_or_sell_pct": 0.0,
+              "adopt_or_buy_pct": 0.0
+            },
+            "Claude Loyalist": {
+              "count": 2.0,
+              "avg_sentiment": 0.75,
+              "churn_or_sell_pct": 0.0,
+              "adopt_or_buy_pct": 100.0
+            },
+            "Enterprise Power Developer": {
+              "count": 2.0,
+              "avg_sentiment": 0.55,
+              "churn_or_sell_pct": 0.0,
+              "adopt_or_buy_pct": 100.0
+            },
+            "Skeptical Indifferent": {
+              "count": 1.0,
+              "avg_sentiment": 0.0,
+              "churn_or_sell_pct": 0.0,
+              "adopt_or_buy_pct": 0.0
+            }
+          }
+        },
+        "investor_metrics": {
+          "panel_type": "investor",
+          "sample_size": 8,
+          "nps_style_score": 12.5,
+          "churn_or_sell_risk_pct": 25.0,
+          "adopt_or_buy_pct": 25.0,
+          "indifferent_pct": 50.0,
+          "avg_sentiment": 0.038,
+          "weighted_sentiment": 0.192,
+          "polarization_index": 0.382,
+          "avg_wtp_delta_pct": 1.88,
+          "methodology_note": "Heuristic metrics derived from synthetic persona sentiment thresholds (>=0.35 / <=-0.35) and archetype weights; not survey-calibrated NPS.",
+          "segment_breakdown": {
+            "Growth Fund Manager": {
+              "count": 2.0,
+              "avg_sentiment": 0.4,
+              "churn_or_sell_pct": 0.0,
+              "adopt_or_buy_pct": 50.0
+            },
+            "Institutional Long-Only": {
+              "count": 2.0,
+              "avg_sentiment": -0.15,
+              "churn_or_sell_pct": 0.0,
+              "adopt_or_buy_pct": 0.0
+            },
+            "Retail Value Investor": {
+              "count": 2.0,
+              "avg_sentiment": 0.5,
+              "churn_or_sell_pct": 0.0,
+              "adopt_or_buy_pct": 50.0
+            },
+            "Short/Skeptic": {
+              "count": 2.0,
+              "avg_sentiment": -0.6,
+              "churn_or_sell_pct": 100.0,
+              "adopt_or_buy_pct": 0.0
+            }
+          }
+        },
+        "alignment": {
+          "customer_score": 46.64,
+          "investor_score": 13.44,
+          "combined_alignment_score": 23.4,
+          "score_spread_std": 14.59,
+          "ci_95_low": -11.39,
+          "ci_95_high": 42.5,
+          "quadrant": "Win-Win",
+          "verdict": "Proceed",
+          "summary": "Customer score +46.6 vs. Investor score +13.4 (divergence 33.2) -> Win-Win."
+        },
+        "themes": [
+          {
+            "cluster_id": 0,
+            "panel_type": "customer",
+            "label": "Free / Claude / Month",
+            "share_pct": 37.5,
+            "avg_sentiment": 0.033,
+            "representative_quote": "Since I mostly use free tiers across models, keeping Claude Pro at $20/month doesn't directly impact my casual usage habits, so I will remain on the free tier.",
+            "keywords": [
+              "free",
+              "claude",
+              "month"
+            ]
+          },
+          {
+            "cluster_id": 1,
+            "panel_type": "customer",
+            "label": "Enterprise / Tokens / Opus",
+            "share_pct": 37.5,
+            "avg_sentiment": 0.6,
+            "representative_quote": "The availability of Opus via pay-per-use tokens allows me to leverage high-end capabilities for my technical projects without expensive enterprise lock-in.",
+            "keywords": [
+              "enterprise",
+              "tokens",
+              "opus"
+            ]
+          },
+          {
+            "cluster_id": 2,
+            "panel_type": "customer",
+            "label": "Heavy / Loyalist / Sensitivity",
+            "share_pct": 25.0,
+            "avg_sentiment": 0.35,
+            "representative_quote": "As a loyalist with low price sensitivity, keeping Claude Pro at $20/month while having access to a mid-tier add-on pass is ideal for my heavy creative workload.",
+            "keywords": [
+              "heavy",
+              "loyalist",
+              "sensitivity"
+            ]
+          },
+          {
+            "cluster_id": 1,
+            "panel_type": "investor",
+            "label": "History / Margins / Short",
+            "share_pct": 50.0,
+            "avg_sentiment": -0.1,
+            "representative_quote": "As a conservative fiduciary, a 10-day history with a 46.2% pop screams volatility. I want to see fundamental gross margins before endorsing pricing changes.",
+            "keywords": [
+              "history",
+              "margins",
+              "short"
+            ]
+          },
+          {
+            "cluster_id": 2,
+            "panel_type": "investor",
+            "label": "Return / While / Days",
+            "share_pct": 37.5,
+            "avg_sentiment": 0.067,
+            "representative_quote": "Overhyped start with a 46.2% surge in just 7 days. Offering flexible token access rather than forcing enterprise lock-in won't solve the severe compute cost pressures.",
+            "keywords": [
+              "return",
+              "while",
+              "days"
+            ]
+          },
+          {
+            "cluster_id": 0,
+            "panel_type": "investor",
+            "label": "Line / Expansion / Critical",
+            "share_pct": 12.5,
+            "avg_sentiment": 0.5,
+            "representative_quote": "Top-line expansion is critical, and introducing mid-tier passes for heavy users directly targets ARPU growth while maintaining high volume.",
+            "keywords": [
+              "line",
+              "expansion",
+              "critical"
+            ]
+          }
+        ],
+        "revision_evidence": {
+          "source_variant_id": "f1f75aec-10f8-4694-abd5-168ac29eba41",
+          "objection": {
+            "persona_id": "e2aa7403-f428-4d42-bfb2-6bfa4c5aaa85",
+            "panel_type": "customer",
+            "archetype_name": "Budget-Conscious Casual",
+            "quote": "As a budget-conscious casual user jumping across multiple free tiers, increasing the price to $35 makes paid tiers completely out of reach for me."
+          }
+        },
+        "is_winner": false
+      }
+    ],
+    "reactions": [
+      {
+        "id": "4b12f33b-162e-4930-bb5f-c056ecbad3b6",
+        "round_num": 1,
+        "strategy_id": "613fe193-bd1f-440e-ac20-af3960152392",
+        "persona_id": "83f3b636-5e6e-4dbd-8c40-17458dc60485",
+        "panel_type": "customer",
+        "sentiment_score": 0.8,
+        "sentiment_label": "positive",
+        "action_intent": "adopt_or_buy",
+        "willingness_to_pay_delta_pct": 10.0,
+        "cited_metrics": [
+          "Claude Pro at $20/month",
+          "mid-tier add-on pass"
+        ],
+        "reasoning": "As a loyalist with low price sensitivity, keeping Claude Pro at $20/month while having access to a mid-tier add-on pass is ideal for my heavy creative workload."
+      },
+      {
+        "id": "59bc7381-cd53-4121-ab3c-29bdccc7b237",
+        "round_num": 1,
+        "strategy_id": "613fe193-bd1f-440e-ac20-af3960152392",
+        "persona_id": "819d1902-2271-493a-830e-527d85db8b2f",
+        "panel_type": "customer",
+        "sentiment_score": 0.7,
+        "sentiment_label": "positive",
+        "action_intent": "adopt_or_buy",
+        "willingness_to_pay_delta_pct": 5.0,
+        "cited_metrics": [
+          "Claude Pro at $20/month",
+          "pay-per-use tokens for Opus"
+        ],
+        "reasoning": "Keeping the base price at $20/month and offering flexible pay-per-use tokens for Opus provides the exact flexibility I need without forcing enterprise commitments."
+      },
+      {
+        "id": "a4aaaf58-8102-4f6b-8693-2c0c94cdde30",
+        "round_num": 1,
+        "strategy_id": "613fe193-bd1f-440e-ac20-af3960152392",
+        "persona_id": "e2aa7403-f428-4d42-bfb2-6bfa4c5aaa85",
+        "panel_type": "customer",
+        "sentiment_score": 0.0,
+        "sentiment_label": "neutral",
+        "action_intent": "hold_or_indifferent",
+        "willingness_to_pay_delta_pct": 0.0,
+        "cited_metrics": [
+          "Claude Pro at $20/month"
+        ],
+        "reasoning": "Since I mostly use free tiers across models, keeping Claude Pro at $20/month doesn't directly impact my casual usage habits, so I will remain on the free tier."
+      },
+      {
+        "id": "119a3bb1-51f4-4380-9050-60e04a6a4fef",
+        "round_num": 1,
+        "strategy_id": "613fe193-bd1f-440e-ac20-af3960152392",
+        "persona_id": "fdc18052-45ea-4341-bcbb-b4000e6a155b",
+        "panel_type": "customer",
+        "sentiment_score": 0.1,
+        "sentiment_label": "neutral",
+        "action_intent": "hold_or_indifferent",
+        "willingness_to_pay_delta_pct": 0.0,
+        "cited_metrics": [
+          "Claude Pro at $20/month"
+        ],
+        "reasoning": "The strategy preserves free tier access and leaves Claude Pro at $20/month, which means my casual multi-model hopping behavior remains unaffected."
+      },
+      {
+        "id": "178864fc-bf9e-4f8f-bcf2-b59a7940d031",
+        "round_num": 1,
+        "strategy_id": "613fe193-bd1f-440e-ac20-af3960152392",
+        "persona_id": "f539e433-8293-4529-8e98-6387d644f593",
+        "panel_type": "customer",
+        "sentiment_score": -0.1,
+        "sentiment_label": "neutral",
+        "action_intent": "hold_or_indifferent",
+        "willingness_to_pay_delta_pct": 0.0,
+        "cited_metrics": [
+          "mid-tier add-on pass"
+        ],
+        "reasoning": "Add-ons and passes are targeted at heavy users, which doesn't apply to my budget-conscious casual usage. I will maintain my current routine."
+      },
+      {
+        "id": "82b378c7-016e-4e28-93dc-2d1bd029f228",
+        "round_num": 1,
+        "strategy_id": "613fe193-bd1f-440e-ac20-af3960152392",
+        "persona_id": "e42c5f5d-9b54-4d61-ad2c-550e5cc27e82",
+        "panel_type": "customer",
+        "sentiment_score": 0.6,
+        "sentiment_label": "positive",
+        "action_intent": "adopt_or_buy",
+        "willingness_to_pay_delta_pct": 15.0,
+        "cited_metrics": [
+          "pay-per-use tokens for Opus",
+          "mid-tier add-on pass"
+        ],
+        "reasoning": "As an enterprise power developer, having flexible pay-per-use tokens for Opus instead of strict enterprise locks is a great workflow saver."
+      },
+      {
+        "id": "403b20d2-0bd1-4fd6-9484-77c127040e23",
+        "round_num": 1,
+        "strategy_id": "613fe193-bd1f-440e-ac20-af3960152392",
+        "persona_id": "294dc3ea-14df-45c5-b7fd-0dd8cfe5a7e6",
+        "panel_type": "customer",
+        "sentiment_score": 0.5,
+        "sentiment_label": "positive",
+        "action_intent": "adopt_or_buy",
+        "willingness_to_pay_delta_pct": 10.0,
+        "cited_metrics": [
+          "pay-per-use tokens for Opus",
+          "Claude Pro at $20/month"
+        ],
+        "reasoning": "The availability of Opus via pay-per-use tokens allows me to leverage high-end capabilities for my technical projects without expensive enterprise lock-in."
+      },
+      {
+        "id": "b33bd553-fcad-4a09-ba55-117059a5ea97",
+        "round_num": 1,
+        "strategy_id": "613fe193-bd1f-440e-ac20-af3960152392",
+        "persona_id": "a4cc4886-a6f1-4b00-ad41-8dda887d299a",
+        "panel_type": "customer",
+        "sentiment_score": 0.0,
+        "sentiment_label": "neutral",
+        "action_intent": "hold_or_indifferent",
+        "willingness_to_pay_delta_pct": 0.0,
+        "cited_metrics": [
+          "Claude Pro at $20/month"
+        ],
+        "reasoning": "I rarely use generative AI tools, so changes to Claude Pro pricing or add-on passes have zero relevance to my daily life."
+      },
+      {
+        "id": "d212323e-7e6a-44a0-9f24-7b0ef149de49",
+        "round_num": 1,
+        "strategy_id": "613fe193-bd1f-440e-ac20-af3960152392",
+        "persona_id": "84435939-df2e-4058-a5be-dbe058b1a2b0",
+        "panel_type": "investor",
+        "sentiment_score": 0.6,
+        "sentiment_label": "positive",
+        "action_intent": "adopt_or_buy",
+        "willingness_to_pay_delta_pct": 10.0,
+        "cited_metrics": [
+          "return_7d_pct=46.2%",
+          "history_days=10"
+        ],
+        "reasoning": "The stock has shown incredible momentum since listing with a return_7d_pct of 46.2%, and keeping the entry price accessible while monetizing power users via a mid-tier add-on is a solid monetization strategy."
+      },
+      {
+        "id": "36005b95-88fd-4950-a7cd-95a04f7b9cbf",
+        "round_num": 1,
+        "strategy_id": "613fe193-bd1f-440e-ac20-af3960152392",
+        "persona_id": "386f6577-f455-4023-8d1d-b7286f918f28",
+        "panel_type": "investor",
+        "sentiment_score": 0.4,
+        "sentiment_label": "positive",
+        "action_intent": "hold_or_indifferent",
+        "willingness_to_pay_delta_pct": 5.0,
+        "cited_metrics": [
+          "return_7d_pct=46.2%",
+          "is_short_history=true"
+        ],
+        "reasoning": "Given the short trading history of 10 days, I am cautiously optimistic. The tiered approach allows flexible adoption without alienating core consumers."
+      },
+      {
+        "id": "6de7c266-fab1-4c32-b9a4-a1489c243708",
+        "round_num": 1,
+        "strategy_id": "613fe193-bd1f-440e-ac20-af3960152392",
+        "persona_id": "c6e2ff42-8169-4601-adce-1a012a41a689",
+        "panel_type": "investor",
+        "sentiment_score": 0.5,
+        "sentiment_label": "positive",
+        "action_intent": "adopt_or_buy",
+        "willingness_to_pay_delta_pct": 15.0,
+        "cited_metrics": [
+          "return_7d_pct=46.2%",
+          "current_price=121.04"
+        ],
+        "reasoning": "Top-line expansion is critical, and introducing mid-tier passes for heavy users directly targets ARPU growth while maintaining high volume."
+      },
+      {
+        "id": "ec48710f-4333-4505-afce-9ae6da12c05c",
+        "round_num": 1,
+        "strategy_id": "613fe193-bd1f-440e-ac20-af3960152392",
+        "persona_id": "a722775c-cd2c-4139-afe2-88a51a915d18",
+        "panel_type": "investor",
+        "sentiment_score": 0.3,
+        "sentiment_label": "neutral",
+        "action_intent": "hold_or_indifferent",
+        "willingness_to_pay_delta_pct": 0.0,
+        "cited_metrics": [
+          "history_days=10",
+          "return_7d_pct=46.2%"
+        ],
+        "reasoning": "While the 46.2% return over 7 days is eye-catching, the lack of long-term financial disclosures makes me prefer holding and observing execution."
+      },
+      {
+        "id": "232717dc-776a-4206-928c-7ee5d801108e",
+        "round_num": 1,
+        "strategy_id": "613fe193-bd1f-440e-ac20-af3960152392",
+        "persona_id": "30c38bf9-f7f4-4f8c-84ab-950731b93460",
+        "panel_type": "investor",
+        "sentiment_score": -0.2,
+        "sentiment_label": "neutral",
+        "action_intent": "hold_or_indifferent",
+        "willingness_to_pay_delta_pct": 0.0,
+        "cited_metrics": [
+          "return_7d_pct=46.2%",
+          "is_short_history=true"
+        ],
+        "reasoning": "As a conservative fiduciary, a 10-day history with a 46.2% pop screams volatility. I want to see fundamental gross margins before endorsing pricing changes."
+      },
+      {
+        "id": "3f151d22-5d14-4080-9cfb-da1f4cf44ee7",
+        "round_num": 1,
+        "strategy_id": "613fe193-bd1f-440e-ac20-af3960152392",
+        "persona_id": "fc9b2ebd-18aa-4d9c-8d9a-59087b8f6c5b",
+        "panel_type": "investor",
+        "sentiment_score": -0.1,
+        "sentiment_label": "neutral",
+        "action_intent": "hold_or_indifferent",
+        "willingness_to_pay_delta_pct": 0.0,
+        "cited_metrics": [
+          "return_7d_pct=46.2%",
+          "current_price=121.04"
+        ],
+        "reasoning": "The pricing strategy is sensible, but the absence of verified operating margins and P/E data keeps me on the sidelines."
+      },
+      {
+        "id": "7ce5016d-6504-40de-a8a3-4e9fef36de43",
+        "round_num": 1,
+        "strategy_id": "613fe193-bd1f-440e-ac20-af3960152392",
+        "persona_id": "4595fe42-82a4-4847-947c-ccaef86691d8",
+        "panel_type": "investor",
+        "sentiment_score": -0.7,
+        "sentiment_label": "negative",
+        "action_intent": "churn_or_sell",
+        "willingness_to_pay_delta_pct": -10.0,
+        "cited_metrics": [
+          "return_7d_pct=46.2%",
+          "history_days=10"
+        ],
+        "reasoning": "Overhyped start with a 46.2% surge in just 7 days. Offering flexible token access rather than forcing enterprise lock-in won't solve the severe compute cost pressures."
+      },
+      {
+        "id": "1bdee579-b4c5-45a8-8473-310b51a5f73b",
+        "round_num": 1,
+        "strategy_id": "613fe193-bd1f-440e-ac20-af3960152392",
+        "persona_id": "454206b7-c01f-4fbf-928c-e57517b51ff3",
+        "panel_type": "investor",
+        "sentiment_score": -0.5,
+        "sentiment_label": "negative",
+        "action_intent": "churn_or_sell",
+        "willingness_to_pay_delta_pct": -5.0,
+        "cited_metrics": [
+          "current_price=121.04",
+          "return_7d_pct=46.2%"
+        ],
+        "reasoning": "A short history of 10 days makes the $121.04 price point extremely speculative. Pricing tweaks alone will not protect margins against aggressive peers."
+      },
+      {
+        "id": "c1621be2-8293-4e03-aa6c-005549418a35",
+        "round_num": 0,
+        "strategy_id": "f1f75aec-10f8-4694-abd5-168ac29eba41",
+        "persona_id": "83f3b636-5e6e-4dbd-8c40-17458dc60485",
+        "panel_type": "customer",
+        "sentiment_score": 0.2,
+        "sentiment_label": "neutral",
+        "action_intent": "hold_or_indifferent",
+        "willingness_to_pay_delta_pct": 0.0,
+        "cited_metrics": [
+          "Claude Pro from $20 to $35 per month"
+        ],
+        "reasoning": "A price jump from $20 to $35 is steep for an SMB budget, but my dedication to Claude's writing style makes me hesitant to abandon it completely, though I am unhappy about the cost."
+      },
+      {
+        "id": "883114da-69ca-4cd5-82b9-16b6c5cb3280",
+        "round_num": 0,
+        "strategy_id": "f1f75aec-10f8-4694-abd5-168ac29eba41",
+        "persona_id": "819d1902-2271-493a-830e-527d85db8b2f",
+        "panel_type": "customer",
+        "sentiment_score": 0.1,
+        "sentiment_label": "neutral",
+        "action_intent": "hold_or_indifferent",
+        "willingness_to_pay_delta_pct": 0.0,
+        "cited_metrics": [
+          "Claude Pro from $20 to $35 per month"
+        ],
+        "reasoning": "Even with low price sensitivity, a 75 percent increase to $35 tests my loyalty, yet I still value the tool enough to stick around for now."
+      },
+      {
+        "id": "49d9ba11-abcc-4ecc-a183-866323c3178a",
+        "round_num": 0,
+        "strategy_id": "f1f75aec-10f8-4694-abd5-168ac29eba41",
+        "persona_id": "e2aa7403-f428-4d42-bfb2-6bfa4c5aaa85",
+        "panel_type": "customer",
+        "sentiment_score": -0.8,
+        "sentiment_label": "negative",
+        "action_intent": "churn_or_sell",
+        "willingness_to_pay_delta_pct": -100.0,
+        "cited_metrics": [
+          "Claude Pro from $20 to $35 per month"
+        ],
+        "reasoning": "As a budget-conscious casual user jumping across multiple free tiers, increasing the price to $35 makes paid tiers completely out of reach for me."
+      },
+      {
+        "id": "4c6d0618-fecc-4b70-8df8-5dce0d6dbc74",
+        "round_num": 0,
+        "strategy_id": "f1f75aec-10f8-4694-abd5-168ac29eba41",
+        "persona_id": "fdc18052-45ea-4341-bcbb-b4000e6a155b",
+        "panel_type": "customer",
+        "sentiment_score": -0.9,
+        "sentiment_label": "negative",
+        "action_intent": "churn_or_sell",
+        "willingness_to_pay_delta_pct": -100.0,
+        "cited_metrics": [
+          "Claude Pro from $20 to $35 per month"
+        ],
+        "reasoning": "At $78k/yr, a $35 subscription is far too expensive when free alternatives are readily available across the market."
+      },
+      {
+        "id": "9b800b81-8f58-4efb-9cf1-4e6ea87af7c1",
+        "round_num": 0,
+        "strategy_id": "f1f75aec-10f8-4694-abd5-168ac29eba41",
+        "persona_id": "f539e433-8293-4529-8e98-6387d644f593",
+        "panel_type": "customer",
+        "sentiment_score": -0.85,
+        "sentiment_label": "negative",
+        "action_intent": "churn_or_sell",
+        "willingness_to_pay_delta_pct": -100.0,
+        "cited_metrics": [
+          "Claude Pro from $20 to $35 per month"
+        ],
+        "reasoning": "I already leverage free tiers across multiple models; paying $35/month is unjustified for casual use."
+      },
+      {
+        "id": "b6505c82-da9d-441e-9da1-1cafef308aa3",
+        "round_num": 0,
+        "strategy_id": "f1f75aec-10f8-4694-abd5-168ac29eba41",
+        "persona_id": "e42c5f5d-9b54-4d61-ad2c-550e5cc27e82",
+        "panel_type": "customer",
+        "sentiment_score": -0.4,
+        "sentiment_label": "negative",
+        "action_intent": "hold_or_indifferent",
+        "willingness_to_pay_delta_pct": 10.0,
+        "cited_metrics": [
+          "flagship Opus access for Enterprise"
+        ],
+        "reasoning": "Reserving flagship Opus access exclusively for Enterprise frustrates me as an SMB developer who needs top-tier intelligence without a full enterprise contract."
+      },
+      {
+        "id": "67ba11a5-87a4-434b-88e4-0b9416e2dd7e",
+        "round_num": 0,
+        "strategy_id": "f1f75aec-10f8-4694-abd5-168ac29eba41",
+        "persona_id": "294dc3ea-14df-45c5-b7fd-0dd8cfe5a7e6",
+        "panel_type": "customer",
+        "sentiment_score": -0.5,
+        "sentiment_label": "negative",
+        "action_intent": "churn_or_sell",
+        "willingness_to_pay_delta_pct": -50.0,
+        "cited_metrics": [
+          "Claude Pro from $20 to $35 per month",
+          "flagship Opus access for Enterprise"
+        ],
+        "reasoning": "With a $45k/yr income and medium price sensitivity, pushing Pro to $35 and locking Opus behind enterprise tiers prices me out of the best tools."
+      },
+      {
+        "id": "fa4a47a8-27c5-451e-ae3f-f16d15c4a56f",
+        "round_num": 0,
+        "strategy_id": "f1f75aec-10f8-4694-abd5-168ac29eba41",
+        "persona_id": "a4cc4886-a6f1-4b00-ad41-8dda887d299a",
+        "panel_type": "customer",
+        "sentiment_score": -0.6,
+        "sentiment_label": "negative",
+        "action_intent": "churn_or_sell",
+        "willingness_to_pay_delta_pct": -100.0,
+        "cited_metrics": [
+          "Claude Pro from $20 to $35 per month"
+        ],
+        "reasoning": "As someone who views AI tools as overhyped, a price increase to $35 confirms my suspicion that these services are overpriced and unnecessary."
+      },
+      {
+        "id": "008bf4e2-118a-4a89-8e1b-13c176641a62",
+        "round_num": 0,
+        "strategy_id": "f1f75aec-10f8-4694-abd5-168ac29eba41",
+        "persona_id": "84435939-df2e-4058-a5be-dbe058b1a2b0",
+        "panel_type": "investor",
+        "sentiment_score": 0.6,
+        "sentiment_label": "positive",
+        "action_intent": "adopt_or_buy",
+        "willingness_to_pay_delta_pct": 25.0,
+        "cited_metrics": [
+          "return_7d_pct=46.2"
+        ],
+        "reasoning": "The short-term price momentum with a return_7d_pct of 46.2% shows strong retail appetite, and raising pro subscription pricing should boost near-term top-line metrics."
+      },
+      {
+        "id": "991be26a-afd0-4864-bcb7-3f17cea36c99",
+        "round_num": 0,
+        "strategy_id": "f1f75aec-10f8-4694-abd5-168ac29eba41",
+        "persona_id": "386f6577-f455-4023-8d1d-b7286f918f28",
+        "panel_type": "investor",
+        "sentiment_score": 0.2,
+        "sentiment_label": "neutral",
+        "action_intent": "hold_or_indifferent",
+        "willingness_to_pay_delta_pct": 5.0,
+        "cited_metrics": [
+          "history_days=10"
+        ],
+        "reasoning": "With only 10 history_days available, it is premature to commit to a long-only thesis based solely on a subscription price hike."
+      },
+      {
+        "id": "a04b941a-f982-432a-a144-c440ce612e25",
+        "round_num": 0,
+        "strategy_id": "f1f75aec-10f8-4694-abd5-168ac29eba41",
+        "persona_id": "c6e2ff42-8169-4601-adce-1a012a41a689",
+        "panel_type": "investor",
+        "sentiment_score": 0.5,
+        "sentiment_label": "positive",
+        "action_intent": "adopt_or_buy",
+        "willingness_to_pay_delta_pct": 15.0,
+        "cited_metrics": [
+          "current_price=121.04"
+        ],
+        "reasoning": "At a current_price of 121.04, aggressive monetization strategies like pushing enterprise tiers and raising pro prices will accelerate revenue growth."
+      },
+      {
+        "id": "daea7fb1-9010-485d-a4b7-7e121fe4d521",
+        "round_num": 0,
+        "strategy_id": "f1f75aec-10f8-4694-abd5-168ac29eba41",
+        "persona_id": "a722775c-cd2c-4139-afe2-88a51a915d18",
+        "panel_type": "investor",
+        "sentiment_score": 0.4,
+        "sentiment_label": "positive",
+        "action_intent": "adopt_or_buy",
+        "willingness_to_pay_delta_pct": 10.0,
+        "cited_metrics": [
+          "return_7d_pct=46.2"
+        ],
+        "reasoning": "Strong swing momentum backed by a return_7d_pct of 46.2% indicates solid market receptiveness to aggressive pricing actions."
+      },
+      {
+        "id": "ab5e5af3-b4a4-42e0-a8f0-420d263c526a",
+        "round_num": 0,
+        "strategy_id": "f1f75aec-10f8-4694-abd5-168ac29eba41",
+        "persona_id": "30c38bf9-f7f4-4f8c-84ab-950731b93460",
+        "panel_type": "investor",
+        "sentiment_score": -0.2,
+        "sentiment_label": "neutral",
+        "action_intent": "hold_or_indifferent",
+        "willingness_to_pay_delta_pct": 0.0,
+        "cited_metrics": [
+          "is_short_history=true"
+        ],
+        "reasoning": "Conservative fiduciary stance requires more than a short history (is_short_history=true) and unproven margins before endorsing major pricing shifts."
+      },
+      {
+        "id": "e68f1f26-d8a3-4066-9c3b-9e10930faf5a",
+        "round_num": 0,
+        "strategy_id": "f1f75aec-10f8-4694-abd5-168ac29eba41",
+        "persona_id": "fc9b2ebd-18aa-4d9c-8d9a-59087b8f6c5b",
+        "panel_type": "investor",
+        "sentiment_score": 0.0,
+        "sentiment_label": "neutral",
+        "action_intent": "hold_or_indifferent",
+        "willingness_to_pay_delta_pct": 0.0,
+        "cited_metrics": [
+          "history_days=10"
+        ],
+        "reasoning": "A company with only history_days=10 lacks the financial data depth needed for a conservative long-term allocation decision."
+      },
+      {
+        "id": "9499cb61-248f-481a-9dba-4befa15eaea1",
+        "round_num": 0,
+        "strategy_id": "f1f75aec-10f8-4694-abd5-168ac29eba41",
+        "persona_id": "4595fe42-82a4-4847-947c-ccaef86691d8",
+        "panel_type": "investor",
+        "sentiment_score": -0.7,
+        "sentiment_label": "negative",
+        "action_intent": "churn_or_sell",
+        "willingness_to_pay_delta_pct": -20.0,
+        "cited_metrics": [
+          "return_7d_pct=46.2",
+          "current_price=121.04"
+        ],
+        "reasoning": "A rapid return_7d_pct of 46.2% to a current_price of 121.04 on a short trading history signals an overhyped valuation vulnerable to churn."
+      },
+      {
+        "id": "0b235114-cc07-4be8-a01f-3aa88f37a6f3",
+        "round_num": 0,
+        "strategy_id": "f1f75aec-10f8-4694-abd5-168ac29eba41",
+        "persona_id": "454206b7-c01f-4fbf-928c-e57517b51ff3",
+        "panel_type": "investor",
+        "sentiment_score": -0.5,
+        "sentiment_label": "negative",
+        "action_intent": "churn_or_sell",
+        "willingness_to_pay_delta_pct": -10.0,
+        "cited_metrics": [
+          "is_short_history=true"
+        ],
+        "reasoning": "Given is_short_history=true, raising consumer prices could backfire and drive users away amidst fierce compute cost pressures."
+      }
+    ],
+    "agent_steps": [
+      {
+        "id": "954ffe23-ca46-477c-8245-055464cb9442",
+        "run_id": "d1fc5806-3c0d-4a27-a29f-e80a0f27bbce",
+        "round_num": 0,
+        "agent_name": "Researcher",
+        "tool_name": "web_search",
+        "input_summary": "{'query': 'Anthropic pricing model customers competitors revenue', 'max_results': 5}",
+        "output_summary": "list(len=5)",
+        "latency_ms": 652.52,
+        "tokens_used": 0,
+        "model_used": "",
+        "trace_id": "ab5c66abc950a3a4a9130546c3dbd835",
+        "created_at": "2026-12-04T09:41:56.482011+00:00"
+      },
+      {
+        "id": "0f80d32b-f141-4901-af35-5a1589c120af",
+        "run_id": "d1fc5806-3c0d-4a27-a29f-e80a0f27bbce",
+        "round_num": 0,
+        "agent_name": "Researcher",
+        "tool_name": "fetch_fundamentals",
+        "input_summary": "{'ticker': 'ANT', 'as_of_date': None}",
+        "output_summary": "FinancialBaseline(keys=['ticker', 'as_of_date', 'currency', 'current_price', 'market_cap', 'pe_ratio'])",
+        "latency_ms": 745.27,
+        "tokens_used": 0,
+        "model_used": "",
+        "trace_id": "ab5c66abc950a3a4a9130546c3dbd835",
+        "created_at": "2026-12-04T09:41:57.236726+00:00"
+      },
+      {
+        "id": "8252b2dd-f347-451c-8ab3-2219c260b68c",
+        "run_id": "d1fc5806-3c0d-4a27-a29f-e80a0f27bbce",
+        "round_num": 0,
+        "agent_name": "Researcher",
+        "tool_name": "fetch_peer_multiples",
+        "input_summary": "{'ticker': 'ANT', 'sector': 'Artificial Intelligence', 'limit': 3}",
+        "output_summary": "list(len=3)",
+        "latency_ms": 635.7,
+        "tokens_used": 0,
+        "model_used": "",
+        "trace_id": "ab5c66abc950a3a4a9130546c3dbd835",
+        "created_at": "2026-12-04T09:42:00.367960+00:00"
+      },
+      {
+        "id": "f6312651-a31d-4e9c-ade7-d3a95859d9b9",
+        "run_id": "d1fc5806-3c0d-4a27-a29f-e80a0f27bbce",
+        "round_num": 0,
+        "agent_name": "Researcher",
+        "tool_name": null,
+        "input_summary": "company=Anthropic, ticker=ANT",
+        "output_summary": "is_public=True, ticker=ANT, history_days=10",
+        "latency_ms": 4560.0,
+        "tokens_used": 0,
+        "model_used": "",
+        "trace_id": "ab5c66abc950a3a4a9130546c3dbd835",
+        "created_at": "2026-12-04T09:42:00.389251+00:00"
+      },
+      {
+        "id": "24e93a07-b31c-48e6-8018-c54eb02fb634",
+        "run_id": "d1fc5806-3c0d-4a27-a29f-e80a0f27bbce",
+        "round_num": 0,
+        "agent_name": "PersonaArchitect",
+        "tool_name": null,
+        "input_summary": "mode=dual, size=16, blind=True",
+        "output_summary": "Generated 16 personas across 8 archetypes",
+        "latency_ms": 2640.0,
+        "tokens_used": 0,
+        "model_used": "",
+        "trace_id": "ab5c66abc950a3a4a9130546c3dbd835",
+        "created_at": "2026-12-04T09:42:03.051363+00:00"
+      },
+      {
+        "id": "c607cf6b-5e4a-4063-9eaa-ac6589e57a03",
+        "run_id": "d1fc5806-3c0d-4a27-a29f-e80a0f27bbce",
+        "round_num": 0,
+        "agent_name": "InvestorPanel",
+        "tool_name": "get_cached_fundamentals",
+        "input_summary": "{'baseline': FinancialBaseline(ticker='ANT', as_of_date=None, currency='USD', current_price=121.04, market_cap=None, pe_ratio=None, forward_pe=None, price_to_sales=None, gross_margin=None, operating_margin=None, revenue_growth=None, return_7d_pct=46.2, return_30d_pct=None, return",
+        "output_summary": "{'ticker': 'ANT', 'current_price': 121.04, 'pe_ratio': None, 'price_to_sales': None, 'gross_margin': None, 'operating_margin': None, 'revenue_growth': None, 'return_7d_pct': 46.2, 'return_30d_pct': None, 'history_days': 10, 'is_short_history': True, 'peers': [{'ticker': 'MSFT', 'name': 'MSFT', 'market_cap': None, 'pe_r",
+        "latency_ms": 0.15,
+        "tokens_used": 0,
+        "model_used": "",
+        "trace_id": "ab5c66abc950a3a4a9130546c3dbd835",
+        "created_at": "2026-12-04T09:42:03.921120+00:00"
+      },
+      {
+        "id": "433165d1-a4bf-4bae-a355-78cbece5e5af",
+        "run_id": "d1fc5806-3c0d-4a27-a29f-e80a0f27bbce",
+        "round_num": 0,
+        "agent_name": "Panels",
+        "tool_name": null,
+        "input_summary": "variant=Original Strategy (Round 0)",
+        "output_summary": "Collected 16/16 reactions",
+        "latency_ms": 4682.13,
+        "tokens_used": 0,
+        "model_used": "",
+        "trace_id": "ab5c66abc950a3a4a9130546c3dbd835",
+        "created_at": "2026-12-04T09:42:08.602718+00:00"
+      },
+      {
+        "id": "95f3b53c-bdb2-4681-b35b-895ec821a723",
+        "run_id": "d1fc5806-3c0d-4a27-a29f-e80a0f27bbce",
+        "round_num": 0,
+        "agent_name": "Skeptic",
+        "tool_name": null,
+        "input_summary": "panel=customer, count=8",
+        "output_summary": "[customer] Passed Skeptic rules audit.",
+        "latency_ms": 23.17,
+        "tokens_used": 0,
+        "model_used": "",
+        "trace_id": "ab5c66abc950a3a4a9130546c3dbd835",
+        "created_at": "2026-12-04T09:42:08.636554+00:00"
+      },
+      {
+        "id": "a7531a0d-d09b-422d-8b30-256864cb5fa2",
+        "run_id": "d1fc5806-3c0d-4a27-a29f-e80a0f27bbce",
+        "round_num": 0,
+        "agent_name": "Skeptic",
+        "tool_name": null,
+        "input_summary": "panel=investor, count=8",
+        "output_summary": "[investor] Passed Skeptic rules audit.",
+        "latency_ms": 98.21,
+        "tokens_used": 0,
+        "model_used": "",
+        "trace_id": "ab5c66abc950a3a4a9130546c3dbd835",
+        "created_at": "2026-12-04T09:42:08.831546+00:00"
+      },
+      {
+        "id": "a91a7b83-66f7-4e88-8ee2-5f85ec456a3f",
+        "run_id": "d1fc5806-3c0d-4a27-a29f-e80a0f27bbce",
+        "round_num": 0,
+        "agent_name": "Analyst",
+        "tool_name": "compute_analytics",
+        "input_summary": "{'reactions': [PersonaReaction(persona_id='83f3b636-5e6e-4dbd-8c40-17458dc60485', panel_type='customer', sentiment_score=0.2, sentiment_label='neutral', action_intent='hold_or_indifferent', willingness_to_pay_delta_pct=0.0, cited_metrics=['Claude Pro from $20 to $35 per month'], ",
+        "output_summary": "{'customer': PanelMetrics(panel_type='customer', sample_size=8, nps_style_score=-75.0, churn_or_sell_risk_pct=62.5, adopt_or_buy_pct=0.0, indifferent_pct=37.5, avg_sentiment=-0.469, weighted_sentiment=-0.315, polarization_index=0.43, avg_wtp_delta_pct=-55.0, methodology_note='Heuristic metrics derived from synthetic pe",
+        "latency_ms": 4501.22,
+        "tokens_used": 0,
+        "model_used": "",
+        "trace_id": "ab5c66abc950a3a4a9130546c3dbd835",
+        "created_at": "2026-12-04T09:42:14.727742+00:00"
+      },
+      {
+        "id": "a92859ff-bfba-46e6-80b9-68145b6bfa16",
+        "run_id": "d1fc5806-3c0d-4a27-a29f-e80a0f27bbce",
+        "round_num": 1,
+        "agent_name": "Strategist",
+        "tool_name": null,
+        "input_summary": "best_variant=Original Strategy (Round 0)",
+        "output_summary": "Proposed 2 variant(s): ['Balanced Pro Tier with Feature Pass', 'Phased Monetization and Usage-Based Scaling']",
+        "latency_ms": 5330.0,
+        "tokens_used": 0,
+        "model_used": "",
+        "trace_id": "ab5c66abc950a3a4a9130546c3dbd835",
+        "created_at": "2026-12-04T09:42:20.087476+00:00"
+      },
+      {
+        "id": "2537e97a-bba6-46e2-a292-d2c8f3cc4961",
+        "run_id": "d1fc5806-3c0d-4a27-a29f-e80a0f27bbce",
+        "round_num": 1,
+        "agent_name": "InvestorPanel",
+        "tool_name": "get_cached_fundamentals",
+        "input_summary": "{'baseline': FinancialBaseline(ticker='ANT', as_of_date=None, currency='USD', current_price=121.04, market_cap=None, pe_ratio=None, forward_pe=None, price_to_sales=None, gross_margin=None, operating_margin=None, revenue_growth=None, return_7d_pct=46.2, return_30d_pct=None, return",
+        "output_summary": "{'ticker': 'ANT', 'current_price': 121.04, 'pe_ratio': None, 'price_to_sales': None, 'gross_margin': None, 'operating_margin': None, 'revenue_growth': None, 'return_7d_pct': 46.2, 'return_30d_pct': None, 'history_days': 10, 'is_short_history': True, 'peers': [{'ticker': 'MSFT', 'name': 'MSFT', 'market_cap': None, 'pe_r",
+        "latency_ms": 0.21,
+        "tokens_used": 0,
+        "model_used": "",
+        "trace_id": "ab5c66abc950a3a4a9130546c3dbd835",
+        "created_at": "2026-12-04T09:42:20.097441+00:00"
+      },
+      {
+        "id": "13462719-4bc2-493e-9e97-814359a676f3",
+        "run_id": "d1fc5806-3c0d-4a27-a29f-e80a0f27bbce",
+        "round_num": 1,
+        "agent_name": "Panels",
+        "tool_name": null,
+        "input_summary": "variant=Balanced Pro Tier with Feature Pass",
+        "output_summary": "Collected 16/16 reactions",
+        "latency_ms": 10603.88,
+        "tokens_used": 0,
+        "model_used": "",
+        "trace_id": "ab5c66abc950a3a4a9130546c3dbd835",
+        "created_at": "2026-12-04T09:42:30.700477+00:00"
+      },
+      {
+        "id": "7a6369db-11a9-4cce-b052-c44cac3bb698",
+        "run_id": "d1fc5806-3c0d-4a27-a29f-e80a0f27bbce",
+        "round_num": 1,
+        "agent_name": "Skeptic",
+        "tool_name": null,
+        "input_summary": "panel=customer, count=8",
+        "output_summary": "[customer] Passed Skeptic rules audit.",
+        "latency_ms": 21.25,
+        "tokens_used": 0,
+        "model_used": "",
+        "trace_id": "ab5c66abc950a3a4a9130546c3dbd835",
+        "created_at": "2026-12-04T09:42:30.731202+00:00"
+      },
+      {
+        "id": "80f327d4-36d1-4cf5-8a3d-e894329c23f0",
+        "run_id": "d1fc5806-3c0d-4a27-a29f-e80a0f27bbce",
+        "round_num": 1,
+        "agent_name": "Skeptic",
+        "tool_name": null,
+        "input_summary": "panel=investor, count=8",
+        "output_summary": "[investor] Passed Skeptic rules audit.",
+        "latency_ms": 92.84,
+        "tokens_used": 0,
+        "model_used": "",
+        "trace_id": "ab5c66abc950a3a4a9130546c3dbd835",
+        "created_at": "2026-12-04T09:42:30.835168+00:00"
+      },
+      {
+        "id": "1bf9cce1-907f-4794-8da2-6073e19eabc9",
+        "run_id": "d1fc5806-3c0d-4a27-a29f-e80a0f27bbce",
+        "round_num": 1,
+        "agent_name": "Analyst",
+        "tool_name": "compute_analytics",
+        "input_summary": "{'reactions': [PersonaReaction(persona_id='83f3b636-5e6e-4dbd-8c40-17458dc60485', panel_type='customer', sentiment_score=0.8, sentiment_label='positive', action_intent='adopt_or_buy', willingness_to_pay_delta_pct=10.0, cited_metrics=['Claude Pro at $20/month', 'mid-tier add-on pa",
+        "output_summary": "{'customer': PanelMetrics(panel_type='customer', sample_size=8, nps_style_score=50.0, churn_or_sell_risk_pct=0.0, adopt_or_buy_pct=50.0, indifferent_pct=50.0, avg_sentiment=0.325, weighted_sentiment=0.452, polarization_index=0.351, avg_wtp_delta_pct=5.0, methodology_note='Heuristic metrics derived from synthetic person",
+        "latency_ms": 3999.72,
+        "tokens_used": 0,
+        "model_used": "",
+        "trace_id": "ab5c66abc950a3a4a9130546c3dbd835",
+        "created_at": "2026-12-04T09:42:37.431466+00:00"
+      },
+      {
+        "id": "a5d8ea34-b2fb-47c6-b9cf-a799a05612ac",
+        "run_id": "d1fc5806-3c0d-4a27-a29f-e80a0f27bbce",
+        "round_num": 1,
+        "agent_name": "InvestorPanel",
+        "tool_name": "get_cached_fundamentals",
+        "input_summary": "{'baseline': FinancialBaseline(ticker='ANT', as_of_date=None, currency='USD', current_price=121.04, market_cap=None, pe_ratio=None, forward_pe=None, price_to_sales=None, gross_margin=None, operating_margin=None, revenue_growth=None, return_7d_pct=46.2, return_30d_pct=None, return",
+        "output_summary": "{'ticker': 'ANT', 'current_price': 121.04, 'pe_ratio': None, 'price_to_sales': None, 'gross_margin': None, 'operating_margin': None, 'revenue_growth': None, 'return_7d_pct': 46.2, 'return_30d_pct': None, 'history_days': 10, 'is_short_history': True, 'peers': [{'ticker': 'MSFT', 'name': 'MSFT', 'market_cap': None, 'pe_r",
+        "latency_ms": 0.25,
+        "tokens_used": 0,
+        "model_used": "",
+        "trace_id": "ab5c66abc950a3a4a9130546c3dbd835",
+        "created_at": "2026-12-04T09:42:37.536112+00:00"
+      }
+    ]
+  },
+  "models_used": null,
+  "engine_seconds": null,
+  "wall_seconds": 90.6,
+  "sections_note": "No finalized report was produced. The failed run retained one scored revision linked to a recorded objection and 17 Agent Trace steps. No Pilot Plan was returned.",
+  "telemetry_note": "The deployed backend did not return a budget summary for this failed run; provider failovers, models and engine duration cannot be determined.",
+  "partial_evidence": {
+    "scored_revisions": 1,
+    "revisions_with_recorded_objections": 1,
+    "agent_steps": 17
+  },
+  "follow_up_checks": [
+    {
+      "method": "GET",
+      "path": "/api/runs/d1fc5806-3c0d-4a27-a29f-e80a0f27bbce/compare",
+      "outcome": "read_timeout",
+      "timeout_seconds": 10
+    }
+  ]
+}

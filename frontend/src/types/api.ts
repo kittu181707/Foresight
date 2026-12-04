@@ -261,6 +261,9 @@ export interface BudgetSummary {
   partial: boolean;
   downgrades: string[];
   models_used?: string[];
+  calls_per_provider?: Record<string, number>;
+  failover_count?: number;
+  rate_limit_hits?: number;
 }
 
 export interface ActivityEvent {

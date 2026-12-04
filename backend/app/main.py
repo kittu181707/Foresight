@@ -337,7 +337,11 @@ async def get_run_detail(run_id: str) -> dict[str, Any]:
 async def compare_round0_vs_winner(run_id: str) -> dict[str, Any]:
     """Compute paired Round 0 vs. Winning Variant deltas on shared persona IDs."""
     db = get_db()
-    run_row = await db.fetchone("SELECT confirmation_json, constraint_warning FROM runs WHERE id = ?", (run_id,))
+    run_row = await db.fetchone("SELECT status, confirmation_json, constraint_warning FROM runs WHERE id = ?", (run_id,))
+    if not run_row:
+        raise HTTPException(status_code=404, detail="Run not found")
+    if run_row["status"] != "completed":
+        raise HTTPException(status_code=409, detail="This run did not complete; no finalized comparison is available.")
     strategies = await db.fetchall(
         "SELECT * FROM strategies WHERE run_id = ? ORDER BY round_num ASC",
         (run_id,),
@@ -384,8 +388,8 @@ async def compare_round0_vs_winner(run_id: str) -> dict[str, Any]:
         (win_align.get("combined_alignment_score", 0.0) - r0_align.get("combined_alignment_score", 0.0)),
         2,
     )
-    confirmation = json.loads(run_row["confirmation_json"]) if (run_row and run_row.get("confirmation_json")) else None
-    constraint_warning = run_row.get("constraint_warning", "") if run_row else ""
+    confirmation = json.loads(run_row["confirmation_json"]) if run_row.get("confirmation_json") else None
+    constraint_warning = run_row.get("constraint_warning", "")
 
     reliability = assess_verdict_reliability(
         winner_is_round0=winner["id"] == round0["id"],
