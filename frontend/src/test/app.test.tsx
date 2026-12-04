@@ -642,11 +642,15 @@ describe("Market Mirror Live-Only Frontend", () => {
       company_overview: { title: "Apple Inc. — company overview", url: "https://en.wikipedia.org/wiki/Apple_Inc.", snippet: "Apple develops smartphones, computers, and related services." },
       product_sources: [{ title: "iPhone 18 Pro — Apple Store", url: "https://www.apple.com/shop/buy-iphone/iphone-18-pro", snippet: "Starts at $1,199.00 USD." }],
       sales_sources: [{ title: "iPhone category net sales", url: "https://www.apple.com/newsroom/", snippet: "Apple reports category sales, with no breakout by model." }],
+      recent_news: [{ title: "Apple announces a new iPhone lineup", publisher: "Apple Newsroom", published_at: "2026-12-03T09:00:00Z", description: "Availability starts in the U.S. next week.", url: "https://www.apple.com/newsroom/" }],
     }));
     expect(await screen.findByRole("heading", { name: "What we found" })).toBeInTheDocument();
     expect(screen.getByText(/Starts at \$1,199\.00 USD/)).toBeInTheDocument();
     expect(screen.getByText(/Apple reports category sales/)).toBeInTheDocument();
     expect(screen.getByText("Apple develops smartphones, computers, and related services.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Recent news" })).toBeInTheDocument();
+    expect(screen.getByText(/Availability starts in the U\.S\. next week/i)).toBeInTheDocument();
+    expect(screen.queryByText("Increase iPhone 18 Pro base price to $1500")).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /iPhone category net sales/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Research pages" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^(Edit|New Analysis)$/i })).not.toBeInTheDocument();
@@ -698,6 +702,12 @@ describe("Market Mirror Live-Only Frontend", () => {
     expect(await screen.findByTestId("working-analysis-panel")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: animation })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Apple Inc. logo" })).toHaveAttribute("src", "https://s3-symbol-logo.tradingview.com/apple--big.svg");
+    expect(screen.getByText(/Estimated time:.*Keep this tab open/i)).toBeInTheDocument();
+    act(() => { listeners.get("agent_started")?.(new MessageEvent("agent_started", { data: '{"agent":"Researcher","round":0}' })); });
+    expect(screen.getByRole("status")).toHaveTextContent("Researcher is running");
+    act(() => { listeners.get("agent_finished")?.(new MessageEvent("agent_finished", { data: '{"agent":"Researcher","round":0}' })); });
+    act(() => { listeners.get("agent_started")?.(new MessageEvent("agent_started", { data: '{"agent":"PersonaArchitect","round":0}' })); });
+    expect(screen.getByRole("status")).toHaveTextContent("Persona Architect is running");
     expect(screen.queryByRole("navigation", { name: "Report sections" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit and re-run" })).not.toBeInTheDocument();
     expect(send).toHaveBeenCalledWith("/api/runs", expect.objectContaining({

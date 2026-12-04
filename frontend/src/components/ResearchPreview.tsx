@@ -24,7 +24,8 @@ export function ResearchPreview({ preview, error, onRetry }: {
   const featuredPrices = pricing.filter(({ url }) => url === pricing[0]?.url).slice(0, 2);
   const [sales] = withExcerpts(preview?.sales_sources ?? []);
   const overview = preview?.company_overview;
-  const hasFindings = featuredPrices.length > 0 || Boolean(sales) || Boolean(overview);
+  const news = preview?.recent_news ?? [];
+  const hasFindings = featuredPrices.length > 0 || Boolean(sales) || Boolean(overview) || news.length > 0;
 
   return (
     <section aria-labelledby="research-preview-heading" className="finova-card setup-evidence rounded-2xl">
@@ -38,6 +39,24 @@ export function ResearchPreview({ preview, error, onRetry }: {
             {overview && <p className="setup-finding">{overview.snippet}</p>}
             {featuredPrices.map((citation) => <Finding key={`${citation.url}:${citation.title}`} citation={citation} category="Pricing" />)}
             {sales && <Finding citation={sales} category="Sales and demand" />}
+            {news.length > 0 && (
+              <section aria-labelledby="recent-news-heading" className="mt-3 border-t border-white/10 pt-3">
+                <h4 id="recent-news-heading" className="mb-2 text-sm font-semibold text-white">Recent news</h4>
+                <ul className="space-y-3">
+                  {news.map((item) => (
+                    <li key={item.url}>
+                      <p className="text-[11px] font-medium text-zinc-400">
+                        {item.publisher} · <time dateTime={item.published_at}>{new Date(item.published_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })}</time>
+                      </p>
+                      <p className="setup-finding">
+                        <strong className="font-semibold text-white">{item.title}</strong>
+                        {item.description && <> — {item.description}</>}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
             {!hasFindings && <p className="setup-finding">No detailed public pricing or sales figures were available for this decision.</p>}
           </>
         )}

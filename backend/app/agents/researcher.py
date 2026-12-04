@@ -113,6 +113,11 @@ async def run_researcher(
         )
     if preview and preview.company_overview:
         web_citations.insert(0, preview.company_overview)
+    if preview:
+        web_citations.extend(Citation(
+            title=f"{item.title} — {item.publisher}", url=item.url,
+            snippet=f"{item.published_at.date()}: {item.description or f'Published headline: {item.title}'}",
+        ) for item in preview.recent_news[:3])
 
     citations_block = "\n".join(f"- {c.title} ({c.url}): {c.snippet}" for c in web_citations)
     context_block = "\n".join(f"- [{c['chunk_id']}] {c['text']}" for c in context_chunks)

@@ -46,11 +46,10 @@ function StockQuote({ baseline }: { baseline: FinancialBaseline | null }) {
   );
 }
 
-export function DecisionSetup({ companyName, ticker, logoUrl, scenario, preview, error, onRefresh, onStart }: {
+export function DecisionSetup({ companyName, ticker, logoUrl, preview, error, onRefresh, onStart }: {
   companyName: string;
   ticker: string | null;
   logoUrl: string | null;
-  scenario: string;
   preview: DecisionResearchPreview | null;
   error: string;
   onRefresh: () => void;
@@ -73,7 +72,6 @@ export function DecisionSetup({ companyName, ticker, logoUrl, scenario, preview,
           </div>
           <StockQuote baseline={baseline} />
         </div>
-        <p className="truncate text-xs text-zinc-300" title={scenario}>{scenario}</p>
       </header>
 
       <ResearchPreview preview={preview} error={error} onRetry={onRefresh} />

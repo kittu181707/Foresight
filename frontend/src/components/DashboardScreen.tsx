@@ -19,6 +19,7 @@ import { cancelActiveRunConnection, runLiveSimulation } from "../api/liveRunner"
 import { useMarketMirrorStore, type DashboardTab } from "../store/useMarketMirrorStore";
 import type { DecisionResearchPreview, SimulationMode } from "../types/api";
 import { CompanyLogo } from "./CompanyLogo";
+import { AnalysisLoading } from "./AnalysisLoading";
 import { DecisionSetup, PERSPECTIVES } from "./DecisionSetup";
 import { VerdictPanel } from "./VerdictPanel";
 import { PilotPlan } from "./PilotPlan";
@@ -190,7 +191,7 @@ export function DashboardScreen() {
           </div>
 
           <p role="status" className="mt-5 text-sm text-zinc-300">
-            Checking product listings, sales disclosures, and available market figures.
+            Checking company sources, market figures, and recent news.
           </p>
           <p className="mt-2 text-xs text-zinc-500">{researchElapsed}s elapsed</p>
         </div>
@@ -201,31 +202,14 @@ export function DashboardScreen() {
   // Stage 2: Perspective Selection
   if (status === "selecting_lens") {
     return (
-      <DecisionSetup companyName={companyName} ticker={ticker} logoUrl={logoUrl} scenario={scenarioText}
+      <DecisionSetup companyName={companyName} ticker={ticker} logoUrl={logoUrl}
         preview={researchPreview} error={researchError}
         onRefresh={() => beginDataPull({ companyName, ticker, logoUrl, scenarioText })} onStart={handleStart} />
     );
   }
 
   if (status === "waking" || status === "running") {
-    const warming = status === "waking";
-    return (
-      <section data-testid={warming ? "waking-server-panel" : "working-analysis-panel"}
-        className="analysis-loading mx-auto flex h-full w-full max-w-md flex-col items-center justify-center gap-5 text-center">
-        <div className="relative flex size-24 items-center justify-center">
-          <span aria-hidden="true" className="animate-orbit-slow absolute inset-0 rounded-full border border-dashed border-white/35" />
-          <span aria-hidden="true" className="absolute inset-2.5 rounded-full border border-white/15 motion-safe:animate-pulse" />
-          <CompanyLogo companyName={companyName} ticker={ticker} logoUrl={logoUrl} size="lg" />
-        </div>
-        <div role="status">
-          <h2 className="font-editorial text-2xl font-semibold text-white">{warming ? "Connecting to the analysis server" : "AI agents are working"}</h2>
-          <p className="mt-1.5 text-sm text-zinc-400">{companyName} · {perspective.title}</p>
-        </div>
-        <div role="progressbar" aria-label={perspective.running} className="h-1 w-44 overflow-hidden rounded-full bg-white/10">
-          <div className="animate-progress-slide h-full w-1/2 rounded-full bg-gradient-to-r from-transparent via-white to-transparent" />
-        </div>
-      </section>
-    );
+    return <AnalysisLoading />;
   }
 
   return (

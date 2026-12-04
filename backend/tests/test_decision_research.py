@@ -1,4 +1,6 @@
 from types import SimpleNamespace
+from datetime import datetime, timedelta, timezone
+from email.utils import format_datetime
 import re
 
 import httpx
@@ -7,7 +9,7 @@ import pytest
 import app.main as api
 from app.db import get_db
 from app.schemas import Citation, DecisionResearchRequest, FinancialBaseline
-from app.tools import apple, decision_research, public_evidence
+from app.tools import apple, company_news, decision_research, public_evidence
 
 
 @pytest.mark.asyncio
@@ -21,6 +23,7 @@ async def test_apple_preview_reads_store_and_filing_then_caches_for_the_same_dec
             {"title": "Apple", "extract": "An apple is an edible fruit.", "fullurl": "https://en.wikipedia.org/wiki/Apple"},
             {"title": "Apple Inc.", "extract": "Apple Inc. is a technology company that develops and sells consumer electronics.", "fullurl": "https://en.wikipedia.org/wiki/Apple_Inc."},
         ]}}),
+        "/rss/search": "<rss><channel/></rss>",
         "/shop/buy-iphone": f'<a href="{product}">iPhone 18 Pro</a>',
         product: (
             '<script type="application/ld+json">{"@type":"Product","name":"iPhone 18 Pro",'
@@ -85,9 +88,13 @@ async def test_preview_researches_the_named_plan_and_filters_stock_prices(monkey
     async def company_profile(client, company):
         return None
 
+    async def recent_news(client, company, subject, focus):
+        return []
+
     monkeypatch.setattr(decision_research, "web_search", search)
     monkeypatch.setattr(decision_research, "_recent_headlines", headlines)
     monkeypatch.setattr(decision_research, "company_overview", company_profile)
+    monkeypatch.setattr(decision_research, "recent_company_news", recent_news)
     preview = await decision_research.fetch_decision_research(DecisionResearchRequest(
         company_name="StreamWave Technology S.A.", scenario_text="Raise the StreamWave Premium Individual price to $1,500",
     ))
@@ -132,6 +139,37 @@ async def test_publisher_finding_uses_matching_article_text() -> None:
 
     assert result.snippet == "StreamWave now charges $16 per month for the Creator subscription in the United States."
     assert result.url == source.url
+
+
+@pytest.mark.asyncio
+async def test_company_news_prioritizes_decision_and_publisher_text_and_filters_stale_duplicate_items() -> None:
+    now = datetime.now(timezone.utc)
+
+    def item(title: str, path: str, days_ago: int, description: str = "") -> str:
+        return (f"<item><title>{title}</title><link>https://example.com/{path}</link>"
+                f"<pubDate>{format_datetime(now - timedelta(days=days_ago))}</pubDate>"
+                f"<source>Tech Press</source><description><![CDATA[{description}]]></description></item>")
+
+    def feed(req: httpx.Request) -> httpx.Response:
+        if req.url.host == "newsroom.spotify.com":
+            entries = item("Spotify expands audiobook access", "newsroom", 2, "<p>The service added thousands of titles.</p>")
+        else:
+            assert "when:30d" in req.url.params["q"]
+            entries = (
+                item("Spotify introduces a Premium family discount - Tech Press", "premium", 3)
+                + item("Spotify introduces a Premium family discount - Tech Press", "duplicate", 3)
+                + item("Spotify expands artist tools", "tools", 1)
+                + item("Spotify announces a different Premium plan", "stale", 50)
+                + item("Another company announces a new Premium plan", "unrelated", 1)
+            )
+        return httpx.Response(200, text=f"<rss><channel>{entries}</channel></rss>")
+
+    async with _AsyncClient(transport=httpx.MockTransport(feed)) as client:
+        news = await company_news.recent_company_news(client, "Spotify", "Premium family", {"premium", "family"})
+
+    assert [article.url for article in news] == ["https://example.com/premium", "https://example.com/newsroom", "https://example.com/tools"]
+    assert news[0].publisher == "Tech Press" and not news[0].description
+    assert news[1].publisher == "Spotify Newsroom" and news[1].description == "The service added thousands of titles."
 
 
 _AsyncClient = httpx.AsyncClient
