@@ -26,11 +26,13 @@ function fmt(n: number | null | undefined): string {
   return `${n >= 0 ? "+" : ""}${n.toFixed(1)}`;
 }
 
-function ScoreCell({ label, value, tone }: { label: string; value: number | null | undefined; tone?: string }) {
+function ScoreCell({ label, value, tone, percent = false }: { label: string; value: number | null | undefined; tone?: string; percent?: boolean }) {
   return (
-    <div className="rounded-xl border border-white/10 bg-black/60 p-3.5">
-      <div className="text-[10px] tracking-wider text-zinc-500 uppercase">{label}</div>
-      <div className={`mt-1 font-mono text-xl font-bold ${tone ?? "text-white"}`}>{fmt(value)}</div>
+    <div className="py-2">
+      <dt className="text-xs font-medium text-zinc-400">{label}</dt>
+      <dd className={`mt-0.5 font-editorial text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl ${tone ?? "text-white"}`}>
+        {percent && value != null ? `${value}%` : fmt(value)}
+      </dd>
     </div>
   );
 }
@@ -75,34 +77,36 @@ export function VerdictPanel() {
         : "border-white/20 bg-white/5 text-zinc-200";
 
   return (
-    <section data-testid="verdict-panel" className="finova-card space-y-4 rounded-2xl p-5 sm:p-6">
+    <section data-testid="verdict-panel" className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span data-testid="headline-verdict" className="rounded-full bg-zinc-100 px-3 py-0.5 text-[11px] font-semibold tracking-wider text-zinc-950 uppercase">
+        <h3 data-testid="headline-verdict" className="mr-2 font-editorial text-3xl font-semibold tracking-tight text-white">
           {headline}
-        </span>
+        </h3>
         <span data-testid="reliability-chip" className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 text-[11px] ${statusTone}`}>
           <StatusIcon className="h-3.5 w-3.5" />
           {RELIABILITY_LABEL[reliability.status]}
         </span>
       </div>
 
-      <div className="grid gap-2 sm:grid-cols-3">
+      <dl className="grid grid-cols-2 gap-x-4 border-y border-white/10 py-1 sm:flex sm:flex-wrap sm:gap-x-9">
+        <ScoreCell label="Combined score" value={winner.alignment.combined_alignment_score} />
         {cust != null && <ScoreCell label="Customer Score" value={cust} tone={cust < 0 ? "text-rose-300" : "text-emerald-300"} />}
         {inv != null && <ScoreCell label="Investor Score" value={inv} tone={inv < 0 ? "text-rose-300" : "text-sky-300"} />}
-        {hasBoth && <ScoreCell label="Audience Alignment Gap" value={gap} tone="text-zinc-200" />}
-      </div>
-      <p className="text-xs text-zinc-400">Combined score {fmt(winner.alignment.combined_alignment_score)} · Coverage {winner.coverage_pct}% · {variance.company} run-to-run SD {variance.std_alignment_score.toFixed(2)} points (n={variance.n_runs})</p>
+        {hasBoth && <ScoreCell label="Audience gap" value={gap} tone="text-zinc-200" />}
+        <ScoreCell label="Coverage" value={winner.coverage_pct} percent />
+      </dl>
 
       {oneSided && (
-        <p className="rounded-xl border border-white/10 bg-black/60 p-3 text-xs text-zinc-300">
+        <p className="border-l border-white/20 pl-3 text-sm text-zinc-300">
           <strong>Strategic trade-off:</strong> This option favors one audience over the other ({winner.alignment.quadrant}). Adjust your priority below to inspect alternatives.
         </p>
       )}
 
-      <p className="text-xs text-zinc-300">{reliability.summary}</p>
+      <p className="max-w-4xl text-sm leading-relaxed text-zinc-300">{reliability.summary}</p>
+      <p className="text-xs text-zinc-400">{variance.company} run-to-run SD {variance.std_alignment_score.toFixed(2)} points (n={variance.n_runs})</p>
 
       {hasBoth && picked && (
-        <div data-testid="objective-selector" className="space-y-2 border-t border-white/10 pt-4">
+        <div data-testid="objective-selector" className="space-y-2 border-t border-white/10 pt-3">
           <div className="text-[11px] font-medium tracking-widest text-zinc-400 uppercase">Strategic Priority</div>
           <div className="flex flex-wrap gap-2">
             {OBJECTIVES.map((o) => (

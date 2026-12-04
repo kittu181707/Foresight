@@ -89,6 +89,49 @@
   padding: clamp(0.625rem, 2dvh, 1.25rem) clamp(1rem, 3vw, 1.5rem);
 }
 
+.report-view, .report-tabs {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.report-tabs { flex: 1; }
+
+.report-tab-trigger {
+  margin-bottom: -1px;
+  padding: 0.55rem 0.125rem;
+  border-bottom: 2px solid transparent;
+  color: #a1a1aa;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.report-tab-trigger[data-state="active"] {
+  border-color: #fafafa;
+  color: #fafafa;
+}
+
+.report-tab-content {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  padding-block: 0.8rem;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #404044 transparent;
+}
+
+.report-disclosure {
+  border-top: 1px solid #ffffff1a;
+  padding-top: 0.65rem;
+  color: #e4e4e7;
+  font-size: 0.875rem;
+}
+
+.report-disclosure summary { cursor: pointer; font-weight: 600; }
+.report-disclosure .finova-card { background: transparent; border: 0; box-shadow: none; }
+
 .decision-setup {
   display: grid;
   width: min(100%, 69rem);

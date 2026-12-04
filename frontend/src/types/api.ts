@@ -175,6 +175,8 @@ export interface DecisionResearchPreview {
   product_sources: Citation[];
   sales_sources: Citation[];
   recent_news?: { title: string; publisher: string; published_at: string; description: string; url: string }[];
+  competitors?: string[];
+  competitor_source?: string | null;
   financial_baseline: FinancialBaseline | null;
   notes: string[];
 }

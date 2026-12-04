@@ -301,6 +301,8 @@ class DecisionResearchPreview(BaseModel):
     product_sources: list[Citation]
     sales_sources: list[Citation]
     recent_news: list[ResearchNewsItem] = Field(default_factory=list)
+    competitors: list[str] = Field(default_factory=list)
+    competitor_source: str | None = None
     financial_baseline: FinancialBaseline | None = None
     notes: list[str]
 

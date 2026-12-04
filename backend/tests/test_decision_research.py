@@ -63,6 +63,7 @@ async def test_apple_preview_reads_store_and_filing_then_caches_for_the_same_dec
     assert "$57.583 billion" in preview["sales_sources"][0]["snippet"]
     assert "does not break out sales or units by model" in preview["sales_sources"][0]["snippet"]
     assert preview["financial_baseline"]["current_price"] == 345.0
+    assert preview["competitors"] == ["Google Pixel 11 Pro", "Samsung Galaxy S26 Ultra"]
     assert await db.get_cache(decision_research.preview_key(request)) == preview
     other_decision = request.model_copy(update={"scenario_text": "Raise MacBook prices"})
     assert await db.get_cache(decision_research.preview_key(other_decision)) is None
@@ -179,3 +180,19 @@ async def test_company_news_keeps_only_matches_for_the_company_and_pricing_decis
 
 
 _AsyncClient = httpx.AsyncClient
+
+
+@pytest.mark.asyncio
+async def test_absent_news_uses_spotify_named_streaming_competitors(monkeypatch) -> None:
+    async def no_results(*args, **kwargs):
+        return []
+
+    monkeypatch.setattr(decision_research, "recent_company_news", no_results)
+    monkeypatch.setattr(decision_research, "spotify_prices", no_results)
+    monkeypatch.setattr(decision_research, "spotify_subscribers", no_results)
+    result = await decision_research.fetch_decision_research(DecisionResearchRequest(
+        company_name="Spotify", scenario_text="Increase Premium subscription prices",
+    ))
+    assert result.recent_news == []
+    assert result.competitors == ["Apple Music", "YouTube Music", "Amazon Music", "Deezer"]
+    assert result.competitor_source and result.competitor_source.startswith("https://www.sec.gov/")

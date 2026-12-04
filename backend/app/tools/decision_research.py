@@ -32,6 +32,9 @@ _SALES_SIGNAL = re.compile(r"\b(?:sales|revenue|earnings|shipments?|subscribers?
 _EQUITY_SIGNAL = re.compile(r"\b(?:stock|shares?|analyst ratings?|valuation|investment)\b", re.I)
 _GENERIC_FOCUS = frozenset("price prices pricing cost costs current plan plans subscription subscriptions monthly annually annual month year new base starting increase decision".split())
 _VARIANT_WORDS = frozenset("basic standard individual family duo pro max ultra enterprise business plus".split())
+_SPOTIFY_COMPETITION = "https://www.sec.gov/Archives/edgar/data/1639920/000162828026006874/ck0001639920-20251231.htm"
+_IPHONE_18_COMPETITION = "https://www.dpreview.com/news/iphone-18-pro-vs-pixel-11-pro-vs-galaxy-s26-which-flagship-wins/"
+_COMPARISON_TITLE = re.compile(r"^(.{2,60}?)\s+(?:vs\.?|versus)\s+(.{2,60}?)(?:\s*[:|?]|\s+—|$)", re.I)
 
 
 def preview_key(request: DecisionResearchRequest) -> str:
@@ -141,6 +144,22 @@ async def _search_sources(
     return sorted(enriched, key=lambda source: source.snippet.startswith("Published headline"))
 
 
+async def _competitor_comparison(client: httpx.AsyncClient, company: str, subject: str) -> tuple[list[str], str | None]:
+    sources = await _recent_headlines(client, f'"{company}" {subject} (vs OR versus)')
+    company_name = company.casefold()
+    name_pattern = re.compile(rf"^{re.escape(company_name)}\b")
+    for source in _web_citations(sources):
+        title = source.title.split(" - ", 1)[0]
+        match = _COMPARISON_TITLE.match(title)
+        if not match:
+            continue
+        left, right = (part.strip() for part in match.groups())
+        for named, other in ((left, right), (right, left)):
+            if name_pattern.match(named.casefold()) and not name_pattern.match(other.casefold()) and len(other.split()) <= 6:
+                return [other], source.url
+    return [], None
+
+
 async def fetch_decision_research(request: DecisionResearchRequest) -> DecisionResearchPreview:
     notes = []
     ticker = request.ticker.strip() if request.ticker else ""
@@ -177,6 +196,18 @@ async def fetch_decision_research(request: DecisionResearchRequest) -> DecisionR
             _bounded("company overview", profile()),
             _bounded("recent company news", recent_company_news(client, short_company, subject, focus, decision=request.scenario_text)),
         )
+        competitors, competitor_source = [], None
+        if not news:
+            if spotify:
+                competitors = ["Apple Music", "YouTube Music", "Amazon Music", "Deezer"]
+                competitor_source = _SPOTIFY_COMPETITION
+            elif family == "iphone-18":
+                competitors = ["Google Pixel 11 Pro", "Samsung Galaxy S26 Ultra"]
+                competitor_source = _IPHONE_18_COMPETITION
+            else:
+                comparison = await _bounded("competitor comparison", _competitor_comparison(client, short_company, subject))
+                if comparison:
+                    competitors, competitor_source = comparison
 
     products = _web_citations(products or [], distinct_titles=bool(family or spotify))
     product_urls = {source.url for source in products}
@@ -195,6 +226,8 @@ async def fetch_decision_research(request: DecisionResearchRequest) -> DecisionR
         product_sources=products,
         sales_sources=sales,
         recent_news=news or [],
+        competitors=competitors,
+        competitor_source=competitor_source,
         financial_baseline=baseline,
         notes=notes,
     )
