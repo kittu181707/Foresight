@@ -401,8 +401,7 @@ describe("Market Mirror Live-Only Frontend", () => {
   it("keeps the home branding inline and preserves the selected Indian exchange", () => {
     render(<App />);
     expect(screen.queryByRole("banner")).not.toBeInTheDocument();
-    expect(screen.getByTestId("landing-brand")).toHaveAccessibleName("Market Mirror");
-    expect(screen.getByTestId("landing-brand").textContent).toBe("");
+    expect(screen.getByTestId("landing-brand")).toHaveTextContent("Market Mirror");
 
     const company = screen.getByRole("combobox", { name: "Company" });
     fireEvent.focus(company);

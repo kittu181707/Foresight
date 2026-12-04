@@ -52,8 +52,9 @@ export function LandingScreen() {
       <LandingLogoRails />
       <div className="landing-content">
         <section className="text-center">
-          <div className="landing-brand" data-testid="landing-brand" role="img" aria-label="Market Mirror">
+          <div className="landing-brand" data-testid="landing-brand">
             <MarketMirrorLogo className="landing-brand-mark" animateCandles />
+            <span className="landing-wordmark">Market Mirror</span>
           </div>
           <h1 className="landing-title font-editorial">
             See both sides<span className="landing-title-break"> of your next move.</span>
