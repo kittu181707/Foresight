@@ -29,17 +29,17 @@ export function TabDeepAnalysis() {
 
   return (
     <div className="space-y-6">
-      {/* Unsupervised K-Means Theme Clusters */}
+      {/* Key Reaction Themes */}
       <div className="finova-card rounded-2xl p-5">
         <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-white">
             <Sparkles className="h-4 w-4 text-zinc-300" />
-            K-Means Theme Clusters &amp; Representative Voices
+            Key Reaction Themes &amp; Representative Quotes
           </div>
-          <span className="font-mono text-[11px] text-zinc-500">Embeddings / TF-IDF</span>
+          <span className="text-[11px] text-zinc-500">Clustered drivers</span>
         </div>
         {!winner || winner.themes.length === 0 ? (
-          <p className="py-4 text-xs text-zinc-500">Theme clusters will appear once Analyst completes clustering.</p>
+          <p className="py-4 text-xs text-zinc-500">Key themes will appear once responses are analyzed.</p>
         ) : (
           <div className="grid gap-3 md:grid-cols-2">
             {winner.themes.map((t, idx) => (
@@ -61,12 +61,12 @@ export function TabDeepAnalysis() {
         )}
       </div>
 
-      {/* OTel Trace & Budget Telemetry */}
+      {/* Run Summary Telemetry */}
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="finova-card rounded-2xl p-4">
           <div className="flex items-center gap-2 text-[11px] tracking-wider text-zinc-500 uppercase">
             <Cpu className="h-3.5 w-3.5 text-zinc-300" />
-            Orchestrator Status
+            Run Status
           </div>
           <div className="mt-1.5 flex items-center gap-2 text-sm font-semibold capitalize text-white">
             {status === "running" && <RefreshCw className="h-4 w-4 animate-spin text-white" />}
@@ -74,21 +74,21 @@ export function TabDeepAnalysis() {
             {status}
             {budget?.partial && (
               <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-300">
-                Partial Budget
+                Time Cap Reached
               </span>
             )}
           </div>
         </div>
 
         <div className="finova-card rounded-2xl p-4">
-          <div className="text-[11px] tracking-wider text-zinc-500 uppercase">OpenTelemetry Trace ID</div>
-          <div className="mt-1.5 truncate font-mono text-xs text-zinc-200">{traceId || "Pending..."}</div>
+          <div className="text-[11px] tracking-wider text-zinc-500 uppercase">Reference ID</div>
+          <div className="mt-1.5 truncate font-mono text-xs text-zinc-200">{traceId || "Pending…"}</div>
         </div>
 
         <div className="finova-card rounded-2xl p-4">
-          <div className="text-[11px] tracking-wider text-zinc-500 uppercase">Call &amp; Token Budget</div>
+          <div className="text-[11px] tracking-wider text-zinc-500 uppercase">Simulation Runtime</div>
           <div className="mt-1.5 font-mono text-sm font-semibold text-white">
-            {budget ? `${budget.calls_used}/${budget.max_calls} calls · ${budget.tokens_used.toLocaleString()} tok` : "Tracking live..."}
+            {budget ? `${budget.elapsed_sec}s · ${budget.calls_used} model steps` : "Tracking…"}
           </div>
         </div>
       </div>
@@ -107,17 +107,17 @@ export function TabDeepAnalysis() {
         </div>
       )}
 
-      {/* Multi-Agent & Skeptic Audit Event Timeline */}
+      {/* Decision & Audit Log */}
       <div className="finova-card rounded-2xl p-5">
         <div className="mb-4 flex items-center justify-between border-b border-white/10 pb-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-white">
             <Activity className="h-4 w-4 text-zinc-300" />
-            Multi-Agent &amp; Skeptic Audit Timeline ({events.length} events)
+            Decision &amp; Audit Log ({events.length})
           </div>
         </div>
 
         {events.length === 0 ? (
-          <p className="py-8 text-center text-xs text-zinc-500">Waiting for orchestrator events...</p>
+          <p className="py-8 text-center text-xs text-zinc-500">Waiting for simulation updates…</p>
         ) : (
           <div className="space-y-2.5">
             {events.map((ev) => (
@@ -134,8 +134,8 @@ export function TabDeepAnalysis() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-medium ${badgeForType(ev.type)}`}>
-                      {ev.type}
+                    <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-medium capitalize ${badgeForType(ev.type)}`}>
+                      {ev.type.replace(/_/g, " ")}
                     </span>
                     {ev.agent && <span className="text-xs font-semibold text-zinc-100">{ev.agent}</span>}
                     {typeof ev.round === "number" && (

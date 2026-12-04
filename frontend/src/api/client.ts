@@ -208,7 +208,7 @@ export async function downloadRunExport(runId: string): Promise<string> {
 
 export async function searchSymbols(query: string): Promise<SymbolMatch[]> {
   const clean = query.trim();
-  if (clean.length < 1 || !isBackendConfiguredForHost()) return [];
+  if (clean.length < 1) return [];
   try {
     const resp = await fetch(`${runtimeApiBase}/api/symbols?q=${encodeURIComponent(clean)}&limit=8`);
     if (!resp.ok) return [];

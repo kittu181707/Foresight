@@ -15,24 +15,24 @@ export function TabLandscape() {
         <div className="flex items-center gap-2">
           <Compass className="h-4 w-4 text-zinc-200" />
           <span>
-            <strong className="text-white">Blind Persona Landscape:</strong> Archetypes generated independently before seeing the proposed decision to reduce confirmation bias.
+            <strong className="text-white">Independent Market Segments:</strong> Profiles are modeled from company context before seeing your proposal.
           </span>
         </div>
         <span className="font-mono text-[11px] text-zinc-400">
-          {archetypes.length} archetypes · {personas.length} personas
+          {archetypes.length} segments · {personas.length} profiles
         </span>
       </div>
 
       {/* Archetype Split Grid */}
       {archetypes.length === 0 ? (
         <div className="finova-card rounded-2xl p-8 text-center text-xs text-zinc-500">
-          Market landscape archetypes will appear once PersonaArchitect completes.
+          Customer and investor segments will appear here shortly…
         </div>
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           {[
-            { title: "Main Street — Customer Archetypes", icon: Users, items: customerArchetypes },
-            { title: "Wall Street — Investor Archetypes", icon: Building2, items: investorArchetypes },
+            { title: "Main Street — Customer Segments", icon: Users, items: customerArchetypes },
+            { title: "Wall Street — Investor Segments", icon: Building2, items: investorArchetypes },
           ].map(({ title, icon: Icon, items }) => (
             <div key={title} className="finova-card space-y-3 rounded-2xl p-5">
               <div className="flex items-center justify-between border-b border-white/10 pb-3">

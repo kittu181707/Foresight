@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -198,25 +199,75 @@ async def fetch_peer_multiples(ticker: str, sector: str = "", limit: int = 3) ->
     return await asyncio.to_thread(_fetch_peer_multiples_sync, ticker, sector, limit)
 
 
-async def search_market_symbols(query: str, limit: int = 8) -> list[dict[str, str]]:
-    """Query live ticker/company matches from Yahoo Finance search API (no hardcoded symbol tables)."""
-    q = query.strip()
-    if len(q) < 1:
+async def _search_tradingview_symbols(client: httpx.AsyncClient, q: str, limit: int) -> list[dict[str, str]]:
+    """Query TradingView symbol search v3 and return matches with official TradingView SVG logos."""
+    resp = await client.get(
+        "https://symbol-search.tradingview.com/symbol_search/v3/",
+        params={
+            "text": q,
+            "hl": "1",
+            "exchange": "",
+            "lang": "en",
+            "search_type": "stocks",
+            "domain": "production",
+            "sort_by_country": "US",
+        },
+        headers={
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            "Origin": "https://www.tradingview.com",
+            "Referer": "https://www.tradingview.com/",
+        },
+    )
+    if resp.status_code != 200:
         return []
-    try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            resp = await client.get(
-                "https://query2.finance.yahoo.com/v1/finance/search",
-                params={"q": q, "quotesCount": max(limit * 2, 12), "newsCount": 0},
-                headers={"User-Agent": "Mozilla/5.0"},
-            )
-        if resp.status_code != 200:
-            return []
-        quotes = (resp.json() or {}).get("quotes") or []
-    except Exception as exc:
-        logger.debug("search_market_symbols error q=%r: %s", q, exc)
+    raw_items = resp.json()
+    symbols_list = raw_items.get("symbols") if isinstance(raw_items, dict) else raw_items
+    if not isinstance(symbols_list, list):
         return []
 
+    equities: list[dict[str, str]] = []
+    others: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for item in symbols_list:
+        if not isinstance(item, dict):
+            continue
+        sym = re.sub(r"<[^>]+>", "", str(item.get("symbol") or "")).strip().upper()
+        name = re.sub(r"<[^>]+>", "", str(item.get("description") or "")).strip()
+        raw_type = str(item.get("type") or "").strip().lower()
+        exch = str(item.get("exchange") or "").strip()
+        if not sym or not name or sym in seen:
+            continue
+        if raw_type not in {"stock", "dr", "etf", "fund"}:
+            continue
+        qtype = "ETF" if raw_type in {"etf", "fund"} else "EQUITY"
+        seen.add(sym)
+        logo_obj = item.get("logo") if isinstance(item.get("logo"), dict) else {}
+        logoid = str(item.get("logoid") or logo_obj.get("logoid") or "").strip()
+        logo_url = f"https://s3-symbol-logo.tradingview.com/{logoid}--big.svg" if logoid else ""
+        entry = {
+            "symbol": sym,
+            "name": name,
+            "exchange": exch,
+            "type": qtype,
+            "logo_url": logo_url,
+        }
+        if qtype == "EQUITY":
+            equities.append(entry)
+        else:
+            others.append(entry)
+    return (equities + others)[:limit]
+
+
+async def _search_yahoo_symbols(client: httpx.AsyncClient, q: str, limit: int) -> list[dict[str, str]]:
+    """Fallback ticker search via Yahoo Finance."""
+    resp = await client.get(
+        "https://query2.finance.yahoo.com/v1/finance/search",
+        params={"q": q, "quotesCount": max(limit * 2, 12), "newsCount": 0},
+        headers={"User-Agent": "Mozilla/5.0"},
+    )
+    if resp.status_code != 200:
+        return []
+    quotes = (resp.json() or {}).get("quotes") or []
     equities: list[dict[str, str]] = []
     others: list[dict[str, str]] = []
     seen: set[str] = set()
@@ -230,9 +281,25 @@ async def search_market_symbols(query: str, limit: int = 8) -> list[dict[str, st
         if qtype not in {"EQUITY", "ETF"}:
             continue
         seen.add(sym)
-        entry = {"symbol": sym, "name": name, "exchange": exch, "type": qtype}
+        entry = {"symbol": sym, "name": name, "exchange": exch, "type": qtype, "logo_url": ""}
         if qtype == "EQUITY":
             equities.append(entry)
         else:
             others.append(entry)
     return (equities + others)[:limit]
+
+
+async def search_market_symbols(query: str, limit: int = 8) -> list[dict[str, str]]:
+    """Query live company/ticker matches and logos from TradingView (with Yahoo Finance fallback)."""
+    q = query.strip()
+    if len(q) < 1:
+        return []
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            tv_matches = await _search_tradingview_symbols(client, q, limit)
+            if tv_matches:
+                return tv_matches
+            return await _search_yahoo_symbols(client, q, limit)
+    except Exception as exc:
+        logger.debug("search_market_symbols error q=%r: %s", q, exc)
+        return []

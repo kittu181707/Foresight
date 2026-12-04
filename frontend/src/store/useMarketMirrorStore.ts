@@ -32,6 +32,7 @@ interface MarketMirrorState {
   // Form / Edit-and-rerun draft fields (never hardcoded)
   draftCompanyName: string;
   draftTicker: string;
+  draftLogoUrl: string;
   draftMode: SimulationMode;
   draftOptimizeFor: OptimizeFor;
   draftScenarioText: string;
@@ -57,6 +58,7 @@ interface MarketMirrorState {
   optimizeFor: OptimizeFor;
   companyName: string;
   ticker: string | null;
+  logoUrl: string | null;
   scenarioText: string;
   userConstraint: string;
   traceId: string;
@@ -84,10 +86,11 @@ interface MarketMirrorState {
   setApiBaseUrl: (url: string) => void;
   setBackendStatus: (status: "unknown" | "connected" | "waking" | "unreachable") => void;
   setSettingsModalOpen: (open: boolean) => void;
-  setDraftTarget: (companyName: string, ticker: string) => void;
+  setDraftTarget: (companyName: string, ticker: string, logoUrl?: string) => void;
   setDraftForm: (patch: Partial<{
     draftCompanyName: string;
     draftTicker: string;
+    draftLogoUrl: string;
     draftMode: SimulationMode;
     draftOptimizeFor: OptimizeFor;
     draftScenarioText: string;
@@ -107,6 +110,7 @@ interface MarketMirrorState {
     optimizeFor?: OptimizeFor;
     companyName: string;
     ticker: string | null;
+    logoUrl?: string | null;
     scenarioText: string;
     userConstraint: string;
   }) => void;
@@ -146,6 +150,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
 
   draftCompanyName: "",
   draftTicker: "",
+  draftLogoUrl: "",
   draftMode: "dual",
   draftOptimizeFor: "balanced",
   draftScenarioText: "",
@@ -169,6 +174,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
   optimizeFor: "balanced",
   companyName: "",
   ticker: null,
+  logoUrl: null,
   scenarioText: "",
   userConstraint: "",
   traceId: "",
@@ -199,12 +205,13 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
   },
   setBackendStatus: (backendStatus) => set({ backendStatus }),
   setSettingsModalOpen: (settingsModalOpen) => set({ settingsModalOpen }),
-  setDraftTarget: (draftCompanyName, draftTicker) => set({ draftCompanyName, draftTicker }),
+  setDraftTarget: (draftCompanyName, draftTicker, draftLogoUrl = "") =>
+    set({ draftCompanyName, draftTicker, draftLogoUrl }),
   setDraftForm: (patch) => set((s) => ({ ...s, ...patch })),
   setBYOKKeys: (geminiKey, groqKey, compatKey = "") => set({ geminiKey, groqKey, compatKey }),
 
   setWaking: (wakeupSeconds, lastRequest) =>
-    set({
+    set((s) => ({
       screen: "analysis",
       backendStatus: "waking",
       status: "waking",
@@ -212,15 +219,16 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       lastRequest,
       companyName: lastRequest.company_name,
       ticker: lastRequest.ticker ?? null,
+      logoUrl: s.draftLogoUrl || null,
       mode: lastRequest.mode,
       optimizeFor: lastRequest.optimize_for || "balanced",
       scenarioText: lastRequest.scenario_text,
       userConstraint: lastRequest.user_constraint || "",
       errorMessage: null,
-    }),
+    })),
 
-  startNewRunState: ({ runId, req, mode, optimizeFor = "balanced", companyName, ticker, scenarioText, userConstraint }) =>
-    set({
+  startNewRunState: ({ runId, req, mode, optimizeFor = "balanced", companyName, ticker, logoUrl, scenarioText, userConstraint }) =>
+    set((s) => ({
       screen: "analysis",
       activeTab: "intel",
       backendStatus: "connected",
@@ -244,6 +252,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       optimizeFor,
       companyName,
       ticker,
+      logoUrl: logoUrl !== undefined ? logoUrl : s.draftLogoUrl || null,
       scenarioText,
       userConstraint,
       traceId: "",
@@ -261,7 +270,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       budgetSummary: null,
       events: [],
       warnings: [],
-    }),
+    })),
 
   setTraceId: (traceId) => set((s) => ({ traceId: traceId || s.traceId })),
 
@@ -352,6 +361,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       optimizeFor: (run.optimize_for as OptimizeFor) || "balanced",
       companyName: String(run.company_name || ""),
       ticker: (run.ticker as string | null) || null,
+      logoUrl: null,
       scenarioText: String(run.scenario_text || ""),
       lastRequest: {
         company_name: String(run.company_name || ""),
@@ -389,6 +399,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       errorMessage: null,
       draftCompanyName: s.lastRequest?.company_name || s.companyName || s.draftCompanyName,
       draftTicker: (s.lastRequest?.ticker ?? s.ticker ?? s.draftTicker) || "",
+      draftLogoUrl: s.logoUrl || s.draftLogoUrl,
       draftMode: s.lastRequest?.mode || s.mode || s.draftMode,
       draftOptimizeFor: s.lastRequest?.optimize_for || s.optimizeFor || s.draftOptimizeFor,
       draftScenarioText: s.lastRequest?.scenario_text || s.scenarioText || s.draftScenarioText,

@@ -61,7 +61,7 @@ export function TabPanels() {
 
       {filtered.length === 0 ? (
         <div className="finova-card rounded-2xl p-8 text-center text-xs text-zinc-500">
-          No persona reactions match the current filter yet.
+          No reactions match the active filters.
         </div>
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
@@ -78,7 +78,7 @@ export function TabPanels() {
                       </span>
                     </div>
                     <div className="mt-0.5 text-xs text-zinc-400">
-                      {p?.archetype_name || "Synthetic Persona"} · {p?.age_or_aum}
+                      {p?.archetype_name || "Market Profile"} · {p?.age_or_aum}
                     </div>
                   </div>
                   <span className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium ${sentimentStyle(rx.sentiment_label)}`}>
@@ -90,8 +90,8 @@ export function TabPanels() {
                 <p className="mt-3 text-xs leading-relaxed text-zinc-200">{rx.reasoning}</p>
 
                 <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-400">
-                  <span className="rounded-full border border-white/10 bg-black px-2.5 py-0.5 font-mono">
-                    {rx.action_intent}
+                  <span className="rounded-full border border-white/10 bg-black px-2.5 py-0.5 font-mono capitalize">
+                    {rx.action_intent.replace(/_/g, " ")}
                   </span>
                   {rx.panel_type === "customer" && (
                     <span className="rounded-full border border-white/10 bg-black px-2.5 py-0.5 font-mono">

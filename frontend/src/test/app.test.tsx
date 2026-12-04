@@ -341,7 +341,13 @@ describe("Market Mirror Live-Only Frontend", () => {
           status: 200,
           headers: new Headers({ "content-type": "application/json" }),
           json: async () => [
-            { symbol: "TEST", name: "TestCo Corp.", exchange: "NASDAQ", type: "EQUITY" },
+            {
+              symbol: "TEST",
+              name: "TestCo Corp.",
+              exchange: "NASDAQ",
+              type: "EQUITY",
+              logo_url: "https://s3-symbol-logo.tradingview.com/test--big.svg",
+            },
           ],
         } as Response;
       }
@@ -373,14 +379,15 @@ describe("Market Mirror Live-Only Frontend", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders unified Home form with blank-company templates, symbol search, how-it-works strip, and exact trust line", async () => {
+  it("renders clean unified Home form with blank-company templates, TradingView logo search, and exact trust line", async () => {
     render(<App />);
     expect(screen.getByText(/Synthetic simulation — hypothesis, not a forecast/i)).toBeInTheDocument();
-    expect(screen.getByText(/How It Works/i)).toBeInTheDocument();
+    expect(screen.queryByText(/How It Works/i)).not.toBeInTheDocument();
+    expect(screen.queryByTestId("backend-status-banner")).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Ticker \(Optional\)/i)).not.toBeInTheDocument();
 
-    const companyInput = screen.getByLabelText(/Company \/ Product Name/i) as HTMLInputElement;
-    const decisionBox = screen.getByLabelText(/Proposed Pricing \/ Strategy Decision/i) as HTMLTextAreaElement;
+    const companyInput = screen.getByLabelText(/Company or Ticker/i) as HTMLInputElement;
+    const decisionBox = screen.getByLabelText(/Proposed Decision/i) as HTMLTextAreaElement;
     expect(companyInput.value).toBe("");
     expect(decisionBox.value).toBe("");
 
@@ -392,8 +399,13 @@ describe("Market Mirror Live-Only Frontend", () => {
     fireEvent.focus(companyInput);
     fireEvent.change(companyInput, { target: { value: "TestCo" } });
     const option = await screen.findByRole("option", { name: /TestCo Corp\./i });
+    const logoImg = option.querySelector("img");
+    expect(logoImg).not.toBeNull();
+    expect(logoImg?.getAttribute("src")).toBe("https://s3-symbol-logo.tradingview.com/test--big.svg");
     fireEvent.click(option);
-    expect(screen.getByTestId("selected-symbol-badge")).toHaveTextContent("TEST");
+    const badge = screen.getByTestId("selected-symbol-badge");
+    expect(badge).toHaveTextContent("TEST");
+    expect(badge.querySelector("img")?.getAttribute("src")).toBe("https://s3-symbol-logo.tradingview.com/test--big.svg");
   });
 
   it("shows Live Analysis stream while running and VerdictPanel first + Winning Strategy + Edit and re-run when completed", () => {
@@ -430,8 +442,8 @@ describe("Market Mirror Live-Only Frontend", () => {
     expect(screen.getAllByRole("button", { name: /Export Markdown/i }).length).toBeGreaterThanOrEqual(1);
 
     fireEvent.click(screen.getByRole("button", { name: /Edit and re-run/i }));
-    expect(screen.getByLabelText(/Company \/ Product Name/i)).toHaveValue("TestCo");
-    expect(screen.getByLabelText(/Proposed Pricing \/ Strategy Decision/i)).toHaveValue("Test subscription pricing update");
+    expect(screen.getByLabelText(/Company or Ticker/i)).toHaveValue("TestCo");
+    expect(screen.getByLabelText(/Proposed Decision/i)).toHaveValue("Test subscription pricing update");
   });
 
   it("shows Waking server state and clear failure UI (Retry + BYOK, zero stored fallback)", () => {

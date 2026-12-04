@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { AlertCircle, ArrowRight, ChevronDown, ChevronUp, Layers, Server, ShieldCheck, TrendingUp, Users } from "lucide-react";
-import { isBackendConfiguredForHost } from "../api/client";
+import { ArrowRight, ChevronDown, ChevronUp, Layers, ShieldCheck, TrendingUp, Users } from "lucide-react";
 import { runLiveSimulation } from "../api/liveRunner";
 import { useMarketMirrorStore } from "../store/useMarketMirrorStore";
 import type { OptimizeFor, SimulationMode } from "../types/api";
@@ -37,6 +36,7 @@ const DECISION_TEMPLATES: { id: string; label: string; text: string }[] = [
 export function LandingScreen() {
   const draftCompanyName = useMarketMirrorStore((s) => s.draftCompanyName);
   const draftTicker = useMarketMirrorStore((s) => s.draftTicker);
+  const draftLogoUrl = useMarketMirrorStore((s) => s.draftLogoUrl);
   const draftMode = useMarketMirrorStore((s) => s.draftMode);
   const draftOptimizeFor = useMarketMirrorStore((s) => s.draftOptimizeFor);
   const draftScenarioText = useMarketMirrorStore((s) => s.draftScenarioText);
@@ -46,15 +46,14 @@ export function LandingScreen() {
   const draftMaxRounds = useMarketMirrorStore((s) => s.draftMaxRounds);
   const draftUseSkeptic = useMarketMirrorStore((s) => s.draftUseSkeptic);
   const draftBlindPersonas = useMarketMirrorStore((s) => s.draftBlindPersonas);
-  const backendStatus = useMarketMirrorStore((s) => s.backendStatus);
   const geminiKey = useMarketMirrorStore((s) => s.geminiKey);
   const groqKey = useMarketMirrorStore((s) => s.groqKey);
   const compatKey = useMarketMirrorStore((s) => s.compatKey);
   const setDraftForm = useMarketMirrorStore((s) => s.setDraftForm);
-  const setSettingsModalOpen = useMarketMirrorStore((s) => s.setSettingsModalOpen);
 
   const [companyName, setCompanyName] = useState(draftCompanyName);
   const [ticker, setTicker] = useState(draftTicker);
+  const [logoUrl, setLogoUrl] = useState(draftLogoUrl);
   const [scenarioText, setScenarioText] = useState(draftScenarioText);
   const [userConstraint, setUserConstraint] = useState(draftUserConstraint);
   const [optimizeFor, setOptimizeFor] = useState<OptimizeFor>(draftOptimizeFor);
@@ -70,6 +69,7 @@ export function LandingScreen() {
   useEffect(() => {
     setCompanyName(draftCompanyName);
     setTicker(draftTicker);
+    setLogoUrl(draftLogoUrl);
     setScenarioText(draftScenarioText);
     setUserConstraint(draftUserConstraint);
     setOptimizeFor(draftOptimizeFor);
@@ -82,6 +82,7 @@ export function LandingScreen() {
   }, [
     draftCompanyName,
     draftTicker,
+    draftLogoUrl,
     draftScenarioText,
     draftUserConstraint,
     draftOptimizeFor,
@@ -92,8 +93,6 @@ export function LandingScreen() {
     draftUseSkeptic,
     draftBlindPersonas,
   ]);
-
-  const configuredForHost = isBackendConfiguredForHost();
 
   const applyTemplate = (templateText: string) => {
     setScenarioText(templateText);
@@ -120,6 +119,7 @@ export function LandingScreen() {
     setDraftForm({
       draftCompanyName: req.company_name,
       draftTicker: req.ticker || "",
+      draftLogoUrl: logoUrl,
       draftScenarioText: req.scenario_text,
       draftUserConstraint: req.user_constraint || "",
       draftOptimizeFor: optimizeFor,
@@ -138,85 +138,39 @@ export function LandingScreen() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-8">
+    <div className="mx-auto max-w-3xl space-y-6">
       {/* Headline */}
-      <section className="pt-2 text-center">
-        <span className="inline-flex items-center rounded-full bg-zinc-100 px-3.5 py-1 text-[10px] font-semibold tracking-[0.14em] text-zinc-950 uppercase">
-          Dual-Lens Live Pricing &amp; Strategy Simulator
-        </span>
-
-        <h1 className="font-editorial mt-4 text-4xl leading-[1.08] tracking-tight text-white sm:text-5xl">
+      <section className="pt-4 text-center">
+        <h1 className="font-editorial text-4xl leading-[1.08] tracking-tight text-white sm:text-5xl">
           Stress-test pricing &amp; packaging
           <span className="mt-1 block text-zinc-400">before Main Street or Wall Street reacts</span>
         </h1>
 
-        <p className="mx-auto mt-3 max-w-2xl text-sm leading-relaxed text-zinc-400">
-          Run live multi-agent simulations contrasting customer retention against public-market margin expectations, audited by a Skeptic and confirmation re-run.
+        <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-zinc-400">
+          Simulate how customers and public-market investors respond side by side before rolling out a pricing change.
         </p>
       </section>
-
-      {!configuredForHost && (
-        <div
-          data-testid="backend-status-banner"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200"
-        >
-          <div className="flex items-center gap-2.5">
-            <AlertCircle className="h-4 w-4 shrink-0 text-amber-400" />
-            <span>
-              No live backend API URL is configured for this host yet. Set your Backend API URL in Settings or deploy with <code className="font-mono">VITE_API_BASE_URL</code>.
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setSettingsModalOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/50 bg-black px-3 py-1 text-[11px] font-semibold text-amber-200 hover:border-amber-300"
-          >
-            <Server className="h-3.5 w-3.5" />
-            Configure Backend URL
-          </button>
-        </div>
-      )}
-
-      {configuredForHost && backendStatus === "unreachable" && (
-        <div
-          data-testid="backend-status-banner"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200"
-        >
-          <div className="flex items-center gap-2.5">
-            <AlertCircle className="h-4 w-4 shrink-0 text-amber-400" />
-            <span>
-              Server may be asleep (cold start takes ~30–50s) or unreachable. Launching an analysis will automatically wake it up.
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setSettingsModalOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/50 bg-black px-3 py-1 text-[11px] font-semibold text-amber-200 hover:border-amber-300"
-          >
-            <Server className="h-3.5 w-3.5" />
-            Backend &amp; Keys
-          </button>
-        </div>
-      )}
 
       {/* Single Unified Form */}
       <form onSubmit={handleSubmit} className="finova-card space-y-5 rounded-2xl p-6 sm:p-8">
         <CompanySymbolInput
           id="landingCompany"
-          label="Company / Product Name (live symbol search for public companies)"
+          label="Company or Ticker"
           companyName={companyName}
           ticker={ticker}
-          onChange={(nextCompany, nextTicker) => {
+          logoUrl={logoUrl}
+          onChange={(nextCompany, nextTicker, nextLogoUrl = "") => {
             setCompanyName(nextCompany);
             setTicker(nextTicker);
+            setLogoUrl(nextLogoUrl);
           }}
         />
 
         {/* Blank-Company Decision Templates */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-zinc-300">Decision Templates (keeps company blank)</span>
-            <span className="text-[11px] text-zinc-500">Fill placeholders with your numbers</span>
+            <span className="text-xs font-medium text-zinc-300">Decision Templates</span>
+            <span className="text-[11px] text-zinc-500">Optional starting structure</span>
           </div>
           <div className="flex flex-wrap gap-2">
             {DECISION_TEMPLATES.map((tpl) => (
@@ -234,7 +188,7 @@ export function LandingScreen() {
 
         <div>
           <label htmlFor="decisionText" className="mb-1.5 block text-xs font-medium text-zinc-300">
-            Proposed Pricing / Strategy Decision
+            Proposed Decision
           </label>
           <textarea
             id="decisionText"
@@ -242,7 +196,7 @@ export function LandingScreen() {
             rows={3}
             value={scenarioText}
             onChange={(e) => setScenarioText(e.target.value)}
-            placeholder="Describe the pricing, packaging, or strategic change to test..."
+            placeholder="Describe the pricing, packaging, or strategic change to evaluate..."
             className="w-full rounded-xl border border-white/15 bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:border-white/40 focus:outline-none"
           />
         </div>
@@ -250,19 +204,19 @@ export function LandingScreen() {
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor="optionalConstraint" className="mb-1.5 block text-xs font-medium text-zinc-300">
-              Mandatory Constraint (Optional, Fail-Closed)
+              Guardrail Constraint (Optional)
             </label>
             <input
               id="optionalConstraint"
               value={userConstraint}
               onChange={(e) => setUserConstraint(e.target.value)}
-              placeholder="Optional rule that winning strategies must satisfy..."
+              placeholder="Optional rule winning strategies must satisfy..."
               className="w-full rounded-xl border border-white/15 bg-black px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:border-white/40 focus:outline-none"
             />
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-zinc-300">Optimize Winner For</label>
+            <label className="mb-1.5 block text-xs font-medium text-zinc-300">Optimize For</label>
             <div className="grid grid-cols-3 gap-2">
               {[
                 { id: "balanced" as const, label: "Balanced" },
@@ -294,16 +248,16 @@ export function LandingScreen() {
             className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400 hover:text-white"
           >
             {showAdvanced ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-            Simulation Parameters ({mode} · {populationSize} personas · {maxRounds} rounds)
+            Simulation Options ({mode} · {populationSize} profiles · {maxRounds} rounds)
           </button>
 
           {showAdvanced && (
             <div className="mt-4 space-y-4 rounded-xl border border-white/10 bg-black/60 p-4">
               <div className="grid gap-2.5 sm:grid-cols-3">
                 {[
-                  { id: "dual" as const, label: "Dual-Lens", icon: Layers },
-                  { id: "customer" as const, label: "Customer Only", icon: Users },
-                  { id: "investor" as const, label: "Investor Only", icon: TrendingUp },
+                  { id: "dual" as const, label: "Dual Audience", icon: Layers },
+                  { id: "customer" as const, label: "Customers Only", icon: Users },
+                  { id: "investor" as const, label: "Investors Only", icon: TrendingUp },
                 ].map((item) => {
                   const Icon = item.icon;
                   return (
@@ -326,26 +280,26 @@ export function LandingScreen() {
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-zinc-400">Population Depth</label>
+                  <label className="mb-1 block text-[11px] font-medium text-zinc-400">Panel Size</label>
                   <select
                     value={populationSize}
                     onChange={(e) => setPopulationSize(Number(e.target.value))}
                     className="w-full rounded-xl border border-white/15 bg-black px-3 py-2 text-xs text-white"
                   >
-                    <option value={16}>16 personas (Fast Live Default)</option>
-                    <option value={24}>24 personas</option>
-                    <option value={32}>32 personas</option>
+                    <option value={16}>16 profiles (Standard)</option>
+                    <option value={24}>24 profiles</option>
+                    <option value={32}>32 profiles</option>
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-zinc-400">Loop Depth</label>
+                  <label className="mb-1 block text-[11px] font-medium text-zinc-400">Optimization Rounds</label>
                   <select
                     value={maxRounds}
                     onChange={(e) => setMaxRounds(Number(e.target.value))}
                     className="w-full rounded-xl border border-white/15 bg-black px-3 py-2 text-xs text-white"
                   >
-                    <option value={1}>1 round (Round 0 baseline)</option>
-                    <option value={2}>2 rounds (+ Strategist + Confirmation)</option>
+                    <option value={1}>1 round (Baseline only)</option>
+                    <option value={2}>2 rounds (+ Revision &amp; check)</option>
                     <option value={3}>Up to 3 rounds</option>
                   </select>
                 </div>
@@ -353,13 +307,13 @@ export function LandingScreen() {
 
               <div>
                 <label className="mb-1 block text-[11px] font-medium text-zinc-400">
-                  Optional Context (customer reviews, pricing docs, earnings excerpts)
+                  Additional Context (Optional)
                 </label>
                 <textarea
                   rows={2}
                   value={pastedContext}
                   onChange={(e) => setPastedContext(e.target.value)}
-                  placeholder="Optional ground-truth notes to pass to the Researcher..."
+                  placeholder="Paste customer feedback, pricing notes, or earnings highlights..."
                   className="w-full rounded-xl border border-white/15 bg-black px-3 py-2 text-xs text-white placeholder:text-zinc-600 focus:border-white/40 focus:outline-none"
                 />
               </div>
@@ -372,7 +326,7 @@ export function LandingScreen() {
                     onChange={(e) => setUseSkeptic(e.target.checked)}
                     className="rounded border-white/20 bg-black"
                   />
-                  Enable Skeptic Audit
+                  Run quality cross-check audit
                 </label>
                 <label className="flex items-center gap-2">
                   <input
@@ -381,7 +335,7 @@ export function LandingScreen() {
                     onChange={(e) => setBlindPersonas(e.target.checked)}
                     className="rounded border-white/20 bg-black"
                   />
-                  Blind Persona Architect (Debiased)
+                  Isolate customer &amp; investor profiles
                 </label>
               </div>
             </div>
@@ -399,37 +353,11 @@ export function LandingScreen() {
             disabled={submitting || !companyName.trim() || !scenarioText.trim()}
             className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-2.5 text-xs font-semibold text-black transition hover:bg-zinc-200 disabled:opacity-50"
           >
-            {submitting ? "Connecting…" : "Launch Live Analysis"}
+            {submitting ? "Starting…" : "Run Simulation"}
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
       </form>
-
-      {/* How It Works Strip */}
-      <section className="metallic-surface rounded-2xl p-5 text-left sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
-          <span className="text-[11px] font-medium tracking-widest text-zinc-400 uppercase">
-            How It Works
-          </span>
-          <span className="font-mono text-[11px] text-zinc-400">
-            Live Research → Blind Panels → Skeptic Audit → Confirmation
-          </span>
-        </div>
-        <div className="mt-4 grid gap-3 sm:grid-cols-4">
-          {[
-            { step: "01", title: "Live Market Grounding", desc: "TradingView widgets, yfinance cutoffs & context retrieval" },
-            { step: "02", title: "Blind Panel Simulation", desc: "Customer & Investor personas react independently" },
-            { step: "03", title: "Skeptic & Strategist", desc: "Flags extreme skew/missing metrics; proposes alternatives" },
-            { step: "04", title: "Confirmation & Verdict", desc: "Paired CI + 2-run check qualify Confirmed vs Inconclusive" },
-          ].map((item) => (
-            <div key={item.step} className="rounded-xl border border-white/10 bg-black/60 p-3.5">
-              <div className="font-mono text-[11px] text-zinc-500">{item.step}</div>
-              <div className="mt-1 text-xs font-semibold text-white">{item.title}</div>
-              <div className="mt-1 text-[11px] leading-relaxed text-zinc-400">{item.desc}</div>
-            </div>
-          ))}
-        </div>
-      </section>
     </div>
   );
 }

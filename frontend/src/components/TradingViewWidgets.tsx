@@ -47,7 +47,7 @@ export function TradingViewSymbolInfoWidget({ ticker }: TradingViewProps) {
   if (!ticker) {
     return (
       <div className="finova-card flex items-center justify-between rounded-2xl px-5 py-4 text-xs text-zinc-400">
-        <span>Private / un-listed company — TradingView live ticker widgets activate automatically when a public symbol is selected.</span>
+        <span>Unlisted company — live quote &amp; technical widgets activate when a public ticker is selected.</span>
       </div>
     );
   }
@@ -55,8 +55,8 @@ export function TradingViewSymbolInfoWidget({ ticker }: TradingViewProps) {
   return (
     <div className="finova-card overflow-hidden rounded-2xl">
       <div className="flex items-center justify-between border-b border-white/10 px-4 py-2 text-[11px] text-zinc-400">
-        <span className="font-mono text-zinc-200">TradingView Symbol Identity &amp; Logo — {normalizeSymbol(ticker)}</span>
-        <span>Market snapshot · Not investment advice</span>
+        <span className="font-mono text-zinc-200">{normalizeSymbol(ticker)} · Market Overview</span>
+        <span>Not investment advice</span>
       </div>
       <div ref={containerRef} className="tradingview-widget-container min-h-[160px] w-full bg-black" />
     </div>

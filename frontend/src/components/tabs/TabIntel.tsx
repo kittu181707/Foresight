@@ -21,7 +21,7 @@ export function TabIntel() {
         <div className="flex items-start gap-2.5 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 text-xs text-amber-200">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
           <div>
-            <strong>Short-History Ticker Guard:</strong> {baseline.short_history_note}
+            <strong>Recent Listing Notice:</strong> {baseline.short_history_note}
           </div>
         </div>
       )}
@@ -39,7 +39,7 @@ export function TabIntel() {
         <div className="finova-card rounded-2xl p-5">
           <h3 className="font-editorial text-xl text-white">Company Profile</h3>
           {!profile ? (
-            <p className="mt-3 text-xs text-zinc-500">Researcher is gathering company intelligence...</p>
+            <p className="mt-3 text-xs text-zinc-500">Gathering company overview…</p>
           ) : (
             <div className="mt-3 space-y-2.5 text-xs text-zinc-300">
               <div className="flex flex-wrap gap-2">
@@ -72,7 +72,7 @@ export function TabIntel() {
               {profile.citations.length > 0 && (
                 <div className="border-t border-white/10 pt-3">
                   <div className="mb-1.5 text-[11px] font-semibold tracking-wider text-zinc-400 uppercase">
-                    Research Citations
+                    Sources
                   </div>
                   <ul className="space-y-1.5">
                     {profile.citations.slice(0, 4).map((c, idx) => (
@@ -99,11 +99,11 @@ export function TabIntel() {
 
         <div className="finova-card rounded-2xl p-5">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="font-editorial text-xl text-white">Grounded Financial Baseline</h3>
-            <span className="text-[10px] text-amber-300">yfinance · Not investment advice</span>
+            <h3 className="font-editorial text-xl text-white">Financial Baseline</h3>
+            <span className="text-[10px] text-zinc-500">Market data · Not investment advice</span>
           </div>
           {!baseline ? (
-            <p className="mt-3 text-xs text-zinc-500">Waiting for yfinance fundamentals...</p>
+            <p className="mt-3 text-xs text-zinc-500">Loading financial metrics…</p>
           ) : (
             <div className="mt-3 space-y-4">
               <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-3">

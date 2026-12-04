@@ -271,4 +271,5 @@ export interface SymbolMatch {
   name: string;
   exchange: string;
   type: string;
+  logo_url?: string | null;
 }

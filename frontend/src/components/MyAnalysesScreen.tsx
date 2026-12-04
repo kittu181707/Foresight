@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowRight, Clock, Plus, RefreshCw, Server } from "lucide-react";
 import { fetchRunCompare, fetchRunDetail, getOrCreateSessionId, listLiveRuns } from "../api/client";
 import { useMarketMirrorStore } from "../store/useMarketMirrorStore";
+import { CompanyLogo } from "./CompanyLogo";
 
 export function MyAnalysesScreen() {
   const apiBaseUrl = useMarketMirrorStore((s) => s.apiBaseUrl);
@@ -133,15 +134,18 @@ export function MyAnalysesScreen() {
               className="finova-card group rounded-2xl p-5 text-left transition hover:border-white/30 disabled:opacity-60"
             >
               <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <span className="text-sm font-semibold text-white group-hover:text-zinc-100">
-                    {r.company_name}
-                  </span>
-                  {r.ticker && (
-                    <span className="ml-2 rounded bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
-                      {r.ticker}
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <CompanyLogo companyName={r.company_name} ticker={r.ticker} size="sm" />
+                  <div className="min-w-0 truncate">
+                    <span className="text-sm font-semibold text-white group-hover:text-zinc-100">
+                      {r.company_name}
                     </span>
-                  )}
+                    {r.ticker && (
+                      <span className="ml-2 rounded bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                        {r.ticker}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <span className="shrink-0 rounded-full border border-white/15 bg-black px-2.5 py-0.5 text-[10px] font-medium text-zinc-200">
                   {openingId === r.id ? "Opening…" : r.verdict || r.status}

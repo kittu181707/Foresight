@@ -17,6 +17,7 @@ import {
 import { downloadRunExport } from "../api/client";
 import { cancelActiveRunConnection, runLiveSimulation } from "../api/liveRunner";
 import { useMarketMirrorStore, type DashboardTab } from "../store/useMarketMirrorStore";
+import { CompanyLogo } from "./CompanyLogo";
 import { VerdictPanel } from "./VerdictPanel";
 import { TabCompare } from "./tabs/TabCompare";
 import { TabDeepAnalysis } from "./tabs/TabDeepAnalysis";
@@ -26,18 +27,19 @@ import { TabMetrics } from "./tabs/TabMetrics";
 import { TabPanels } from "./tabs/TabPanels";
 
 const TABS: { id: DashboardTab; label: string; icon: typeof Building2 }[] = [
-  { id: "intel", label: "Company Intel", icon: Building2 },
-  { id: "landscape", label: "Market Landscape", icon: Compass },
-  { id: "panels", label: "Focus Group", icon: Users },
-  { id: "metrics", label: "Simulation Results", icon: BarChart3 },
-  { id: "analysis", label: "Deep Analysis", icon: Sparkles },
-  { id: "compare", label: "Comparison & Quadrant", icon: GitCompare },
+  { id: "intel", label: "Market Intel", icon: Building2 },
+  { id: "landscape", label: "Segments", icon: Compass },
+  { id: "panels", label: "Reactions", icon: Users },
+  { id: "metrics", label: "Metrics", icon: BarChart3 },
+  { id: "analysis", label: "Key Drivers", icon: Sparkles },
+  { id: "compare", label: "Comparison", icon: GitCompare },
 ];
 
 export function DashboardScreen() {
   const runId = useMarketMirrorStore((s) => s.runId);
   const companyName = useMarketMirrorStore((s) => s.companyName);
   const ticker = useMarketMirrorStore((s) => s.ticker);
+  const logoUrl = useMarketMirrorStore((s) => s.logoUrl);
   const mode = useMarketMirrorStore((s) => s.mode);
   const status = useMarketMirrorStore((s) => s.status);
   const wakeupSeconds = useMarketMirrorStore((s) => s.wakeupSeconds);
@@ -108,10 +110,15 @@ export function DashboardScreen() {
               </span>
             )}
           </div>
-          <h2 className="font-editorial mt-3 text-2xl tracking-tight text-white sm:text-3xl">
-            {companyName} {ticker ? <span className="font-mono text-lg text-zinc-400">({ticker})</span> : ""}
-          </h2>
-          <p className="mt-1 line-clamp-2 max-w-3xl text-xs text-zinc-400">{scenarioText}</p>
+          <div className="mt-3 flex items-center gap-3.5">
+            <CompanyLogo companyName={companyName} ticker={ticker} logoUrl={logoUrl} size="lg" />
+            <div className="min-w-0">
+              <h2 className="font-editorial truncate text-2xl tracking-tight text-white sm:text-3xl">
+                {companyName} {ticker ? <span className="font-mono text-lg text-zinc-400">({ticker})</span> : ""}
+              </h2>
+              <p className="mt-0.5 line-clamp-2 max-w-3xl text-xs text-zinc-400">{scenarioText}</p>
+            </div>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -141,7 +148,7 @@ export function DashboardScreen() {
 
           <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/80 px-3.5 py-2 text-xs font-medium text-zinc-200">
             <Users className="h-3.5 w-3.5 text-zinc-400" />
-            <span>{personas.length > 0 ? `${personas.length} Personas` : status === "waking" ? "Waking Server" : "Initializing"}</span>
+            <span>{personas.length > 0 ? `${personas.length} Profiles` : status === "waking" ? "Waking Server" : "Initializing"}</span>
           </div>
         </div>
       </div>
@@ -159,7 +166,7 @@ export function DashboardScreen() {
                 Waking up the server… ({wakeupSeconds}s / 60s)
               </h3>
               <p className="mt-1 text-xs text-zinc-300">
-                Free-tier cloud servers sleep when inactive (~30–50s cold start). Polling <code className="font-mono">/api/health</code> until ready.
+                Connecting to the analysis server. Your simulation will begin automatically once ready.
               </p>
             </div>
           </div>
@@ -244,15 +251,15 @@ export function DashboardScreen() {
           <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
             <div className="flex items-center gap-2 text-xs font-semibold text-white">
               <RefreshCw className="h-3.5 w-3.5 animate-spin text-emerald-400" />
-              <span>Live Agent Activity Stream</span>
+              <span>Live Progress</span>
             </div>
-            <span className="font-mono text-[11px] text-zinc-400">{events.length} event(s)</span>
+            <span className="font-mono text-[11px] text-zinc-400">{events.length} updates</span>
           </div>
           <div className="max-h-48 space-y-1.5 overflow-y-auto pr-1 text-xs">
             {events.length === 0 ? (
               <div className="flex items-center gap-2 text-zinc-400">
                 <Activity className="h-3.5 w-3.5" />
-                <span>Waiting for orchestrator events…</span>
+                <span>Starting simulation…</span>
               </div>
             ) : (
               events

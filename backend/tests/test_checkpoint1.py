@@ -280,7 +280,15 @@ async def test_symbols_search_endpoint_uses_live_lookup_and_caches(tmp_path, mon
     async def fake_search(q: str, limit: int = 8):
         nonlocal calls
         calls += 1
-        return [{"symbol": "NFLX", "name": "Netflix, Inc.", "exchange": "NASDAQ", "type": "EQUITY"}]
+        return [
+            {
+                "symbol": "NFLX",
+                "name": "Netflix, Inc.",
+                "exchange": "NASDAQ",
+                "type": "EQUITY",
+                "logo_url": "https://s3-symbol-logo.tradingview.com/netflix--big.svg",
+            }
+        ]
 
     monkeypatch.setattr(main_mod, "search_market_symbols", fake_search)
     orig_get_db = main_mod.get_db
@@ -290,12 +298,47 @@ async def test_symbols_search_endpoint_uses_live_lookup_and_caches(tmp_path, mon
             r1 = await client.get("/api/symbols?q=Netflix")
             assert r1.status_code == 200
             assert r1.json()[0]["symbol"] == "NFLX"
+            assert r1.json()[0]["logo_url"].endswith("netflix--big.svg")
 
             r2 = await client.get("/api/symbols?q=Netflix")
             assert r2.status_code == 200
             assert calls == 1  # Served cleanly from TTL cache on repeat query
     finally:
         main_mod.get_db = orig_get_db
+
+    # Also test TradingView parser strips <em> tags and builds logo URL directly
+    from app.tools.market import _search_tradingview_symbols
+
+    class FakeResp:
+        status_code = 200
+
+        def json(self):
+            return {
+                "symbols": [
+                    {
+                        "symbol": "<em>MSFT</em>",
+                        "description": "<em>Microsoft</em> Corporation",
+                        "type": "stock",
+                        "exchange": "NASDAQ",
+                        "logoid": "microsoft",
+                    }
+                ]
+            }
+
+    class FakeClient:
+        async def get(self, *args, **kwargs):
+            return FakeResp()
+
+    parsed = await _search_tradingview_symbols(FakeClient(), "Microsoft", 8)
+    assert parsed == [
+        {
+            "symbol": "MSFT",
+            "name": "Microsoft Corporation",
+            "exchange": "NASDAQ",
+            "type": "EQUITY",
+            "logo_url": "https://s3-symbol-logo.tradingview.com/microsoft--big.svg",
+        }
+    ]
 
 
 @pytest.mark.asyncio

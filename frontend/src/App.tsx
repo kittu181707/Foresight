@@ -1,9 +1,10 @@
 import { useEffect } from "react";
-import { BookOpen, Clock, KeyRound, Layers, PlusCircle, Server } from "lucide-react";
+import { BookOpen, Clock, KeyRound, PlusCircle } from "lucide-react";
 import { checkBackendHealth, isBackendConfiguredForHost } from "./api/client";
 import { BYOKModal } from "./components/BYOKModal";
 import { DashboardScreen } from "./components/DashboardScreen";
 import { LandingScreen } from "./components/LandingScreen";
+import { MarketMirrorLogo } from "./components/MarketMirrorLogo";
 import { MethodologyScreen } from "./components/MethodologyScreen";
 import { MyAnalysesScreen } from "./components/MyAnalysesScreen";
 import { useMarketMirrorStore } from "./store/useMarketMirrorStore";
@@ -42,14 +43,14 @@ export function App() {
   }, [apiBaseUrl, configuredForHost, setBackendStatus]);
 
   const statusLabel = !configuredForHost
-    ? "Backend URL Unset"
+    ? "API Setup"
     : backendStatus === "waking"
-      ? "Waking Server…"
+      ? "Waking…"
       : backendStatus === "connected"
-        ? "Live Server Ready"
+        ? "Connected"
         : backendStatus === "unreachable"
-          ? "Server Offline / Sleeping"
-          : "Checking Server…";
+          ? "Offline"
+          : "Checking…";
 
   const hasActiveAnalysis = Boolean(runId || status !== "idle");
 
@@ -60,11 +61,9 @@ export function App() {
           <button
             type="button"
             onClick={resetToLanding}
-            className="flex items-center gap-2.5 text-left transition hover:opacity-85"
+            className="group flex items-center gap-2.5 text-left transition hover:opacity-90"
           >
-            <div className="flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-zinc-950 text-white">
-              <Layers className="h-3.5 w-3.5" />
-            </div>
+            <MarketMirrorLogo active={status === "running" || status === "waking"} />
             <div>
               <div className="text-sm font-semibold tracking-tight text-white">Market Mirror</div>
               <div className="text-[10px] tracking-wide text-zinc-500">MAIN STREET × WALL STREET</div>
@@ -122,14 +121,18 @@ export function App() {
             <button
               type="button"
               onClick={() => setSettingsModalOpen(true)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-medium transition ${
-                backendStatus === "connected"
-                  ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200 hover:border-emerald-400/70"
-                  : "border-amber-500/40 bg-amber-500/10 text-amber-200 hover:border-amber-400/70"
-              }`}
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black px-3 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-white/40 hover:text-white"
             >
-              <Server className="h-3.5 w-3.5" />
-              {statusLabel}
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  backendStatus === "connected"
+                    ? "bg-emerald-400"
+                    : backendStatus === "waking"
+                      ? "animate-pulse bg-amber-400"
+                      : "bg-zinc-500"
+                }`}
+              />
+              <span>{statusLabel}</span>
             </button>
 
             <button

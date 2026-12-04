@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { Building2, Search, X } from "lucide-react";
 import { searchSymbols } from "../api/client";
 import type { SymbolMatch } from "../types/api";
+import { CompanyLogo } from "./CompanyLogo";
 
 interface CompanySymbolInputProps {
   id?: string;
   label: string;
   companyName: string;
   ticker: string;
-  onChange: (companyName: string, ticker: string) => void;
+  logoUrl?: string;
+  onChange: (companyName: string, ticker: string, logoUrl?: string) => void;
   required?: boolean;
 }
 
@@ -17,6 +19,7 @@ export function CompanySymbolInput({
   label,
   companyName,
   ticker,
+  logoUrl = "",
   onChange,
   required = true,
 }: CompanySymbolInputProps) {
@@ -68,7 +71,7 @@ export function CompanySymbolInput({
 
   const selectMatch = (m: SymbolMatch) => {
     skipNextFetchRef.current = true;
-    onChange(m.name, m.symbol);
+    onChange(m.name, m.symbol, m.logo_url || "");
     setOpen(false);
     setMatches([]);
   };
@@ -107,24 +110,25 @@ export function CompanySymbolInput({
           }}
           onChange={(e) => {
             const val = e.target.value;
-            onChange(val, "");
+            onChange(val, "", "");
             setOpen(val.trim().length >= 2);
           }}
           onKeyDown={handleKeyDown}
-          placeholder="Search company name or stock symbol..."
+          placeholder="Search company name or ticker..."
           className="w-full bg-transparent px-3 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none"
         />
         {ticker && (
           <span
             data-testid="selected-symbol-badge"
-            className="mr-2.5 inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-300"
+            className="mr-2.5 inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/20 bg-zinc-900 py-0.5 pl-1 pr-2 font-mono text-[11px] font-semibold text-zinc-100"
           >
-            {ticker}
+            <CompanyLogo companyName={companyName} ticker={ticker} logoUrl={logoUrl} size="xs" />
+            <span>{ticker}</span>
             <button
               type="button"
               aria-label="Clear selected symbol"
-              onClick={() => onChange(companyName, "")}
-              className="rounded-full p-0.5 text-emerald-300/80 hover:bg-emerald-500/20 hover:text-white"
+              onClick={() => onChange(companyName, "", "")}
+              className="rounded-full p-0.5 text-zinc-400 hover:bg-white/15 hover:text-white"
             >
               <X className="h-3 w-3" />
             </button>
@@ -139,7 +143,7 @@ export function CompanySymbolInput({
           className="absolute right-0 left-0 z-50 mt-1.5 overflow-hidden rounded-xl border border-white/15 bg-[#0a0a0d] shadow-2xl"
         >
           {loading && (
-            <div className="px-3.5 py-2.5 text-xs text-zinc-400">Searching live market symbols…</div>
+            <div className="px-3.5 py-2.5 text-xs text-zinc-400">Searching companies…</div>
           )}
 
           {!loading && matches.length > 0 && (
@@ -156,20 +160,18 @@ export function CompanySymbolInput({
                     idx === highlightIdx ? "bg-white/10" : "hover:bg-white/5"
                   }`}
                 >
-                  <div className="min-w-0">
-                    <div className="truncate text-xs font-medium text-white">{m.name}</div>
-                    <div className="mt-0.5 text-[10px] tracking-wide text-zinc-500 uppercase">{m.type}</div>
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <CompanyLogo companyName={m.name} ticker={m.symbol} logoUrl={m.logo_url} size="sm" />
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-medium text-white">{m.name}</div>
+                      <div className="mt-0.5 text-[10px] tracking-wide text-zinc-500 uppercase">
+                        {m.exchange ? `${m.exchange} · ${m.type}` : m.type}
+                      </div>
+                    </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    {m.exchange && (
-                      <span className="rounded border border-white/10 bg-black px-1.5 py-0.5 text-[10px] text-zinc-400">
-                        {m.exchange}
-                      </span>
-                    )}
-                    <span className="rounded-md bg-zinc-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-zinc-950">
-                      {m.symbol}
-                    </span>
-                  </div>
+                  <span className="shrink-0 rounded-md bg-zinc-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-zinc-950">
+                    {m.symbol}
+                  </span>
                 </button>
               ))}
             </div>
@@ -177,21 +179,21 @@ export function CompanySymbolInput({
 
           {!loading && matches.length === 0 && (
             <div className="px-3.5 py-2.5 text-xs text-zinc-400">
-              No public equity matches found for &ldquo;{companyName.trim()}&rdquo;.
+              No public listings found for &ldquo;{companyName.trim()}&rdquo;.
             </div>
           )}
 
           <button
             type="button"
             onClick={() => {
-              onChange(companyName.trim(), "");
+              onChange(companyName.trim(), "", "");
               setOpen(false);
             }}
             className="flex w-full items-center gap-2 border-t border-white/10 bg-black/70 px-3.5 py-2 text-left text-[11px] text-zinc-400 transition hover:bg-white/5 hover:text-zinc-200"
           >
             <Building2 className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
             <span>
-              Continue with <strong className="text-zinc-200">&ldquo;{companyName.trim()}&rdquo;</strong> as private / unlisted (no symbol)
+              Continue with <strong className="text-zinc-200">&ldquo;{companyName.trim()}&rdquo;</strong> as unlisted company
             </span>
           </button>
         </div>

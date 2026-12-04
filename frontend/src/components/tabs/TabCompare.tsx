@@ -125,7 +125,7 @@ export function TabCompare() {
         <div className="flex items-start gap-2.5 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-200">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
           <div>
-            <strong>Audit Warning:</strong> Skeptic re-audit remained unresolved on the winning variant.
+            <strong>Quality Note:</strong> Audit review flagged unresolved concerns on the winning option.
           </div>
         </div>
       )}
@@ -193,7 +193,7 @@ export function TabCompare() {
             )}
           </div>
           <div className="mt-1 font-mono text-[11px] text-zinc-400">
-            Heuristic &ge; {deltas?.min_effect_points ?? 3.0} pts
+            Threshold &ge; {deltas?.min_effect_points ?? 3.0} pts
           </div>
         </div>
 
@@ -214,7 +214,7 @@ export function TabCompare() {
           <div className="mt-1.5 font-mono text-2xl font-bold text-zinc-200">
             &plusmn;{winner.alignment?.score_spread_std ?? 0}
           </div>
-          <div className="mt-1 text-[11px] text-zinc-500">Persona resampling spread (not LLM run variance)</div>
+          <div className="mt-1 text-[11px] text-zinc-500">Within-sample spread (single simulation)</div>
         </div>
       </div>
 

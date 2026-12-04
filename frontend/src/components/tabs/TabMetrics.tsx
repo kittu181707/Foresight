@@ -9,7 +9,7 @@ export function TabMetrics() {
   if (!winner) {
     return (
       <div className="finova-card rounded-2xl p-8 text-center text-xs text-zinc-500">
-        Metrics and K-Means theme clusters will appear once Round 0 finishes scoring.
+        Scorecards will appear once initial evaluation completes.
       </div>
     );
   }
@@ -65,22 +65,15 @@ export function TabMetrics() {
 
   return (
     <div className="space-y-6">
-      <div className="finova-card rounded-2xl px-4 py-3 text-xs text-zinc-300">
-        <strong className="text-white">Deterministic Analytics Note:</strong> Metrics are computed in Python (`pandas` + `scikit-learn` K-Means) from synthetic reactions.{" "}
-        <span className="text-zinc-400">
-          NPS-style scores (`[-100..+100]`) and revenue weights are behavioral heuristics, not empirical survey NPS.
-        </span>
-      </div>
-
       {/* KPI Cards */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {winner.customer_metrics && (
           <>
             <div className="metallic-surface rounded-2xl p-4">
-              <div className="text-[11px] tracking-wider text-zinc-400 uppercase">Customer NPS-Style</div>
+              <div className="text-[11px] tracking-wider text-zinc-400 uppercase">Customer Score (NPS-Style)</div>
               <div className="mt-1.5 font-mono text-2xl font-bold text-white">{winner.customer_metrics.nps_style_score}</div>
               <div className="mt-1 font-mono text-[11px] text-zinc-400">
-                Weighted Sent: {winner.customer_metrics.weighted_sentiment >= 0 ? "+" : ""}
+                Weighted sentiment: {winner.customer_metrics.weighted_sentiment >= 0 ? "+" : ""}
                 {winner.customer_metrics.weighted_sentiment}
               </div>
             </div>
@@ -90,7 +83,7 @@ export function TabMetrics() {
                 {winner.customer_metrics.churn_or_sell_risk_pct}%
               </div>
               <div className="mt-1 font-mono text-[11px] text-zinc-400">
-                Indifferent: {winner.customer_metrics.indifferent_pct}%
+                Neutral: {winner.customer_metrics.indifferent_pct}%
               </div>
             </div>
           </>
@@ -98,20 +91,20 @@ export function TabMetrics() {
         {winner.investor_metrics && (
           <>
             <div className="metallic-surface rounded-2xl p-4">
-              <div className="text-[11px] tracking-wider text-zinc-400 uppercase">Investor Weighted Sent</div>
+              <div className="text-[11px] tracking-wider text-zinc-400 uppercase">Investor Sentiment</div>
               <div className="mt-1.5 font-mono text-2xl font-bold text-emerald-300">
                 {winner.investor_metrics.weighted_sentiment >= 0 ? "+" : ""}
                 {winner.investor_metrics.weighted_sentiment}
               </div>
               <div className="mt-1 font-mono text-[11px] text-zinc-400">
-                Buy/Hold: {winner.investor_metrics.adopt_or_buy_pct}%
+                Positive stance: {winner.investor_metrics.adopt_or_buy_pct}%
               </div>
             </div>
             <div className="finova-card rounded-2xl p-4">
               <div className="text-[11px] tracking-wider text-zinc-400 uppercase">Panel Coverage</div>
               <div className="mt-1.5 font-mono text-2xl font-bold text-white">{winner.coverage_pct}%</div>
               <div className="mt-1 font-mono text-[11px] text-zinc-400">
-                Polarization: {winner.investor_metrics.polarization_index}
+                Divergence: {winner.investor_metrics.polarization_index}
               </div>
             </div>
           </>
@@ -152,7 +145,7 @@ export function TabMetrics() {
                 <div className="mt-1 text-xs font-semibold text-white">{seg.name}</div>
                 <div className="mt-2 space-y-1 font-mono text-[11px] text-zinc-400">
                   <div>
-                    Sent: <span className="text-zinc-200">{seg.avg_sentiment >= 0 ? "+" : ""}{seg.avg_sentiment}</span>
+                    Sentiment: <span className="text-zinc-200">{seg.avg_sentiment >= 0 ? "+" : ""}{seg.avg_sentiment}</span>
                   </div>
                   <div>
                     Churn/Sell: <span className="text-rose-300">{seg.churn_or_sell_pct}%</span>
