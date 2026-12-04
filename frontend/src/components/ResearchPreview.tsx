@@ -25,7 +25,8 @@ export function ResearchPreview({ preview, error, onRetry }: {
   const [sales] = withExcerpts(preview?.sales_sources ?? []);
   const overview = preview?.company_overview;
   const news = preview?.recent_news ?? [];
-  const hasFindings = featuredPrices.length > 0 || Boolean(sales) || Boolean(overview) || news.length > 0;
+  const competitors = preview?.competitors ?? [];
+  const hasFindings = featuredPrices.length > 0 || Boolean(sales) || Boolean(overview) || news.length > 0 || competitors.length > 0;
 
   return (
     <section aria-labelledby="research-preview-heading" className="finova-card setup-evidence rounded-2xl">
@@ -57,7 +58,12 @@ export function ResearchPreview({ preview, error, onRetry }: {
                 </ul>
               </section>
             )}
-            {preview && !news.length && <p className="mt-2 text-xs text-zinc-400">No recent news matched this decision.</p>}
+            {preview && !news.length && (competitors.length > 0 ? (
+              <p className="setup-finding mt-2">
+                <strong className="text-white">Competitors.</strong> {competitors.join(", ")}.
+                {preview.competitor_source && <a href={preview.competitor_source} target="_blank" rel="noreferrer" className="ml-2 text-xs text-zinc-400 underline underline-offset-2">Source</a>}
+              </p>
+            ) : <p className="mt-2 text-xs text-zinc-400">No recent news or named competitors were found for this decision.</p>)}
             {!hasFindings && <p className="setup-finding">No detailed public pricing or sales figures were available for this decision.</p>}
           </>
         )}

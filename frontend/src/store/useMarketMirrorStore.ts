@@ -18,7 +18,7 @@ import type {
 } from "../types/api";
 
 export type AppScreen = "home" | "analysis" | "analyses" | "methodology";
-export type DashboardTab = "overview" | "landscape" | "panels" | "metrics" | "analysis" | "compare";
+export type DashboardTab = "overview" | "compare";
 export const FREE_QUOTA_MESSAGE = "Daily free quota reached. Add your own key under Backend & Keys or try again tomorrow.";
 
 interface MarketMirrorState {

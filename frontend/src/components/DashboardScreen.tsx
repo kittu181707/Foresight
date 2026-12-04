@@ -1,19 +1,14 @@
 import { useEffect, useState } from "react";
+import * as Tabs from "@radix-ui/react-tabs";
 import {
   AlertTriangle,
-  BarChart3,
-  Compass,
   Download,
-  GitCompare,
-  Layers,
   PencilLine,
   RefreshCw,
-  Sparkles,
-  Users,
 } from "lucide-react";
 import { downloadRunExport, fetchDecisionResearch } from "../api/client";
 import { cancelActiveRunConnection, runLiveSimulation } from "../api/liveRunner";
-import { useMarketMirrorStore, type DashboardTab } from "../store/useMarketMirrorStore";
+import { useMarketMirrorStore } from "../store/useMarketMirrorStore";
 import type { DecisionResearchPreview, SimulationMode } from "../types/api";
 import { CompanyLogo } from "./CompanyLogo";
 import { AnalysisLoading } from "./AnalysisLoading";
@@ -25,15 +20,6 @@ import { TabDeepAnalysis } from "./tabs/TabDeepAnalysis";
 import { TabLandscape } from "./tabs/TabLandscape";
 import { TabMetrics } from "./tabs/TabMetrics";
 import { TabPanels } from "./tabs/TabPanels";
-
-const TABS: { id: DashboardTab; label: string; icon: typeof Layers }[] = [
-  { id: "overview", label: "Decision Brief", icon: Layers },
-  { id: "compare", label: "Strategy Comparison", icon: GitCompare },
-  { id: "analysis", label: "Segment Brief", icon: Sparkles },
-  { id: "landscape", label: "Segments", icon: Compass },
-  { id: "panels", label: "Reactions", icon: Users },
-  { id: "metrics", label: "Metrics", icon: BarChart3 },
-];
 
 export function DashboardScreen() {
   const runId = useMarketMirrorStore((s) => s.runId);
@@ -204,22 +190,19 @@ export function DashboardScreen() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-5">
+    <div className={status === "completed" ? "report-view mx-auto h-full max-w-6xl" : "mx-auto max-w-6xl space-y-6"}>
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full border border-white/15 bg-black px-2.5 py-0.5 text-[10px] font-medium tracking-wider text-zinc-300 uppercase">
               {perspective.title}
             </span>
-            {runId && <span className="rounded-full border border-sky-500/40 px-2.5 py-0.5 text-[10px] text-sky-200">
-              FastAPI agent review
-            </span>}
           </div>
-          <div className="mt-3">
+          <div className="mt-1">
             <h2 className="font-editorial text-2xl tracking-tight text-white sm:text-3xl">
               {companyName} {ticker ? <span className="font-mono text-lg text-zinc-400">({ticker})</span> : ""}
             </h2>
-            <p className="mt-1 max-w-3xl text-xs text-zinc-400 [overflow-wrap:anywhere]">{scenarioText}</p>
+            <p className="mt-1 max-w-3xl text-sm text-zinc-400 line-clamp-2 [overflow-wrap:anywhere]">{scenarioText}</p>
           </div>
         </div>
 
@@ -293,54 +276,35 @@ export function DashboardScreen() {
       )}
 
 
-      {/* Result Tabs */}
       {status === "completed" && (
-        <>
-          <nav aria-label="Report sections" className="flex gap-2 overflow-x-auto border-b border-white/10 pb-4">
-            {TABS.map((t) => {
-              const Icon = t.icon;
-              const active = activeTab === t.id;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setActiveTab(t.id)}
-                  className={`inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-xs font-medium transition ${
-                    active
-                      ? "bg-white text-black"
-                      : "border border-white/10 bg-black text-zinc-400 hover:border-white/30 hover:text-white"
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  {t.label}
-                </button>
-              );
-            })}
-          </nav>
-
-          <div>
-            {activeTab === "overview" && displayWinner && (
-              <div className="space-y-5">
+        <Tabs.Root className="report-tabs" value={activeTab} onValueChange={(value) => setActiveTab(value === "compare" ? "compare" : "overview")}>
+          <Tabs.List aria-label="Report sections" className="flex shrink-0 gap-6 border-b border-white/15">
+            <Tabs.Trigger value="overview" className="report-tab-trigger">Decision Brief</Tabs.Trigger>
+            <Tabs.Trigger value="compare" className="report-tab-trigger">Strategy Comparison</Tabs.Trigger>
+          </Tabs.List>
+          <Tabs.Content value="overview" className="report-tab-content space-y-4">
+            {displayWinner ? (
+              <>
                 <VerdictPanel />
-                <section data-testid="winning-strategy-card" className="metallic-surface space-y-2.5 rounded-2xl p-6">
-                  <span className="inline-flex rounded-full border border-sky-400/30 bg-sky-500/10 px-2.5 py-0.5 text-[10px] font-semibold tracking-wider text-sky-200 uppercase">
-                    Selected Strategy
-                  </span>
-                  <h3 className="font-editorial text-xl text-white sm:text-2xl">{displayWinner.label}</h3>
-                  <p className="text-sm leading-relaxed text-zinc-200">{displayWinner.strategy_text}</p>
+                <section data-testid="winning-strategy-card" className="space-y-1.5 border-t border-white/10 pt-3">
+                  <p className="text-xs font-semibold text-zinc-400">Selected strategy</p>
+                  <h3 className="font-editorial text-xl font-semibold text-white">{displayWinner.label}</h3>
+                  <p className="max-w-4xl text-sm leading-relaxed text-zinc-200">{displayWinner.strategy_text}</p>
                 </section>
-              </div>
+              </>
+            ) : <p className="text-sm text-zinc-400">The run ended before scoring a strategy. Try the analysis again.</p>}
+          </Tabs.Content>
+          <Tabs.Content value="compare" className="report-tab-content space-y-4">
+            <TabCompare />
+            {displayWinner && (
+              <>
+                <details className="report-disclosure"><summary>Pilot Plan</summary><PilotPlan plan={compare?.pilot_plan} /></details>
+                <details className="report-disclosure"><summary>Audience metrics</summary><TabMetrics /></details>
+                <details className="report-disclosure"><summary>Segments and reactions</summary><TabDeepAnalysis /><TabLandscape /><TabPanels /></details>
+              </>
             )}
-            {activeTab === "landscape" && <TabLandscape />}
-            {activeTab === "panels" && <TabPanels />}
-            {activeTab === "metrics" && <TabMetrics />}
-            {activeTab === "analysis" && <TabDeepAnalysis />}
-            {activeTab === "compare" && <TabCompare />}
-            {activeTab === "overview" && !displayWinner && <p className="finova-card rounded-2xl p-6 text-sm text-zinc-400">The run ended before scoring a strategy. Try the analysis again.</p>}
-          </div>
-          {displayWinner && <PilotPlan plan={compare?.pilot_plan} />}
-        </>
+          </Tabs.Content>
+        </Tabs.Root>
       )}
     </div>
   );

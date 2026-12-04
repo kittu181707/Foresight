@@ -574,7 +574,7 @@ describe("Market Mirror Live-Only Frontend", () => {
     render(<App />);
     expect(screen.getByTestId("headline-verdict")).toHaveTextContent("Inconclusive");
     expect(screen.getByText(/Netflix run-to-run SD 11.06 points/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Strategy Comparison" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Strategy Comparison" }), { button: 0 });
     expect(screen.getByText("Strategy trade-offs")).toBeInTheDocument();
     expect(screen.getByText(/95% synthetic interval \[-1.50, \+91.20\]/)).toBeInTheDocument();
   });
@@ -606,8 +606,9 @@ describe("Market Mirror Live-Only Frontend", () => {
     const { detail, compare } = makeTestReportPayload();
     useMarketMirrorStore.getState().hydrateLoadedRun(detail, compare);
     const { container } = render(<App />);
-    expect(screen.getByRole("button", { name: "Decision Brief" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.queryByRole("button", { name: /Evidence Trail|Agent Trace|Market Intel/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Decision Brief" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getAllByRole("tab")).toHaveLength(2);
+    expect(screen.queryByRole("tab", { name: /Evidence Trail|Agent Trace|Market Intel/ })).not.toBeInTheDocument();
     expect(container.querySelector('iframe, script[src*="external-embedding"], img[src*="tradingview"]')).toBeNull();
   });
 
@@ -649,6 +650,18 @@ describe("Market Mirror Live-Only Frontend", () => {
     expect(send).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Market Mirror home" }));
     expect(screen.getByRole("textbox", { name: "Decision" })).toHaveValue("Increase iPhone 18 Pro base price to $1500");
+  });
+
+  it("shows named competitors when there is no matching news", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+      fetched_at: "2026-12-04T09:00:00Z", financial_baseline: null, notes: [], product_sources: [], sales_sources: [],
+      recent_news: [], competitors: ["Apple Music", "YouTube Music"], competitor_source: "https://www.sec.gov/",
+    })));
+    useMarketMirrorStore.getState().beginDataPull({ companyName: "Spotify", ticker: null, logoUrl: null, scenarioText: "Increase Premium subscription prices" });
+    render(<App />);
+    expect(await screen.findByText(/Apple Music, YouTube Music/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Source" })).toHaveAttribute("href", "https://www.sec.gov/");
+    expect(screen.queryByText(/No recent news matched/)).not.toBeInTheDocument();
   });
 
   it("waits for the FastAPI health response instead of accepting the old Vercel response", async () => {
@@ -702,7 +715,7 @@ describe("Market Mirror Live-Only Frontend", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Persona Architect is running");
     act(() => { listeners.get("agent_started")?.(new MessageEvent("agent_started", { data: '{"agent":"Panels","round":0}' })); });
     expect(screen.getByRole("status")).toHaveTextContent("Panels are running");
-    expect(screen.queryByRole("navigation", { name: "Report sections" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tablist", { name: "Report sections" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit and re-run" })).not.toBeInTheDocument();
     expect(send).toHaveBeenCalledWith("/api/runs", expect.objectContaining({
       method: "POST",
@@ -776,6 +789,8 @@ describe("Market Mirror Live-Only Frontend", () => {
     };
     useMarketMirrorStore.getState().hydrateLoadedRun(detail, compare);
     render(<App />);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Strategy Comparison" }), { button: 0 });
+    fireEvent.click(screen.getByText("Pilot Plan", { selector: "summary" }));
     expect(screen.getByRole("heading", { name: "Pilot Plan" })).toBeInTheDocument();
     expect(screen.getByText("Suggested pilot — hypothesis.")).toBeInTheDocument();
     expect(screen.getByText(/Pause if retention falls/)).toBeInTheDocument();
