@@ -75,7 +75,6 @@ export function DashboardScreen() {
   const setBackendStatus = useMarketMirrorStore((s) => s.setBackendStatus);
   const setSettingsModalOpen = useMarketMirrorStore((s) => s.setSettingsModalOpen);
   const editAndRerun = useMarketMirrorStore((s) => s.editAndRerun);
-  const resetToSetup = useMarketMirrorStore((s) => s.resetToSetup);
 
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState(false);
@@ -208,7 +207,7 @@ export function DashboardScreen() {
     return (
       <DecisionSetup companyName={companyName} ticker={ticker} logoUrl={logoUrl} scenario={scenarioText}
         preview={researchPreview} error={researchError} draftGuardrail={draftUserConstraint}
-        onEdit={resetToSetup} onRefresh={() => beginDataPull({ companyName, ticker, logoUrl, scenarioText })} onStart={handleStart} />
+        onRefresh={() => beginDataPull({ companyName, ticker, logoUrl, scenarioText })} onStart={handleStart} />
     );
   }
 

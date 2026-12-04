@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+import re
 
 import httpx
 import pytest
@@ -6,7 +7,7 @@ import pytest
 import app.main as api
 from app.db import get_db
 from app.schemas import Citation, DecisionResearchRequest, FinancialBaseline
-from app.tools import apple, decision_research
+from app.tools import apple, decision_research, public_evidence
 
 
 @pytest.mark.asyncio
@@ -61,10 +62,10 @@ async def test_preview_researches_the_named_plan_and_filters_stock_prices(monkey
     async def search(query: str, limit: int) -> list[Citation]:
         queries.append(query)
         return [
-            Citation(title="Spotify stock pricing and outlook", url="https://example.com/stock", snippet="Stock price: $500."),
-            Citation(title="Spotify Premium Family plan price", url="https://example.com/family", snippet="The Family plan costs $18."),
-            Citation(title="Spotify Premium Individual price", url="https://example.com/individual", snippet="The plan costs $12."),
-            Citation(title="Spotify Premium subscriber growth", url="https://example.com/subscribers", snippet="Earnings disclosure: subscriber growth, no plan-level sales."),
+            Citation(title="StreamWave stock pricing and outlook", url="https://example.com/stock", snippet="Stock price: $500."),
+            Citation(title="StreamWave Premium Family plan price", url="https://example.com/family", snippet="The Family plan costs $18."),
+            Citation(title="StreamWave Premium Individual price", url="https://example.com/individual", snippet="The plan costs $12."),
+            Citation(title="StreamWave Premium subscriber growth", url="https://example.com/subscribers", snippet="Earnings disclosure: subscriber growth, no plan-level sales."),
             Citation(title="SoundWave Premium Individual price", url="https://example.com/other", snippet="The plan costs $10."),
         ]
 
@@ -74,11 +75,44 @@ async def test_preview_researches_the_named_plan_and_filters_stock_prices(monkey
     monkeypatch.setattr(decision_research, "web_search", search)
     monkeypatch.setattr(decision_research, "_recent_headlines", headlines)
     preview = await decision_research.fetch_decision_research(DecisionResearchRequest(
-        company_name="Spotify Technology S.A.", scenario_text="Raise the Spotify Premium Individual price to $1,500",
+        company_name="StreamWave Technology S.A.", scenario_text="Raise the StreamWave Premium Individual price to $1,500",
     ))
-    assert all('"Spotify" Premium' in query and "1,500" not in query for query in queries)
+    assert all('"StreamWave" Premium' in query and "1,500" not in query for query in queries)
     assert [citation.url for citation in preview.product_sources] == ["https://example.com/individual"]
     assert [citation.url for citation in preview.sales_sources] == ["https://example.com/subscribers"]
+
+
+@pytest.mark.asyncio
+async def test_spotify_findings_use_official_regular_price_and_company_wide_subscribers() -> None:
+    pages = {
+        public_evidence.SPOTIFY_PRICING: (
+            '<div data-event-plan-name="Premium Individual">$0 for 3 months $12.99 / month after</div>'
+            '<div data-event-plan-name="Premium Family">$21.99 / month</div>'
+        ),
+        public_evidence.SPOTIFY_COMPANY: '<main><p>Spotify reaches 306 million subscribers globally.</p></main>',
+    }
+    upstream = httpx.MockTransport(lambda req: httpx.Response(200, headers={"content-type": "text/html"}, text=pages[str(req.url)]))
+    async with _AsyncClient(transport=upstream) as client:
+        prices = await public_evidence.spotify_prices(client, "Increase Premium Individual price by 25%")
+        subscribers = await public_evidence.spotify_subscribers(client)
+
+    assert len(prices) == 1 and "$12.99 per month in the U.S. after the introductory offer" in prices[0].snippet
+    assert "$0" not in prices[0].snippet and "Family" not in prices[0].title
+    assert "306 million subscribers globally" in subscribers[0].snippet
+    assert "not a count for an individual plan" in subscribers[0].snippet
+
+
+@pytest.mark.asyncio
+async def test_publisher_finding_uses_matching_article_text() -> None:
+    article = "<article><p>A competing service charges $25 per month for its own Creator subscription.</p>"
+    article += "<p>StreamWave now charges $16 per month for the Creator subscription in the United States.</p></article>"
+    upstream = httpx.MockTransport(lambda req: httpx.Response(200, headers={"content-type": "text/html"}, text=article))
+    source = Citation(title="StreamWave Creator subscription pricing", url="https://www.cnbc.com/example", snippet="Search result.")
+    async with _AsyncClient(transport=upstream) as client:
+        result = await public_evidence.publisher_excerpt(client, source, {"streamwave"}, {"creator"}, re.compile(r"\bsubscription\b"))
+
+    assert result.snippet == "StreamWave now charges $16 per month for the Creator subscription in the United States."
+    assert result.url == source.url
 
 
 _AsyncClient = httpx.AsyncClient

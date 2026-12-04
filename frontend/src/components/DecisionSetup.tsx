@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowLeft, ArrowRight, Layers, PencilLine, TrendingUp, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, Layers, TrendingUp, Users } from "lucide-react";
 import type { DecisionResearchPreview, FinancialBaseline, SimulationMode } from "../types/api";
 import { CompanyLogo } from "./CompanyLogo";
 import { ResearchPreview } from "./ResearchPreview";
@@ -35,7 +35,7 @@ function StockQuote({ baseline }: { baseline: FinancialBaseline | null }) {
   return (
     <div className="setup-quote">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="font-editorial text-3xl font-semibold tracking-tight text-white sm:text-4xl">{amount.format(baseline.current_price)}</span>
+        <span className="font-editorial text-lg font-semibold tracking-tight text-white sm:text-2xl">{amount.format(baseline.current_price)}</span>
         <span className="text-xs font-medium text-zinc-400">{baseline.currency || "USD"}</span>
         {change != null && (
           <span className={`text-sm font-semibold tabular-nums ${change < 0 ? "text-rose-300" : change > 0 ? "text-emerald-300" : "text-zinc-300"}`}>
@@ -52,7 +52,7 @@ function StockQuote({ baseline }: { baseline: FinancialBaseline | null }) {
   );
 }
 
-export function DecisionSetup({ companyName, ticker, logoUrl, scenario, preview, error, draftGuardrail, onEdit, onRefresh, onStart }: {
+export function DecisionSetup({ companyName, ticker, logoUrl, scenario, preview, error, draftGuardrail, onRefresh, onStart }: {
   companyName: string;
   ticker: string | null;
   logoUrl: string | null;
@@ -60,7 +60,6 @@ export function DecisionSetup({ companyName, ticker, logoUrl, scenario, preview,
   preview: DecisionResearchPreview | null;
   error: string;
   draftGuardrail: string;
-  onEdit: () => void;
   onRefresh: () => void;
   onStart: (mode: SimulationMode, guardrail: string) => void;
 }) {
@@ -71,19 +70,18 @@ export function DecisionSetup({ companyName, ticker, logoUrl, scenario, preview,
   return (
     <div data-testid="lens-selector-panel" className={`decision-setup${selected ? " decision-setup--guardrail" : ""}`}>
       <header className="setup-company flex flex-col gap-2 border-b border-white/10">
-        <div className="flex items-start justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div className="flex min-w-0 items-center gap-3">
-            <CompanyLogo companyName={companyName} ticker={ticker} logoUrl={logoUrl} size="xl" />
+            <CompanyLogo companyName={companyName} ticker={ticker} logoUrl={logoUrl} size="md" />
             <div className="min-w-0">
-              <h2 className="truncate font-editorial text-xl font-semibold text-white sm:text-3xl" title={companyName}>{companyName}</h2>
+              <h2 className="truncate font-editorial text-base font-semibold text-white sm:text-xl" title={companyName}>{companyName}</h2>
               <p className="text-xs text-zinc-400">
                 {ticker || "Unlisted company"}{baseline?.exchange && ` · ${baseline.exchange}`}
               </p>
             </div>
           </div>
-          <button type="button" onClick={onEdit} className="review-action shrink-0"><PencilLine aria-hidden="true" size={14} /> Edit</button>
+          {!selected && <StockQuote baseline={baseline} />}
         </div>
-        {!selected && <StockQuote baseline={baseline} />}
         <p className="truncate text-xs text-zinc-300" title={scenario}>{scenario}</p>
       </header>
 
@@ -121,9 +119,9 @@ export function DecisionSetup({ companyName, ticker, logoUrl, scenario, preview,
                 const { icon: Icon, title, description } = PERSPECTIVES[mode];
                 return (
                   <article key={mode} className="finova-card setup-lens rounded-2xl">
-                    <h4 className="flex items-center gap-2 text-sm font-semibold text-white"><Icon aria-hidden="true" size={17} className="shrink-0 text-zinc-300" />{title}</h4>
-                    <p className="setup-lens-description text-xs leading-relaxed text-zinc-400">{description}</p>
-                    <button type="button" aria-label={`Analyze now: ${title}`} onClick={() => setSelected(mode)} className="setup-analyze inline-flex w-fit items-center gap-1.5 text-xs font-semibold text-white hover:underline">
+                    <h4 className="setup-lens-title flex items-center gap-2 font-semibold text-white"><Icon aria-hidden="true" size={19} className="shrink-0 text-zinc-300" />{title}</h4>
+                    <p className="setup-lens-description leading-relaxed text-zinc-300">{description}</p>
+                    <button type="button" aria-label={`Analyze now: ${title}`} onClick={() => setSelected(mode)} className="inline-flex w-fit items-center gap-1.5 text-sm font-semibold text-white hover:underline">
                       Analyze now <ArrowRight aria-hidden="true" size={14} />
                     </button>
                   </article>
