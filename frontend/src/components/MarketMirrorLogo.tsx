@@ -1,6 +1,6 @@
 import { useId } from "react";
 
-const mirrorHalf = "M1 1h24l40 59L105 1h13v33L71 88H59L25 40v77H1Z";
+const monogram = "M1 1H25L65 60L105 1H131L171 60L211 1H235V117H211V41L177 88H165L131 41V117H105V41L71 88H59L25 41V117H1Z";
 
 export function MarketMirrorLogo({ className = "h-8 w-8" }: { className?: string }) {
   const id = useId();
@@ -12,22 +12,14 @@ export function MarketMirrorLogo({ className = "h-8 w-8" }: { className?: string
       className={`shrink-0 ${className}`}
     >
       <defs>
-        <linearGradient id={`${id}-silver`} x1="0" y1="0" x2="1" y2="1">
-          <stop stopColor="#7b8187" />
-          <stop offset="0.42" stopColor="#f1f3f1" />
-          <stop offset="0.66" stopColor="#b6bdc3" />
-          <stop offset="1" stopColor="#737980" />
+        <linearGradient id={`${id}-silver`} x1="0" y1="0" x2="0.16" y2="1">
+          <stop stopColor="#90969b" />
+          <stop offset="0.38" stopColor="#e3e7e9" />
+          <stop offset="0.58" stopColor="#f0f2f3" />
+          <stop offset="1" stopColor="#8a929a" />
         </linearGradient>
-        <pattern id={`${id}-stripes`} width="13" height="13" patternUnits="userSpaceOnUse" patternTransform="rotate(42)">
-          <rect width="13" height="13" fill="#111315" />
-          <rect width="6.5" height="13" fill={`url(#${id}-silver)`} />
-        </pattern>
       </defs>
-      <g fill={`url(#${id}-silver)`} stroke="#e3e6e8" strokeWidth="1" strokeLinejoin="round">
-        <path d={mirrorHalf} />
-        <path d={mirrorHalf} transform="translate(236 0) scale(-1 1)" />
-      </g>
-      <rect x="105" y="1" width="26" height="116" fill={`url(#${id}-stripes)`} stroke="#949ba1" />
+      <path d={monogram} fill={`url(#${id}-silver)`} stroke="#d9dde0" strokeOpacity="0.65" strokeLinejoin="round" />
     </svg>
   );
 }
