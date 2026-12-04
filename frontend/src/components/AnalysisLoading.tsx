@@ -23,7 +23,7 @@ export function AnalysisLoading() {
   const perspective = useMarketMirrorStore((s) => PERSPECTIVES[s.mode]);
   const events = useMarketMirrorStore((s) => s.events);
   const agent = warming ? null : activeAgent(events);
-  const activity = warming ? "Connecting to the analysis server" : agent ? `${agent} is running` : "Preparing the next analysis step";
+  const activity = warming ? "Connecting to the analysis server" : agent ? `${agent} ${agent === "Panels" ? "are" : "is"} running` : "Preparing the next analysis step";
 
   return (
     <section data-testid={warming ? "waking-server-panel" : "working-analysis-panel"}
@@ -41,7 +41,7 @@ export function AnalysisLoading() {
         </svg>
       </div>
       <p role="status" className="text-sm font-medium text-zinc-200">{activity}</p>
-      <p className="text-xs text-zinc-400">Estimated time: about 2–4 minutes. Keep this tab open.</p>
+      <p className="text-xs text-zinc-400">Estimated time: 150–250 seconds. Keep this tab open.</p>
     </section>
   );
 }

@@ -18,7 +18,7 @@ import type {
 } from "../types/api";
 
 export type AppScreen = "home" | "analysis" | "analyses" | "methodology";
-export type DashboardTab = "overview" | "evidence" | "trace" | "intel" | "landscape" | "panels" | "metrics" | "analysis" | "compare";
+export type DashboardTab = "overview" | "landscape" | "panels" | "metrics" | "analysis" | "compare";
 export const FREE_QUOTA_MESSAGE = "Daily free quota reached. Add your own key under Backend & Keys or try again tomorrow.";
 
 interface MarketMirrorState {
@@ -268,7 +268,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
   startNewRunState: ({ runId, req, mode, optimizeFor = "balanced", companyName, ticker, logoUrl, scenarioText, userConstraint }) =>
     set((s) => ({
       screen: "analysis",
-      activeTab: "trace",
+      activeTab: "overview",
       backendStatus: "connected",
       runId,
       lastRequest: req ?? {
