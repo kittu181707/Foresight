@@ -23,9 +23,14 @@ export default async function handler(req, res) {
     ? body.optimize_for
     : "balanced";
   const scenarioText = String(body.scenario_text || "").trim();
+  const userConstraint = String(body.user_constraint || "").trim();
 
   if (!companyName || !scenarioText) {
     res.status(400).json({ detail: "Company and decision text are required." });
+    return;
+  }
+  if (companyName.length > 120 || scenarioText.length > 2000 || userConstraint.length > 500 || (ticker?.length ?? 0) > 24) {
+    res.status(400).json({ detail: "Company, ticker, decision or constraint exceeds the supported length." });
     return;
   }
 
@@ -331,13 +336,14 @@ export default async function handler(req, res) {
     };
   }
 
-  function computeAlignment(custMetrics, invMetrics, custReactions, invReactions, objective) {
-    const custScore = custMetrics ? custMetrics.nps_style_score : null;
-    const invScore = invMetrics ? invMetrics.nps_style_score : null;
+  function computeAlignment(custMetrics, invMetrics, objective) {
+    const panelScore = (metrics) => metrics ? round2(70 * metrics.weighted_sentiment + 0.3 * (metrics.adopt_or_buy_pct - metrics.churn_or_sell_risk_pct)) : null;
+    const custScore = panelScore(custMetrics);
+    const invScore = panelScore(invMetrics);
 
     let combined = 0;
     if (custScore !== null && invScore !== null) {
-      combined = round2(0.6 * custScore + 0.4 * invScore);
+      combined = round2((custScore + invScore) / 2 - 0.2 * Math.abs(custScore - invScore));
     } else if (custScore !== null) {
       combined = custScore;
     } else if (invScore !== null) {
@@ -361,20 +367,13 @@ export default async function handler(req, res) {
     else if (combined <= -25) verdict = "Abandon";
     else if (quadrant.includes("Risky")) verdict = "Best Trade-Off";
 
-    const allSents = [...custReactions, ...invReactions].map((r) => Number(r.sentiment_score || 0) * 100);
-    const mean = allSents.length ? allSents.reduce((a, b) => a + b, 0) / allSents.length : combined;
-    const sd = allSents.length
-      ? Math.sqrt(allSents.reduce((a, x) => a + (x - mean) ** 2, 0) / allSents.length) / Math.sqrt(allSents.length)
-      : 4.0;
-    const spread = round2(clamp(sd, 2.2, 18.0));
-
     return {
       customer_score: custScore,
       investor_score: invScore,
       combined_alignment_score: combined,
-      score_spread_std: spread,
-      ci_95_low: round2(combined - 1.96 * spread),
-      ci_95_high: round2(combined + 1.96 * spread),
+      score_spread_std: null,
+      ci_95_low: null,
+      ci_95_high: null,
       quadrant,
       verdict,
       summary: `Customers ${custScore ?? "N/A"}, Investors ${invScore ?? "N/A"} (${quadrant})`,
@@ -490,6 +489,7 @@ Current Pricing: ${companyProfile.pricing_summary}
 Baseline Market Price: ${baseline.current_price != null ? `${baseline.currency} ${baseline.current_price} (${baseline.return_30d_pct ?? "N/A"}% 30D)` : "Unavailable"}
 Proposed Decision (Round 0): ${scenarioText}
 Optimization Objective: ${optimizeFor}
+Required constraint: ${userConstraint || "None"}
 
 Generate realistic panel personas and reactions for Round 0, plus TWO improved alternative strategy variants (Variant A optimized toward customer retention/adoption, Variant B optimized toward margin/balanced economics) with their projected reactions across those SAME personas.
 Customer segments available: ${JSON.stringify(customerArchNames)}
@@ -517,7 +517,7 @@ Return valid JSON matching:
 }`
     );
 
-    const personas = (Array.isArray(simulationJson.personas) ? simulationJson.personas : []).map((p, idx) => ({
+    const personas = (Array.isArray(simulationJson.personas) ? simulationJson.personas : []).filter((p) => p && (p.panel_type === "customer" || p.panel_type === "investor") && (mode === "dual" || mode === p.panel_type)).map((p, idx) => ({
       id: String(p.id || `p${idx + 1}`),
       panel_type: p.panel_type === "investor" ? "investor" : "customer",
       archetype_name: String(p.archetype_name || "General"),
@@ -527,14 +527,20 @@ Return valid JSON matching:
       income_or_horizon: String(p.income_or_horizon || ""),
       price_sensitivity: p.price_sensitivity || "medium",
       risk_tolerance: p.risk_tolerance || "moderate",
-      revenue_weight: Number(p.revenue_weight || 1.0),
+      revenue_weight: Number.isFinite(Number(p.revenue_weight)) && Number(p.revenue_weight) > 0 ? Number(p.revenue_weight) : 1,
     }));
 
     const personaById = new Map(personas.map((p) => [p.id, p]));
 
-    const normalizeReactions = (rawList) =>
-      (Array.isArray(rawList) ? rawList : [])
-        .filter((r) => r && r.persona_id)
+    const normalizeReactions = (rawList) => {
+      const seen = new Set();
+      return (Array.isArray(rawList) ? rawList : [])
+        .filter((r) => {
+          const id = String(r?.persona_id || "");
+          if (!personaById.has(id) || seen.has(id) || !Number.isFinite(r.sentiment_score)) return false;
+          seen.add(id);
+          return true;
+        })
         .map((r) => {
           const p = personaById.get(String(r.persona_id));
           const panelType = p?.panel_type || (r.panel_type === "investor" ? "investor" : "customer");
@@ -563,22 +569,21 @@ Return valid JSON matching:
             reasoning: String(r.reasoning || ""),
           };
         });
+    };
 
     const buildVariant = (id, roundNum, label, strategyText, rationale, reactions) => {
       const custMetrics = computePanelMetrics("customer", reactions, personaById);
       const invMetrics = computePanelMetrics("investor", reactions, personaById);
-      const custReacts = reactions.filter((r) => r.panel_type === "customer");
-      const invReacts = reactions.filter((r) => r.panel_type === "investor");
-      const alignment = computeAlignment(custMetrics, invMetrics, custReacts, invReacts, optimizeFor);
-      const coveragePct = personas.length > 0 ? round2((reactions.length / personas.length) * 100) : 100;
+      const alignment = computeAlignment(custMetrics, invMetrics, optimizeFor);
+      const coveragePct = personaById.size ? round2((reactions.length / personaById.size) * 100) : 0;
       return {
         id,
         round_num: roundNum,
         label,
         strategy_text: strategyText,
         rationale,
-        constraint_status: "satisfied",
-        constraint_note: "",
+        constraint_status: userConstraint ? "unverified" : "satisfied",
+        constraint_note: userConstraint ? "The quick preview does not independently verify constraints." : "",
         covered_persona_ids: reactions.map((r) => r.persona_id),
         coverage_pct: clamp(coveragePct, 0, 100),
         audit_unresolved: false,
@@ -591,14 +596,19 @@ Return valid JSON matching:
     };
 
     const r0Reactions = normalizeReactions(simulationJson.round0_reactions);
+    const hasRequiredPanels = (reactions) => (mode === "investor" || reactions.some((r) => r.panel_type === "customer"))
+      && (mode === "customer" || reactions.some((r) => r.panel_type === "investor"));
+    if (!hasRequiredPanels(r0Reactions)) throw new Error("The preview did not return all required panels. Please retry.");
     const round0 = {
       ...buildVariant("r0", 0, "Initial Proposal", scenarioText, "Baseline decision", r0Reactions),
       _reactions: r0Reactions,
     };
 
     const altsRaw = Array.isArray(simulationJson.alternatives) ? simulationJson.alternatives : [];
-    const altVariants = altsRaw.slice(0, 2).map((alt, idx) => {
+    const altVariants = altsRaw.slice(0, 2).flatMap((alt, idx) => {
+      if (!alt?.strategy_text) return [];
       const altReactions = normalizeReactions(alt.reactions);
+      if (!hasRequiredPanels(altReactions)) return [];
       return {
         ...buildVariant(
           `r1-${idx + 1}`,
@@ -633,16 +643,8 @@ Return valid JSON matching:
 
     const r0Score = round0.alignment?.combined_alignment_score ?? 0;
     const winScore = winner.alignment?.combined_alignment_score ?? 0;
-    const pairedDelta = round2(winScore - r0Score);
-    const spread = winner.alignment?.score_spread_std ?? 4.0;
-    const improvedBeyondNoise = Math.abs(pairedDelta) >= 3.0;
-    const confirmation = {
-      run_count: 2,
-      round0_mean: r0Score,
-      winner_mean: winScore,
-      confirmed_delta: pairedDelta,
-      confirmed: pairedDelta >= 0 && winner.id !== round0.id ? true : pairedDelta > -3.0,
-    };
+    const scoreDelta = round2(winScore - r0Score);
+    const constraintWarning = userConstraint ? "Constraint was provided to the model but was not independently verified in the preview." : "";
 
     const custDelta = round2(
       (winner.customer_metrics?.nps_style_score ?? 0) - (round0.customer_metrics?.nps_style_score ?? 0)
@@ -668,11 +670,12 @@ Return valid JSON matching:
         ticker,
         scenario_text: scenarioText,
         trace_id: runId,
-        constraint_warning: "",
+        constraint_warning: constraintWarning,
+        user_constraint: userConstraint,
         error_message: null,
         company_profile: companyProfile,
         financial_baseline: baseline,
-        confirmation,
+        confirmation: null,
         budget_summary: {
           calls_used: callsUsed,
           max_calls: 10,
@@ -697,36 +700,27 @@ Return valid JSON matching:
       round_0: { ...cleanRound0, is_winner: winner.id === cleanRound0.id },
       winner,
       winner_audit_unresolved: false,
-      confirmation,
-      constraint_warning: "",
+      confirmation: null,
+      constraint_warning: constraintWarning,
       verdict_reliability: {
-        status: improvedBeyondNoise && confirmation.confirmed ? "confirmed" : "unconfirmed",
-        reasons: [
-          `Evaluated ${personas.length} market profiles across ${allVariants.length} strategic options.`,
-        ],
-        summary:
-          winner.id === round0.id
-            ? "The proposed change already ranks strongest across tested options."
-            : `${winner.label} outperformed the initial proposal by ${pairedDelta >= 0 ? "+" : ""}${pairedDelta} alignment points.`,
+        status: "unconfirmed",
+        reasons: ["The quick preview does not run a Skeptic audit, paired bootstrap, or confirmation pass."],
+        summary: "This is a preliminary score comparison from one simulation pass.",
       },
       deltas: {
-        paired_n: personas.length,
-        paired_delta: pairedDelta,
-        paired_ci_low: round2(pairedDelta - 1.96 * spread),
-        paired_ci_high: round2(pairedDelta + 1.96 * spread),
-        paired_customer_sentiment_delta: round2(
-          (winner.customer_metrics?.avg_sentiment ?? 0) - (round0.customer_metrics?.avg_sentiment ?? 0)
-        ),
-        paired_investor_sentiment_delta: round2(
-          (winner.investor_metrics?.avg_sentiment ?? 0) - (round0.investor_metrics?.avg_sentiment ?? 0)
-        ),
+        paired_n: 0,
+        paired_delta: null,
+        paired_ci_low: null,
+        paired_ci_high: null,
+        paired_customer_sentiment_delta: null,
+        paired_investor_sentiment_delta: null,
         min_effect_points: 3.0,
-        alignment_delta: pairedDelta,
-        improved_beyond_noise: improvedBeyondNoise,
+        alignment_delta: scoreDelta,
+        improved_beyond_noise: false,
         customer_nps_style_delta: custDelta,
         customer_churn_delta_pct: churnDelta,
         investor_sentiment_delta: invDelta,
-        improved: pairedDelta > 0,
+        improved: scoreDelta > 0,
       },
     };
 

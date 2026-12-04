@@ -152,13 +152,15 @@ export async function waitForServerWakeup(opts: {
 
 export async function createLiveRun(
   req: CreateRunRequest,
-  byok?: BYOKHeaders
+  byok?: BYOKHeaders,
+  signal?: AbortSignal,
 ): Promise<{ run_id: string; status: string; stream_url: string }> {
   const base = assertBackendAvailable();
   const resp = await fetch(`${base}/api/runs`, {
     method: "POST",
     headers: buildHeaders(byok),
     body: JSON.stringify(req),
+    signal,
   });
   if (!resp.ok) {
     const err = await resp.json().catch(() => ({ detail: resp.statusText }));
@@ -202,12 +204,14 @@ export async function downloadRunExport(runId: string): Promise<string> {
 }
 
 export async function runServerlessAnalyze(
-  req: CreateRunRequest
+  req: CreateRunRequest,
+  signal?: AbortSignal,
 ): Promise<{ detail: Record<string, unknown>; compare: CompareResponse }> {
   const resp = await fetch(`${runtimeApiBase}/api/analyze`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(req),
+    signal,
   });
   if (!resp.ok) {
     const body = await resp.json().catch(() => ({}));

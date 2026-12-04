@@ -128,9 +128,9 @@ export interface AlignmentScore {
   customer_score: number | null;
   investor_score: number | null;
   combined_alignment_score: number;
-  score_spread_std: number;
-  ci_95_low: number;
-  ci_95_high: number;
+  score_spread_std: number | null;
+  ci_95_low: number | null;
+  ci_95_high: number | null;
   quadrant: string;
   verdict: VerdictType;
   summary: string;
@@ -142,6 +142,7 @@ export interface ConfirmationResult {
   round0_mean: number;
   winner_mean: number;
   confirmed_delta: number;
+  repeat_delta?: number;
   confirmed: boolean;
 }
 
@@ -190,11 +191,11 @@ export interface CompareResponse {
   run_variance_reference?: RunVarianceReference;
   deltas: {
     paired_n: number;
-    paired_delta: number;
-    paired_ci_low: number;
-    paired_ci_high: number;
-    paired_customer_sentiment_delta: number;
-    paired_investor_sentiment_delta: number;
+    paired_delta: number | null;
+    paired_ci_low: number | null;
+    paired_ci_high: number | null;
+    paired_customer_sentiment_delta: number | null;
+    paired_investor_sentiment_delta: number | null;
     min_effect_points: number;
     alignment_delta: number;
     improved_beyond_noise: boolean;
@@ -249,6 +250,7 @@ export interface ActivityEvent {
   timestamp: string;
   type:
     | "agent_started"
+    | "agent_finished"
     | "tool_call"
     | "tool_result"
     | "reaction_batch"

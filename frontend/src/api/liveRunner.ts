@@ -2,6 +2,7 @@ import {
   checkBackendHealth,
   createLiveRun,
   fetchRunCompare,
+  fetchRunDetail,
   getApiBase,
   getStreamUrl,
   runServerlessAnalyze,
@@ -22,12 +23,12 @@ import type {
   StrategyVariant,
 } from "../types/api";
 
-let activeWakeController: AbortController | null = null;
+let activeRunController: AbortController | null = null;
 let activeEventSource: EventSource | null = null;
 
 export function cancelActiveRunConnection(): void {
-  activeWakeController?.abort();
-  activeWakeController = null;
+  activeRunController?.abort();
+  activeRunController = null;
   activeEventSource?.close();
   activeEventSource = null;
 }
@@ -58,8 +59,12 @@ export async function runLiveSimulation(
 ): Promise<void> {
   const store = useMarketMirrorStore.getState();
   cancelActiveRunConnection();
+  const controller = new AbortController();
+  activeRunController = controller;
+  const { signal } = controller;
 
   const quickHealth = await checkBackendHealth(getApiBase(), 4500);
+  if (signal.aborted) return;
 
   // If Vercel serverless API is answering on same origin, run directly via /api/analyze
   if (quickHealth.ok && quickHealth.runtime === "vercel-serverless") {
@@ -74,9 +79,10 @@ export async function runLiveSimulation(
       userConstraint: req.user_constraint || "",
     });
     try {
-      const { detail, compare } = await runServerlessAnalyze(req);
-      useMarketMirrorStore.getState().hydrateLoadedRun(detail, compare);
+      const { detail, compare } = await runServerlessAnalyze(req, signal);
+      if (!signal.aborted) store.hydrateLoadedRun(detail, compare);
     } catch (err) {
+      if (signal.aborted) return;
       useMarketMirrorStore
         .getState()
         .setFailed(err instanceof Error ? err.message : "Analysis could not complete.");
@@ -86,20 +92,19 @@ export async function runLiveSimulation(
 
   // External FastAPI backend: wake up sleeping container if needed
   if (!quickHealth.ok) {
-    activeWakeController = new AbortController();
     store.setWaking(0, req);
     const wake = await waitForServerWakeup({
       baseOverride: getApiBase(),
       maxWaitMs: 60_000,
       pollIntervalMs: 2_500,
       onTick: (sec) => {
-        if (useMarketMirrorStore.getState().status === "waking") {
+        if (!signal.aborted && useMarketMirrorStore.getState().status === "waking") {
           useMarketMirrorStore.getState().setWaking(sec, req);
         }
       },
-      signal: activeWakeController.signal,
+      signal,
     });
-    activeWakeController = null;
+    if (signal.aborted) return;
     if (!wake.ready) {
       store.setBackendStatus("unreachable");
       store.setFailed(wake.reason || "Unable to reach the analysis service. Please try again.");
@@ -110,13 +115,15 @@ export async function runLiveSimulation(
 
   let created: { run_id: string; status: string; stream_url: string };
   try {
-    created = await createLiveRun(req, byok);
+    created = await createLiveRun(req, byok, signal);
   } catch (err) {
+    if (signal.aborted) return;
     const msg = err instanceof Error ? err.message : "Failed to start analysis";
     store.setWaking(0, req);
     store.setFailed(msg);
     return;
   }
+  if (signal.aborted) return;
 
   store.startNewRunState({
     runId: created.run_id,
@@ -152,6 +159,15 @@ export async function runLiveSimulation(
         Number(d.round ?? 0)
       )
     );
+  });
+
+  es.addEventListener("agent_finished", (ev) => {
+    const d = safeParse(ev as MessageEvent);
+    const agent = String(d.agent);
+    store.pushEvent({
+      ...mkEvent("agent_finished", `${agent} finished`, String(d.output || "Completed"), agent, Number(d.round ?? 0)),
+      payload: { latency_ms: d.latency_ms },
+    });
   });
 
   es.addEventListener("tool_call", (ev) => {
@@ -266,27 +282,35 @@ export async function runLiveSimulation(
   es.addEventListener("complete", async (ev) => {
     const d = safeParse(ev as MessageEvent);
     es.close();
-    let compareData = null;
-    try {
-      compareData = await fetchRunCompare(created.run_id);
-    } catch {
-      // ignore if partial before any variant
+    if (activeEventSource === es) activeEventSource = null;
+    if (signal.aborted) return;
+    const [compareData, detail] = await Promise.all([
+      fetchRunCompare(created.run_id).catch(() => null), fetchRunDetail(created.run_id).catch(() => null),
+    ]);
+    if (signal.aborted) return;
+    if (!Array.isArray(d.all_variants) && detail) {
+      store.hydrateLoadedRun(detail, compareData);
+      return;
     }
+    const winner = (d.winner as StrategyVariant | null) || null;
+    const savedReactions = detail?.reactions as (PersonaReaction & { strategy_id: string })[] | undefined;
     store.setCompleted({
-      winner: (d.winner as StrategyVariant | null) || null,
+      winner,
       allVariants: (d.all_variants as StrategyVariant[]) || [],
       confirmation: (d.confirmation as ConfirmationResult | null) || null,
       constraintWarning: String(d.constraint_warning || ""),
       budget: (d.budget as BudgetSummary | null) || null,
       traceId: d.trace_id ? String(d.trace_id) : undefined,
       compareData,
+      reactions: savedReactions?.filter((reaction) => reaction.strategy_id === winner?.id),
     });
     store.pushEvent(
-      mkEvent("complete", "Simulation Complete", "Final verdict & paired comparison ready.", "Orchestrator")
+      mkEvent("complete", "Run finished", compareData ? "The result and evidence are ready." : "A paired comparison was not available.", "Orchestrator")
     );
   });
 
   es.addEventListener("error", (ev) => {
+    if (signal.aborted) return;
     const me = ev as MessageEvent;
     if (me.data) {
       const d = safeParse(me);

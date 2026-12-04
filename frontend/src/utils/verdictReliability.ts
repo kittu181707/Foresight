@@ -2,6 +2,14 @@ import type { CompareResponse, ConfirmationResult, ReliabilityStatus, VerdictRel
 
 /** Client-side mirror of backend/app/verdict_reliability.py (used only when compare.verdict_reliability is omitted). */
 export function assessVerdictReliability(compare: CompareResponse | null, confirmation: ConfirmationResult | null): VerdictReliability {
+  const low = compare?.deltas.paired_ci_low;
+  const high = compare?.deltas.paired_ci_high;
+  if (low == null || high == null) {
+    return { status: "unconfirmed", reasons: ["Paired evidence is unavailable."], summary: "No paired interval or verified lift is available for this comparison." };
+  }
+  if (low <= 0 && high >= 0) {
+    return { status: "inconclusive", reasons: ["The paired interval includes zero."], summary: "The synthetic panels did not establish a material lift over the original strategy." };
+  }
   if (compare?.verdict_reliability) return compare.verdict_reliability;
 
   const winner = compare?.winner;
@@ -44,7 +52,8 @@ export const RELIABILITY_LABEL: Record<ReliabilityStatus, string> = {
 };
 
 /** Primary headline: never let a qualified-away verdict read like a recommendation. */
-export function effectiveVerdict(modelVerdict: string | undefined, status: ReliabilityStatus): string {
-  if (status === "inconclusive") return "Inconclusive";
+export function effectiveVerdict(modelVerdict: string | undefined, status: ReliabilityStatus, oneSided = false): string {
+  if (status !== "confirmed") return "Inconclusive";
+  if (oneSided) return "Trade-off: choose by objective";
   return modelVerdict || "N/A";
 }

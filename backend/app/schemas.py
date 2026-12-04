@@ -208,6 +208,7 @@ class ConfirmationResult(BaseModel):
     round0_mean: float
     winner_mean: float
     confirmed_delta: float
+    repeat_delta: float | None = None
     confirmed: bool
 
 

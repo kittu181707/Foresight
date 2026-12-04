@@ -18,7 +18,7 @@ import type {
 } from "../types/api";
 
 export type AppScreen = "home" | "analysis" | "analyses" | "methodology";
-export type DashboardTab = "intel" | "landscape" | "panels" | "metrics" | "analysis" | "compare";
+export type DashboardTab = "overview" | "trace" | "intel" | "landscape" | "panels" | "metrics" | "analysis" | "compare";
 
 interface MarketMirrorState {
   screen: AppScreen;
@@ -135,6 +135,7 @@ interface MarketMirrorState {
     budget: BudgetSummary | null;
     traceId?: string;
     compareData?: CompareResponse | null;
+    reactions?: PersonaReaction[];
   }) => void;
   setCompareData: (compare: CompareResponse) => void;
   setFailed: (message: string) => void;
@@ -149,7 +150,7 @@ interface MarketMirrorState {
 
 export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
   screen: "home",
-  activeTab: "intel",
+  activeTab: "overview",
 
   apiBaseUrl: ENV_API_BASE,
   backendStatus: "unknown",
@@ -220,7 +221,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
   beginDataPull: ({ companyName, ticker, logoUrl, scenarioText }) =>
     set({
       screen: "analysis",
-      activeTab: "intel",
+      activeTab: "overview",
       status: "pulling",
       runId: null,
       companyName,
@@ -267,7 +268,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
   startNewRunState: ({ runId, req, mode, optimizeFor = "balanced", companyName, ticker, logoUrl, scenarioText, userConstraint }) =>
     set((s) => ({
       screen: "analysis",
-      activeTab: "intel",
+      activeTab: "trace",
       backendStatus: "connected",
       runId,
       lastRequest: req ?? {
@@ -345,9 +346,10 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       return { variants: Array.from(map.values()).sort((a, b) => a.round_num - b.round_num) };
     }),
 
-  setCompleted: ({ winner, allVariants, confirmation, constraintWarning, budget, traceId, compareData }) =>
+  setCompleted: ({ winner, allVariants, confirmation, constraintWarning, budget, traceId, compareData, reactions }) =>
     set((s) => ({
       status: "completed",
+      activeTab: "overview",
       winner,
       variants: allVariants,
       confirmation,
@@ -355,6 +357,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       budgetSummary: budget,
       traceId: traceId || s.traceId,
       compareData: compareData !== undefined ? compareData : s.compareData,
+      reactions: reactions ?? s.reactions,
     })),
 
   setCompareData: (compareData) => set({ compareData }),
@@ -378,7 +381,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
     const events: ActivityEvent[] = steps.map((st, idx) => ({
       id: String(st.id || idx),
       timestamp: String(st.created_at || new Date().toISOString()),
-      type: st.tool_name ? "tool_result" : "agent_started",
+      type: st.tool_name ? "tool_result" : "agent_finished",
       agent: String(st.agent_name || "Agent"),
       tool: st.tool_name ? String(st.tool_name) : undefined,
       round: Number(st.round_num || 0),
@@ -386,11 +389,12 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
         ? `${String(st.agent_name)} -> ${String(st.tool_name)}`
         : `${String(st.agent_name)} (Round ${Number(st.round_num || 0)})`,
       detail: String(st.output_summary || st.input_summary || ""),
+      payload: { latency_ms: Number(st.latency_ms || 0) },
     }));
 
     set({
       screen: "analysis",
-      activeTab: "compare",
+      activeTab: "overview",
       runId: String(run.id),
       runCreatedAt: run.created_at ? String(run.created_at) : null,
       status: (run.status as "completed" | "failed" | "running") || "completed",
@@ -400,12 +404,13 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       ticker: (run.ticker as string | null) || null,
       logoUrl: null,
       scenarioText: String(run.scenario_text || ""),
+      userConstraint: String(run.user_constraint || ""),
       lastRequest: {
         company_name: String(run.company_name || ""),
         ticker: (run.ticker as string | null) || null,
         mode: (run.mode as SimulationMode) || "dual",
         scenario_text: String(run.scenario_text || ""),
-        user_constraint: null,
+        user_constraint: String(run.user_constraint || "") || null,
         population_size: 16,
         max_rounds: Math.max(1, strategies.length > 1 ? 2 : 1),
         use_skeptic: true,
@@ -420,7 +425,8 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       budgetSummary: (run.budget_summary as BudgetSummary | null) || null,
       confirmation: (run.confirmation as ConfirmationResult | null) || null,
       personas: (detail.personas as Persona[]) || [],
-      reactions: (detail.reactions as PersonaReaction[]) || [],
+      reactions: ((detail.reactions as (PersonaReaction & { strategy_id?: string })[]) || [])
+        .filter((reaction) => !reaction.strategy_id || reaction.strategy_id === winner?.id),
       variants: strategies,
       winner,
       compareData: compare,

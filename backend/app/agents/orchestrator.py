@@ -191,6 +191,10 @@ async def execute_run(
                 trace_id=current_trace_id(),
             )
         )
+        await emit("agent_finished", {
+            "agent": agent_name, "round": round_num, "output": scrub_secrets(output_summary)[:320],
+            "latency_ms": round(latency_ms, 2),
+        })
 
     with traced_span("orchestrator.run", {"run.id": run_id, "company": req.company_name, "mode": req.mode}):
         trace_id = current_trace_id()
@@ -482,7 +486,7 @@ async def execute_run(
                     r0_score_1 = round0_variant.alignment.combined_alignment_score if round0_variant.alignment else 0.0
                     win_score_1 = winner.alignment.combined_alignment_score if winner.alignment else 0.0
 
-                    r0_rx_2, _ = await _simulate_and_audit_panels(
+                    r0_rx_2, baseline_audit_unresolved = await _simulate_and_audit_panels(
                         run_id=run_id,
                         round_num=round0_variant.round_num,
                         variant_label=f"{round0_variant.label} [Confirmation]",
@@ -504,8 +508,9 @@ async def execute_run(
 
                     if winner.id == round0_variant.id:
                         win_score_2 = r0_score_2
+                        winner_repeat_complete = False
                     else:
-                        win_rx_2, _ = await _simulate_and_audit_panels(
+                        win_rx_2, winner_audit_unresolved = await _simulate_and_audit_panels(
                             run_id=run_id,
                             round_num=winner.round_num,
                             variant_label=f"{winner.label} [Confirmation]",
@@ -524,17 +529,28 @@ async def execute_run(
                         )
                         win_a2 = _analyst_tool_wrapper(win_rx_2, personas, req.mode)["alignment"]
                         win_score_2 = win_a2.combined_alignment_score
+                        winner_repeat_complete = (
+                            not baseline_audit_unresolved
+                            and not winner_audit_unresolved
+                            and {r.persona_id for r in r0_rx_2} == {r.persona_id for r in win_rx_2}
+                            and len(win_rx_2) >= 0.85 * len(personas)
+                        )
 
                     r0_mean = round((r0_score_1 + r0_score_2) / 2.0, 2)
                     win_mean = round((win_score_1 + win_score_2) / 2.0, 2)
                     conf_delta = round(win_mean - r0_mean, 2)
+                    repeat_delta = round(win_score_2 - r0_score_2, 2)
                     confirmation = ConfirmationResult(
                         run_count=2,
                         round0_mean=r0_mean,
                         winner_mean=win_mean,
                         confirmed_delta=conf_delta,
-                        confirmed=(winner.id != round0_variant.id and win_mean > r0_mean and conf_delta >= settings.min_effect_points),
+                        repeat_delta=repeat_delta,
+                        confirmed=(winner_repeat_complete and repeat_delta >= settings.min_effect_points and conf_delta >= settings.min_effect_points),
                     )
+                    await log_agent("ConfirmationPass", winner.round_num, winner.label,
+                                    f"Repeat-pass lift {repeat_delta:+.2f}; confirmed={confirmation.confirmed}",
+                                    (time.perf_counter() - conf_t0) * 1000)
                     await emit(
                         "tool_result",
                         {
@@ -544,14 +560,14 @@ async def execute_run(
                             "confirmation": confirmation.model_dump(),
                         },
                     )
-                except BudgetExceeded as conf_exc:
+                except (RuntimeError, TimeoutError) as conf_exc:
                     confirmation = None
                     await emit(
                         "warning",
                         {
                             "agent": "ConfirmationPass",
                             "round": winner.round_num,
-                            "message": f"Confirmation pass hit budget cutoff ({scrub_secrets(str(conf_exc))}); proceeding with unconfirmed (single run) completion.",
+                            "message": f"Confirmation pass stopped ({scrub_secrets(str(conf_exc))}); proceeding with unconfirmed (single run) completion.",
                         },
                     )
                 finally:

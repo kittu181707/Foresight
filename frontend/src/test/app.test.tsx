@@ -547,4 +547,16 @@ describe("Market Mirror Live-Only Frontend", () => {
     fireEvent.click(screen.getByRole("button", { name: /Margin \(Investors\)/i }));
     expect(screen.getByTestId("objective-pick")).toHaveTextContent("Enterprise Usage Add-On");
   });
+
+  it("does not headline a recommendation if the displayed interval crosses zero", () => {
+    const { detail, compare } = makeTestReportPayload();
+    compare.deltas.paired_ci_low = -1.5;
+    useMarketMirrorStore.getState().hydrateLoadedRun(detail, compare);
+    render(<App />);
+    expect(screen.getByTestId("headline-verdict")).toHaveTextContent("Inconclusive");
+    expect(screen.getByText(/Netflix run-to-run SD 11.06 points/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Strategy Comparison" }));
+    expect(screen.getByText("Strategy trade-offs")).toBeInTheDocument();
+    expect(screen.getByText(/95% synthetic interval \[-1.50, \+91.20\]/)).toBeInTheDocument();
+  });
 });

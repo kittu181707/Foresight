@@ -224,7 +224,10 @@ async def stream_run(run_id: str) -> StreamingResponse:
         finally:
             event_bus.unsubscribe(run_id, queue)
 
-    return StreamingResponse(_event_generator(), media_type="text/event-stream")
+    return StreamingResponse(
+        _event_generator(), media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.get("/api/runs", response_model=list[RunSummary])
@@ -438,12 +441,14 @@ async def export_markdown_brief(run_id: str) -> PlainTextResponse:
     deltas = compare["deltas"]
     confirmation = compare.get("confirmation")
     conf_line = (
-        f"Confirmed 2-run delta: {confirmation['confirmed_delta']:+.2f} "
+        f"Two-pass average delta: {confirmation['confirmed_delta']:+.2f} "
         f"(R0 mean={confirmation['round0_mean']:.2f}, Winner mean={confirmation['winner_mean']:.2f}, "
         f"confirmed={confirmation['confirmed']})"
         if confirmation
         else "unconfirmed (single run)"
     )
+    if confirmation and confirmation.get("repeat_delta") is not None:
+        conf_line += f"; second-pass delta: {confirmation['repeat_delta']:+.2f}"
 
     md = [
         f"# Market Mirror Strategy Brief — {run['company_name']}",
@@ -451,6 +456,8 @@ async def export_markdown_brief(run_id: str) -> PlainTextResponse:
         "> **Disclaimer:** Synthetic simulation — hypothesis, not a forecast. Not investment advice.",
         "",
     ]
+    if str(run['ticker']).upper() == "ANT" or "anthropic" in run['company_name'].lower():
+        md.extend(["> **Hypothetical scenario, not an Anthropic plan.**", ""])
     md.extend([
         f"- **Run ID:** `{run['id']}`",
         f"- **OTel Trace ID:** `{run['trace_id'] or 'N/A'}`",
@@ -461,6 +468,10 @@ async def export_markdown_brief(run_id: str) -> PlainTextResponse:
     if winner.get("audit_unresolved"):
         md.append("- **Audit Warning:** Skeptic re-audit remained unresolved on this variant.")
     reliability = compare.get("verdict_reliability") or {}
+    alignment = winner.get("alignment") or {}
+    verdict = "Inconclusive"
+    if reliability.get("status") == "confirmed":
+        verdict = "Trade-off: choose by objective" if "Risky" in alignment.get("quadrant", "") else alignment.get("verdict", "N/A")
     if reliability:
         md.append(f"- **Verdict reliability:** {str(reliability.get('status', '')).upper()} — {reliability.get('summary', '')}")
         for reason in reliability.get("reasons", []):
@@ -489,7 +500,8 @@ async def export_markdown_brief(run_id: str) -> PlainTextResponse:
         f"- **Customer NPS-Style Delta:** {deltas['customer_nps_style_delta']:+.2f}",
         f"- **Customer Churn Risk Delta:** {deltas['customer_churn_delta_pct']:+.2f}%",
         f"- **Investor Weighted Sentiment Delta:** {deltas['investor_sentiment_delta']:+.3f}",
-        f"- **Final Verdict:** {winner.get('alignment', {}).get('verdict', 'N/A')} ({winner.get('alignment', {}).get('quadrant', 'N/A')})",
+        f"- **Final Verdict:** {verdict}",
+        "- **What would change the decision:** A pricing pilot measuring segment-level retention, uptake and contribution margin.",
     ])
     return PlainTextResponse(
         content="\n".join(md),
