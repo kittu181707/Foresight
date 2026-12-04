@@ -12,16 +12,9 @@ const stages = [
 ];
 
 export function TabAgentTrace() {
-  const { events, budgetSummary, status, traceId, runId } = useMarketMirrorStore();
+  const { events, budgetSummary, status, traceId } = useMarketMirrorStore();
   const live = status === "running";
-  const preview = runId?.startsWith("mm-");
   const evidence = events.filter((event) => ["agent_finished", "critique", "revision", "warning", "error"].includes(event.type));
-
-  if (preview) {
-    return <section className="finova-card rounded-2xl p-6 text-sm text-zinc-300">
-      The quick preview does not stream an agent trace. The full agent review requires the FastAPI backend.
-    </section>;
-  }
 
   return (
     <section className="space-y-4" aria-label="Agent trace">
@@ -38,6 +31,8 @@ export function TabAgentTrace() {
             const stageEvents = events.filter((event) => event.agent && agents.includes(event.agent));
             const lastStep = stageEvents.filter((event) => event.type === "agent_started" || event.type === "agent_finished").at(-1);
             const finished = stageEvents.some((event) => event.type === "agent_finished" || event.type === "tool_result");
+            const contribution = stageEvents.filter((event) => event.type === "agent_finished" || event.type === "tool_result")
+              .filter((event) => event.detail && event.detail !== "Completed").at(-1);
             const inProgress = live && lastStep?.type === "agent_started";
             const label = inProgress ? "Running" : finished ? "Recorded" : stageEvents.length ? "Started" : live ? "Waiting" : "Not recorded";
             return (
@@ -47,6 +42,7 @@ export function TabAgentTrace() {
                   <span className={inProgress ? "text-sky-300" : finished ? "text-emerald-300" : "text-zinc-400"}>{label}</span>
                 </div>
                 <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400">{role}</p>
+                {contribution && <p className="mt-2 border-t border-white/10 pt-2 text-[11px] leading-relaxed text-zinc-300">{contribution.detail}</p>}
               </li>
             );
           })}

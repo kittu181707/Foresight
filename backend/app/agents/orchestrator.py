@@ -29,6 +29,7 @@ from app.config import get_settings
 from app.db import Database
 from app.providers.budget import BudgetExceeded, BudgetManager
 from app.providers.llm import BYOKKeys, LLMRouter
+from app.report_evidence import observed_objections
 from app.schemas import (
     AgentStepRecord,
     ConfirmationResult,
@@ -383,6 +384,8 @@ async def execute_run(
                     llm=llm,
                     num_variants=2,
                     optimize_for=req.optimize_for,
+                    source_variant_id=current_best_variant.id,
+                    objections=observed_objections(variant_reactions[current_best_variant.id], personas),
                 )
                 strat_sec = round(time.perf_counter() - t0, 2)
                 phase_timings_sec[f"strategist_r{round_num}"] = strat_sec
@@ -897,8 +900,8 @@ async def _evaluate_variant(
             (id, run_id, round_num, label, strategy_text, rationale,
              constraint_satisfied, constraint_status, constraint_note,
              covered_persona_ids_json, coverage_pct, audit_unresolved,
-             customer_metrics_json, investor_metrics_json, alignment_json, themes_json, is_winner)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             customer_metrics_json, investor_metrics_json, alignment_json, themes_json, revision_evidence_json, is_winner)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             variant.id,
@@ -917,6 +920,7 @@ async def _evaluate_variant(
             variant.investor_metrics.model_dump_json() if variant.investor_metrics else None,
             variant.alignment.model_dump_json() if variant.alignment else None,
             json.dumps([t.model_dump() for t in variant.themes]),
+            variant.revision_evidence.model_dump_json() if variant.revision_evidence else None,
             0,
         ),
     )

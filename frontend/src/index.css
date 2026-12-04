@@ -78,21 +78,6 @@
   text-transform: uppercase;
 }
 
-.market-candle {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: market-candle-range 2.15s ease-in-out infinite alternate;
-}
-
-.market-candle--blue {
-  animation-direction: alternate-reverse;
-}
-
-@keyframes market-candle-range {
-  from { transform: scaleY(0.75); }
-  to { transform: scaleY(1.16); }
-}
-
 .landing-title {
   margin-top: clamp(0.35rem, 1.4dvh, 1rem);
   color: #f8f9ff;
@@ -168,11 +153,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-}
-
-.landing-form-note {
-  color: #a9afc5;
-  font-size: 0.68rem;
 }
 
 .landing-continue {
@@ -294,7 +274,6 @@
 
 @media (max-height: 540px) {
   .landing-title { font-size: clamp(1.7rem, 6dvh, 2.7rem); }
-  .landing-form-note { display: none; }
 }
 
 @media (max-height: 430px) {
@@ -306,7 +285,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .landing-rail-track, .market-candle, .landing-app .animate-caret-blink { animation: none; }
+  .landing-rail-track, .landing-app .animate-caret-blink { animation: none; }
 }
 
 @keyframes caretBlink {

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
-import { setApiBase } from "../api/client";
+import { setApiBase, waitForServerWakeup } from "../api/client";
 import { useMarketMirrorStore } from "../store/useMarketMirrorStore";
 import type { CompareResponse, StrategyVariant } from "../types/api";
 
@@ -332,7 +332,7 @@ describe("Market Mirror Live-Only Frontend", () => {
           ok: true,
           status: 200,
           headers: new Headers({ "content-type": "application/json" }),
-          json: async () => ({ status: "ok" }),
+          json: async () => ({ status: "ok", service: "market-mirror" }),
         } as Response;
       }
       if (u.includes("/api/symbols")) {
@@ -558,5 +558,46 @@ describe("Market Mirror Live-Only Frontend", () => {
     fireEvent.click(screen.getByRole("button", { name: "Strategy Comparison" }));
     expect(screen.getByText("Strategy trade-offs")).toBeInTheDocument();
     expect(screen.getByText(/95% synthetic interval \[-1.50, \+91.20\]/)).toBeInTheDocument();
+  });
+
+  it("loads the hypothetical example without starting a run", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Try the Anthropic example" }));
+    expect(screen.getByRole("combobox", { name: "Company" })).toHaveValue("Anthropic");
+    expect(screen.getByTestId("selected-symbol-badge")).toHaveTextContent("ANT");
+    expect((screen.getByLabelText("Decision") as HTMLTextAreaElement).value).toContain("not an Anthropic plan");
+    expect(useMarketMirrorStore.getState().draftUserConstraint).toBe("Keep the free tier available.");
+    expect(useMarketMirrorStore.getState().status).toBe("idle");
+  });
+
+  it("waits for the FastAPI health response instead of accepting the old Vercel response", async () => {
+    const responses = [
+      Response.json({ status: "ok", runtime: "vercel-serverless" }),
+      new Response("Waking up", { status: 503 }),
+      Response.json({ status: "ok", service: "market-mirror" }),
+    ];
+    const fetchHealth = vi.fn(async () => responses.shift());
+    vi.stubGlobal("fetch", fetchHealth);
+    const tick = vi.fn();
+    expect(await waitForServerWakeup({ baseOverride: "https://test.example", maxWaitMs: 500, pollIntervalMs: 1, onTick: tick })).toEqual({ ready: true });
+    expect(fetchHealth).toHaveBeenCalledTimes(3);
+    expect(tick).toHaveBeenCalledTimes(3);
+  });
+
+  it("shows the saved pilot and reports repeat evidence only for the repeated strategy", () => {
+    const { detail, compare } = makeTestReportPayload();
+    compare.pilot_plan = {
+      strategy_label: compare.winner.label, cohort: "Existing customers on the Starter plan",
+      metrics: ["14-day retention", "Upgrade rate", "Contribution margin"],
+      stop_rule: "Pause if retention falls by 2 percentage points.", basis: null, sample_size: 8,
+    };
+    useMarketMirrorStore.getState().hydrateLoadedRun(detail, compare);
+    render(<App />);
+    expect(screen.getByRole("heading", { name: "Pilot Plan" })).toBeInTheDocument();
+    expect(screen.getByText("Suggested pilot — hypothesis.")).toBeInTheDocument();
+    expect(screen.getByText(/Pause if retention falls/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Evidence Trail" }));
+    expect(screen.getByText(/Passed against the original/)).toBeInTheDocument();
+    expect(screen.getByText(/Not repeated/)).toBeInTheDocument();
   });
 });

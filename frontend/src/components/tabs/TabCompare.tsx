@@ -84,8 +84,8 @@ export function TabCompare() {
           </div>
           <div className="rounded-xl border border-white/10 bg-black p-3">
             <dt className="text-xs text-zinc-400">Repeat check</dt>
-            <dd className="mt-1 text-sm">{repeat ? (repeat.confirmed ? "Passed" : "Did not pass") : "Not performed"}</dd>
-            {repeat?.repeat_delta != null && <p className="mt-1 text-xs text-zinc-400">Second-pass lift {signed(repeat.repeat_delta)} points</p>}
+            <dd className="mt-1 text-sm">{winner.round_num === 0 ? "No revised strategy to confirm" : repeat ? (repeat.confirmed ? "Passed" : "Did not pass") : "Not performed"}</dd>
+            {winner.round_num > 0 && repeat?.repeat_delta != null && <p className="mt-1 text-xs text-zinc-400">Second-pass lift {signed(repeat.repeat_delta)} points</p>}
           </div>
           <div className="rounded-xl border border-white/10 bg-black p-3">
             <dt className="text-xs text-zinc-400">Constraint and audit</dt>

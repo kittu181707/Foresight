@@ -8,7 +8,6 @@ import { useMarketMirrorStore } from "./store/useMarketMirrorStore";
 export function App() {
   const screen = useMarketMirrorStore((s) => s.screen);
   const resetToLanding = useMarketMirrorStore((s) => s.resetToLanding);
-  const status = useMarketMirrorStore((s) => s.status);
   const isHome = screen === "home";
   function goHome() {
     cancelActiveRunConnection();
@@ -25,7 +24,7 @@ export function App() {
               onClick={goHome}
               className="group flex items-center gap-2.5 text-left transition hover:opacity-90"
             >
-              <MarketMirrorLogo active={status === "pulling" || status === "running" || status === "waking"} />
+              <MarketMirrorLogo />
               <span className="text-sm font-semibold tracking-tight text-white">Market Mirror</span>
             </button>
             <button

@@ -1,42 +1,33 @@
 import { useId } from "react";
 
-interface MarketMirrorLogoProps {
-  active?: boolean;
-  animateCandles?: boolean;
-  className?: string;
-}
+const mirrorHalf = "M1 1h24l40 59L105 1h13v33L71 88H59L25 40v77H1Z";
 
-const mirrorHalf = "M0 0h22l35 59L92 0h17l9 13-55 77H51L22 41v77H0Z M92 41l26 64-9 13H92Z";
-
-export function MarketMirrorLogo({ active = false, animateCandles = false, className = "h-8 w-8" }: MarketMirrorLogoProps) {
+export function MarketMirrorLogo({ className = "h-8 w-8" }: { className?: string }) {
   const id = useId();
   return (
     <svg
       viewBox="0 0 236 118"
       fill="none"
       aria-hidden="true"
-      className={`shrink-0 ${className} ${active ? "motion-safe:animate-pulse" : ""}`}
+      className={`shrink-0 ${className}`}
     >
       <defs>
-        <linearGradient id={`${id}-ruby`} x2="1" y2="1">
-          <stop stopColor="#d5486d" />
-          <stop offset="1" stopColor="#9e2149" />
+        <linearGradient id={`${id}-silver`} x1="0" y1="0" x2="1" y2="1">
+          <stop stopColor="#7b8187" />
+          <stop offset="0.42" stopColor="#f1f3f1" />
+          <stop offset="0.66" stopColor="#b6bdc3" />
+          <stop offset="1" stopColor="#737980" />
         </linearGradient>
-        <linearGradient id={`${id}-sapphire`} x2="1" y2="1">
-          <stop stopColor="#638fd5" />
-          <stop offset="1" stopColor="#2d5395" />
-        </linearGradient>
+        <pattern id={`${id}-stripes`} width="13" height="13" patternUnits="userSpaceOnUse" patternTransform="rotate(42)">
+          <rect width="13" height="13" fill="#111315" />
+          <rect width="6.5" height="13" fill={`url(#${id}-silver)`} />
+        </pattern>
       </defs>
-      <path d={mirrorHalf} fill={`url(#${id}-ruby)`} />
-      <path d={mirrorHalf} fill={`url(#${id}-sapphire)`} transform="translate(236 0) scale(-1 1)" />
-      <g fill="#88b2ef" className={animateCandles ? "market-candle market-candle--blue" : undefined}>
-        <rect x="109" y="41" width="2" height="41" rx="1" />
-        <rect x="105" y="49" width="10" height="25" rx="1" />
+      <g fill={`url(#${id}-silver)`} stroke="#e3e6e8" strokeWidth="1" strokeLinejoin="round">
+        <path d={mirrorHalf} />
+        <path d={mirrorHalf} transform="translate(236 0) scale(-1 1)" />
       </g>
-      <g fill="#f07898" className={animateCandles ? "market-candle" : undefined}>
-        <rect x="126" y="38" width="2" height="41" rx="1" />
-        <rect x="122" y="46" width="10" height="25" rx="1" />
-      </g>
+      <rect x="105" y="1" width="26" height="116" fill={`url(#${id}-stripes)`} stroke="#949ba1" />
     </svg>
   );
 }

@@ -18,6 +18,7 @@ from pydantic import BaseModel
 
 from app.config import get_settings
 from app.providers.budget import BudgetExceeded, BudgetManager
+from app.providers.circuit_breaker import ProviderCircuit
 from app.providers.rate_limiter import (
     AsyncTokenBucket,
     classify_llm_error,
@@ -29,6 +30,11 @@ from app.telemetry import scrub_secrets, traced_span
 
 logger = logging.getLogger(__name__)
 T = TypeVar("T", bound=BaseModel)
+_SERVER_CIRCUITS = {provider: ProviderCircuit() for provider in ("bedrock", "gemini", "groq", "compat")}
+
+
+class _ProviderCoolingDown(RuntimeError):
+    pass
 
 
 @dataclass
@@ -64,6 +70,13 @@ class LLMRouter:
             "gemini": AsyncTokenBucket(settings.gemini_rpm_limit),
             "groq": AsyncTokenBucket(settings.groq_rpm_limit),
             "compat": AsyncTokenBucket(settings.openai_compat_rpm_limit),
+        }
+        # A caller's invalid BYOK credentials must not open the shared server circuit.
+        self._circuits = {
+            "bedrock": ProviderCircuit() if self._keys.bedrock_api_key else _SERVER_CIRCUITS["bedrock"],
+            "gemini": ProviderCircuit() if self._keys.gemini_api_key else _SERVER_CIRCUITS["gemini"],
+            "groq": ProviderCircuit() if self._keys.groq_api_key else _SERVER_CIRCUITS["groq"],
+            "compat": ProviderCircuit() if self._keys.openai_compat_api_key or self._keys.openai_compat_base_url else _SERVER_CIRCUITS["compat"],
         }
         self.provider_calls: dict[str, int] = {"bedrock": 0, "gemini": 0, "groq": 0, "compat": 0}
         self.rate_limit_hits: int = 0
@@ -120,10 +133,10 @@ class LLMRouter:
         return (self._keys.openai_compat_base_url or settings.openai_compat_base_url).strip().rstrip("/")
 
     def available_providers(self, preferred: str | None = None) -> list[str]:
-        """Return ordered providers (Bedrock first when configured -> Gemini -> Groq -> compat)."""
+        """Return configured providers in primary/fallback order after an explicit caller hint."""
         settings = get_settings()
         order: list[str] = []
-        for candidate in [preferred, "bedrock", settings.primary_provider, settings.fallback_provider, "gemini", "groq", "compat"]:
+        for candidate in [preferred, settings.primary_provider, settings.fallback_provider, "bedrock", "gemini", "groq", "compat"]:
             if not candidate or candidate in order:
                 continue
             if candidate == "compat":
@@ -162,6 +175,10 @@ class LLMRouter:
             if not self.budget.has_budget(min_calls=1, min_seconds=0.5):
                 self.budget.partial = True
                 raise BudgetExceeded("Time or call budget exhausted mid-routing.")
+            circuit = self._circuits[provider]
+            generation = circuit.acquire()
+            if generation is None:
+                raise _ProviderCoolingDown(f"{provider} is temporarily cooling down after provider failures.")
             model = self.budget.select_model(provider, task_tier=task_tier)
             call_cap = min(25.0, max(0.1, self.budget.remaining_seconds))
             deadline = time.monotonic() + call_cap
@@ -240,8 +257,13 @@ class LLMRouter:
                     )
                     self.provider_calls[provider] = self.provider_calls.get(provider, 0) + 1
                     self.budget.record(result.tokens_used, model=result.model)
+                    circuit.succeeded(generation)
                     return result
+                except (BudgetExceeded, asyncio.CancelledError):
+                    circuit.release(generation)
+                    raise
                 except Exception as exc:
+                    circuit.failed(generation)
                     elapsed_ms = (time.perf_counter() - t_attempt) * 1000.0
                     f_class = classify_llm_error(exc)
                     span.set_attribute("llm.outcome", "failed")
@@ -281,7 +303,7 @@ class LLMRouter:
                 continue
 
         # Only retry the first rate-limited provider AFTER fallback provider(s) also failed
-        if first_rate_limit is not None and self.budget.has_budget(min_calls=1, min_seconds=2.0):
+        if first_rate_limit is not None and self._circuits[first_rate_limit[0]].ready() and self.budget.has_budget(min_calls=1, min_seconds=2.0):
             first_provider, retry_after = first_rate_limit
             wait_sec = min(retry_after if retry_after is not None else 1.5, 10.0, max(0.1, self.budget.remaining_seconds - 1.0))
             if wait_sec > 0:
@@ -476,7 +498,7 @@ class LLMRouter:
     async def embed_texts(self, texts: list[str]) -> list[list[float]] | None:
         """Compute text embeddings using Gemini when available, else return None for TF-IDF fallback."""
         api_key = self._resolve_key("gemini")
-        if not api_key or not texts:
+        if not api_key or not texts or not self._circuits["gemini"].ready():
             return None
         settings = get_settings()
         try:

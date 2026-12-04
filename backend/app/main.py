@@ -20,6 +20,7 @@ from app.agents.orchestrator import event_bus, execute_run
 from app.config import get_settings
 from app.db import get_db
 from app.providers.llm import BYOKKeys
+from app.report_evidence import suggested_pilot
 from app.schemas import CreateRunRequest, CreateRunResponse, Persona, PersonaReaction, RunSummary
 from app.telemetry import setup_telemetry
 from app.tools.market import search_market_symbols
@@ -236,16 +237,15 @@ async def list_runs(
     session_id: str | None = Query(default=None),
 ) -> list[RunSummary]:
     """List saved live runs ordered newest first (scoped to session_id when provided)."""
+    sid = (session_id or x_session_id or "").strip()[:64]
+    if not sid:
+        return []
     db = get_db()
     await db.init()
-    sid = (session_id or x_session_id or "").strip()[:64]
-    if sid:
-        rows = await db.fetchall(
-            "SELECT * FROM runs WHERE session_id = ? ORDER BY created_at DESC LIMIT 50",
-            (sid,),
-        )
-    else:
-        rows = await db.fetchall("SELECT * FROM runs ORDER BY created_at DESC LIMIT 50")
+    rows = await db.fetchall(
+        "SELECT * FROM runs WHERE session_id = ? ORDER BY created_at DESC LIMIT 50",
+        (sid,),
+    )
     summaries: list[RunSummary] = []
     for r in rows:
         winner = await db.fetchone(
@@ -366,6 +366,7 @@ async def compare_round0_vs_winner(run_id: str) -> dict[str, Any]:
     win_rx = [_row_to_reaction(r) for r in win_rx_rows]
 
     paired = compute_paired_delta(r0_rx, win_rx, personas)
+    has_paired_comparison = winner["id"] != round0["id"] and paired["paired_n"] > 0
     cfg = get_settings()
     improved_beyond_noise = bool(
         winner["id"] != round0["id"]
@@ -404,13 +405,14 @@ async def compare_round0_vs_winner(run_id: str) -> dict[str, Any]:
         "constraint_warning": constraint_warning,
         "verdict_reliability": reliability,
         "run_variance_reference": RUN_VARIANCE_REFERENCE,
+        "pilot_plan": suggested_pilot(winner, win_rx, personas),
         "deltas": {
-            "paired_n": paired["paired_n"],
-            "paired_delta": paired["paired_delta"],
-            "paired_ci_low": paired["paired_ci_low"],
-            "paired_ci_high": paired["paired_ci_high"],
-            "paired_customer_sentiment_delta": paired["customer_sentiment_delta"],
-            "paired_investor_sentiment_delta": paired["investor_sentiment_delta"],
+            "paired_n": paired["paired_n"] if has_paired_comparison else 0,
+            "paired_delta": paired["paired_delta"] if has_paired_comparison else None,
+            "paired_ci_low": paired["paired_ci_low"] if has_paired_comparison else None,
+            "paired_ci_high": paired["paired_ci_high"] if has_paired_comparison else None,
+            "paired_customer_sentiment_delta": paired["customer_sentiment_delta"] if has_paired_comparison else None,
+            "paired_investor_sentiment_delta": paired["investor_sentiment_delta"] if has_paired_comparison else None,
             "min_effect_points": cfg.min_effect_points,
             "alignment_delta": align_delta,
             "improved_beyond_noise": improved_beyond_noise,
@@ -447,8 +449,14 @@ async def export_markdown_brief(run_id: str) -> PlainTextResponse:
         if confirmation
         else "unconfirmed (single run)"
     )
-    if confirmation and confirmation.get("repeat_delta") is not None:
+    if winner["id"] == compare["round_0"]["id"] and confirmation:
+        conf_line = "Only the original strategy was repeated; no revised strategy was confirmed."
+    elif confirmation and confirmation.get("repeat_delta") is not None:
         conf_line += f"; second-pass delta: {confirmation['repeat_delta']:+.2f}"
+    paired_line = (
+        f"{deltas['paired_delta']:+.2f} (95% bootstrap CI: [{deltas['paired_ci_low']:+.2f}, {deltas['paired_ci_high']:+.2f}]; n={deltas['paired_n']})"
+        if deltas["paired_delta"] is not None else "Not available; no paired comparison of distinct strategies was recorded."
+    )
 
     md = [
         f"# Market Mirror Strategy Brief — {run['company_name']}",
@@ -484,6 +492,26 @@ async def export_markdown_brief(run_id: str) -> PlainTextResponse:
             f"({variance_ref.get('source')})"
         )
 
+    revisions = [item for item in detail["strategies"] if item["round_num"] > 0]
+    if revisions:
+        md.extend(["", "## Evidence Trail"])
+        by_id = {item["id"]: item for item in detail["strategies"]}
+        for revision in revisions:
+            evidence = revision.get("revision_evidence") or {}
+            source = by_id.get(evidence.get("source_variant_id"))
+            objection = evidence.get("objection")
+            md.extend(["", f"### {revision['label']}"])
+            if source:
+                md.append(f"- **Revised from:** {source['label']}")
+            md.append(f"- **Recorded synthetic objection:** {objection['quote']} ({objection['panel_type']} · {objection['archetype_name']})" if objection else "- **Recorded synthetic objection:** No verified link was recorded for this revision.")
+            md.append(f"- **Strategist’s change:** {revision['strategy_text']}")
+            if revision.get("rationale"):
+                md.append(f"- **Rationale:** {revision['rationale']}")
+            repeat = "Not repeated"
+            if revision["id"] == winner["id"] and confirmation:
+                repeat = "Passed against the original" if confirmation.get("confirmed") else "Did not pass against the original"
+            md.append(f"- **Repeat check:** {repeat}")
+
     md.extend([
         "",
         "## Original Strategy (Round 0)",
@@ -493,8 +521,7 @@ async def export_markdown_brief(run_id: str) -> PlainTextResponse:
         winner["strategy_text"],
         "",
         "### Round 0 vs. Winner Paired Comparison",
-        f"- **Paired Personas (Shared IDs):** {deltas['paired_n']}",
-        f"- **Paired Alignment Delta:** {deltas['paired_delta']:+.2f} (95% bootstrap CI: [{deltas['paired_ci_low']:+.2f}, {deltas['paired_ci_high']:+.2f}], heuristic threshold >= {deltas['min_effect_points']})",
+        f"- **Paired Alignment Delta:** {paired_line}",
         f"- **Improved Beyond Noise:** {deltas['improved_beyond_noise']}",
         f"- **Confirmation Pass:** {conf_line}",
         f"- **Customer NPS-Style Delta:** {deltas['customer_nps_style_delta']:+.2f}",
@@ -503,6 +530,21 @@ async def export_markdown_brief(run_id: str) -> PlainTextResponse:
         f"- **Final Verdict:** {verdict}",
         "- **What would change the decision:** A pricing pilot measuring segment-level retention, uptake and contribution margin.",
     ])
+    pilot = compare.get("pilot_plan")
+    md.extend(["", "## Pilot Plan", "", "Suggested pilot — hypothesis."])
+    if pilot:
+        md.extend([
+            f"- **Strategy:** {pilot['strategy_label']}",
+            f"- **Cohort:** {pilot['cohort']}",
+        ])
+        if pilot["basis"]:
+            md.append(f"- **Synthetic objection to test:** {pilot['basis']['quote']}")
+        elif pilot["sample_size"] is not None:
+            md.append(f"- **Basis:** Segment scores from {pilot['sample_size']} synthetic panel responses.")
+        md.extend(["- **Measure:**", *(f"  - {metric}" for metric in pilot["metrics"]),
+                   f"- **Proposed stop rule:** {pilot['stop_rule']}"])
+    else:
+        md.append("No pilot was suggested because this run did not produce usable reactions for the selected strategy.")
     return PlainTextResponse(
         content="\n".join(md),
         headers={"Content-Disposition": f'attachment; filename="market-mirror-{run_id[:8]}.md"'},
@@ -538,5 +580,6 @@ def _hydrate_strategy(row: dict[str, Any]) -> dict[str, Any]:
         "investor_metrics": json.loads(row["investor_metrics_json"]) if row["investor_metrics_json"] else None,
         "alignment": json.loads(row["alignment_json"]) if row["alignment_json"] else None,
         "themes": json.loads(row["themes_json"]) if row["themes_json"] else [],
+        "revision_evidence": json.loads(row["revision_evidence_json"]) if row.get("revision_evidence_json") else None,
         "is_winner": bool(row["is_winner"]),
     }

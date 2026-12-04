@@ -96,7 +96,11 @@ async def test_empty_db_starts_without_hardcoded_demo_runs(tmp_path) -> None:
     assert runs == []
 
 
-def test_byok_router_prefers_request_keys() -> None:
+def test_byok_router_prefers_request_keys(monkeypatch) -> None:
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "primary_provider", "bedrock")
+    monkeypatch.setattr(get_settings(), "fallback_provider", "gemini")
     router = LLMRouter(
         keys=BYOKKeys(
             bedrock_api_key="ABSK" + "BedrockTestKey1234567890",  # gitleaks:allow
@@ -401,6 +405,7 @@ async def test_session_history_isolation_and_health_head(tmp_path, monkeypatch) 
 
             alpha_runs = (await client.get("/api/runs", headers={"X-Session-Id": "sess-alpha"})).json()
             beta_runs = (await client.get("/api/runs", headers={"X-Session-Id": "sess-beta"})).json()
+            assert (await client.get("/api/runs")).json() == []
             assert [r["company_name"] for r in alpha_runs] == ["AlphaCo"]
             assert [r["company_name"] for r in beta_runs] == ["BetaCo"]
     finally:

@@ -10,6 +10,7 @@ import {
   Download,
   GitCompare,
   Layers,
+  ListTree,
   PencilLine,
   RefreshCw,
   Sparkles,
@@ -22,18 +23,20 @@ import { useMarketMirrorStore, type DashboardTab } from "../store/useMarketMirro
 import type { OptimizeFor, SimulationMode } from "../types/api";
 import { CompanyLogo } from "./CompanyLogo";
 import { VerdictPanel } from "./VerdictPanel";
+import { PilotPlan } from "./PilotPlan";
 import { TabAgentTrace } from "./tabs/TabAgentTrace";
 import { TabCompare } from "./tabs/TabCompare";
 import { TabDeepAnalysis } from "./tabs/TabDeepAnalysis";
+import { TabEvidenceTrail } from "./tabs/TabEvidenceTrail";
 import { TabIntel } from "./tabs/TabIntel";
 import { TabLandscape } from "./tabs/TabLandscape";
 import { TabMetrics } from "./tabs/TabMetrics";
 import { TabPanels } from "./tabs/TabPanels";
-import { assessVerdictReliability, effectiveVerdict } from "../utils/verdictReliability";
 
 const TABS: { id: DashboardTab; label: string; icon: typeof Building2 }[] = [
   { id: "overview", label: "Decision Brief", icon: Layers },
   { id: "compare", label: "Strategy Comparison", icon: GitCompare },
+  { id: "evidence", label: "Evidence Trail", icon: ListTree },
   { id: "analysis", label: "Segment Brief", icon: Sparkles },
   { id: "trace", label: "Agent Trace", icon: Activity },
   { id: "intel", label: "Market Intel", icon: Building2 },
@@ -97,7 +100,6 @@ export function DashboardScreen() {
   const reactions = useMarketMirrorStore((s) => s.reactions);
   const scenarioText = useMarketMirrorStore((s) => s.scenarioText);
   const compare = useMarketMirrorStore((s) => s.compareData);
-  const confirmation = useMarketMirrorStore((s) => s.confirmation);
   const activeTab = useMarketMirrorStore((s) => s.activeTab);
   const errorMessage = useMarketMirrorStore((s) => s.errorMessage);
   const apiBaseUrl = useMarketMirrorStore((s) => s.apiBaseUrl);
@@ -117,6 +119,7 @@ export function DashboardScreen() {
   const editAndRerun = useMarketMirrorStore((s) => s.editAndRerun);
 
   const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState(false);
   const [pullTick, setPullTick] = useState(0);
   const [selectedObjective, setSelectedObjective] = useState<OptimizeFor>(draftOptimizeFor || "balanced");
 
@@ -140,7 +143,6 @@ export function DashboardScreen() {
 
   const displayWinner =
     winner || variants.find((v) => v.is_winner) || variants[variants.length - 1] || null;
-  const isPreview = runId?.startsWith("mm-");
   const isAnthropic = ticker === "ANT" || companyName.toLowerCase().includes("anthropic");
 
   const handleSelectLens = async (chosenMode: SimulationMode) => {
@@ -173,35 +175,9 @@ export function DashboardScreen() {
   const handleExportMarkdown = async () => {
     if (!runId) return;
     setExporting(true);
+    setExportError(false);
     try {
-      let mdText = "";
-      if (!runId.startsWith("mm-")) {
-        mdText = await downloadRunExport(runId).catch(() => "");
-      }
-      if (!mdText && displayWinner) {
-        const reliability = assessVerdictReliability(compare, confirmation);
-        const alignment = displayWinner.alignment;
-        mdText = [
-          `# ${companyName}${ticker ? ` (${ticker})` : ""} — Strategy Brief`,
-          "",
-          "> Synthetic simulation — hypothesis, not a forecast. Not investment advice.",
-          ...(isAnthropic ? ["> Hypothetical scenario, not an Anthropic plan."] : []),
-          ...(isPreview ? ["> Quick preview: no paired bootstrap or confirmation pass."] : []),
-          "",
-          `## Decision Evaluated`,
-          scenarioText,
-          "",
-          `## Selected Strategy: ${displayWinner.label}`,
-          displayWinner.strategy_text,
-          "",
-          `- **Verdict:** ${effectiveVerdict(alignment?.verdict, reliability.status, alignment?.quadrant.includes("Risky"))}`,
-          `- **Evidence:** ${reliability.summary}`,
-          `- **Customer Score:** ${displayWinner.alignment?.customer_score ?? "N/A"}`,
-          `- **Investor Score:** ${displayWinner.alignment?.investor_score ?? "N/A"}`,
-          "- **What would change the decision:** A pricing pilot measuring segment-level retention, uptake and contribution margin.",
-        ].join("\n");
-      }
-      if (!mdText) return;
+      const mdText = await downloadRunExport(runId);
       const blob = new Blob([mdText], { type: "text/markdown" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -209,6 +185,8 @@ export function DashboardScreen() {
       a.download = `market-mirror-${companyName.toLowerCase().replace(/\s+/g, "-") || "report"}.md`;
       a.click();
       URL.revokeObjectURL(url);
+    } catch {
+      setExportError(true);
     } finally {
       setExporting(false);
     }
@@ -354,7 +332,7 @@ export function DashboardScreen() {
           ))}
         </div>
         <details className="finova-card rounded-2xl p-4 text-sm text-zinc-300">
-          <summary className="cursor-pointer font-semibold">Optional guardrail</summary>
+          <summary className="cursor-pointer font-semibold">Optional guardrail{draftUserConstraint.trim() && <span className="ml-2 text-xs font-normal text-zinc-400">{draftUserConstraint}</span>}</summary>
           <label className="mt-3 block text-xs text-zinc-400">What must the revised strategy preserve?
             <input className="mt-2 block w-full rounded-lg border border-white/15 bg-black px-3 py-2 text-sm" maxLength={500}
               placeholder="e.g. Keep the free tier available" value={draftUserConstraint}
@@ -374,8 +352,8 @@ export function DashboardScreen() {
             <span className="rounded-full border border-white/15 bg-black px-2.5 py-0.5 text-[10px] font-medium tracking-wider text-zinc-300 uppercase">
               {MODE_LABEL[mode]}
             </span>
-            {runId && <span className={`rounded-full border px-2.5 py-0.5 text-[10px] ${isPreview ? "border-amber-500/40 text-amber-200" : "border-sky-500/40 text-sky-200"}`}>
-              {isPreview ? "Quick preview · preliminary" : "Full agent review"}
+            {runId && <span className="rounded-full border border-sky-500/40 px-2.5 py-0.5 text-[10px] text-sky-200">
+              FastAPI agent review
             </span>}
           </div>
           <div className="mt-3 flex items-center gap-3.5">
@@ -403,7 +381,7 @@ export function DashboardScreen() {
             Edit and re-run
           </button>
 
-          {status === "completed" && runId && (
+          {status === "completed" && runId && displayWinner && (
             <button
               type="button"
               disabled={exporting}
@@ -416,6 +394,7 @@ export function DashboardScreen() {
           )}
         </div>
       </div>
+      {exportError && <p role="alert" className="text-xs text-rose-300">The report export was unavailable. Please try again.</p>}
 
       {/* Waking up server state */}
       {status === "waking" && (
@@ -427,7 +406,7 @@ export function DashboardScreen() {
             <RefreshCw className="mt-0.5 h-5 w-5 shrink-0 animate-spin text-zinc-200" />
             <div>
               <h3 className="text-sm font-semibold text-white">
-                Preparing analysis engine… ({wakeupSeconds}s)
+                Waking up the analysis server… ({wakeupSeconds}s)
               </h3>
               <p className="mt-1 text-xs text-zinc-400">
                 Connecting to compute workspace. Analysis will begin automatically once ready.
@@ -506,7 +485,7 @@ export function DashboardScreen() {
                 <p className="text-xs text-zinc-400">
                   {personas.length > 0
                     ? `${personas.length} market profiles modeled · ${reactions.length} responses gathered`
-                    : isPreview ? "Quick scoring preview in progress. No independent verification is run here." : "Waiting for results from the agent pipeline."}
+                    : "Waiting for results from the agent pipeline."}
                 </p>
               </div>
             </div>
@@ -518,7 +497,7 @@ export function DashboardScreen() {
 
         </section>
       )}
-      {(status === "running" && !isPreview || status === "failed" && !isPreview && runId) && <TabAgentTrace />}
+      {(status === "running" || (status === "failed" && runId)) && <TabAgentTrace />}
 
       {/* Result Tabs */}
       {status === "completed" && (
@@ -565,9 +544,11 @@ export function DashboardScreen() {
             {activeTab === "metrics" && <TabMetrics />}
             {activeTab === "analysis" && <TabDeepAnalysis />}
             {activeTab === "compare" && <TabCompare />}
+            {activeTab === "evidence" && <TabEvidenceTrail />}
             {activeTab === "trace" && <TabAgentTrace />}
             {activeTab === "overview" && !displayWinner && <p className="finova-card rounded-2xl p-6 text-sm text-zinc-400">The run ended before scoring a strategy. Review the Agent Trace or try again.</p>}
           </div>
+          {displayWinner && <PilotPlan plan={compare?.pilot_plan} />}
         </>
       )}
     </div>

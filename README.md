@@ -4,8 +4,9 @@
 
 Test pricing changes, monetization pivots, and strategic launches *before* shipping them — by simulating both **Main Street (Customer Panel)** and **Wall Street (Investor Panel)** reactions side-by-side, grounded in live market multiples, web/pasted signals, and interactive TradingView charts.
 
-- **Frontend (Vercel):** [market-mirror-ai.vercel.app](https://market-mirror-ai.vercel.app/). When no external backend is configured, the Vercel endpoint is a quick preview and does not provide an audit, paired bootstrap, or confirmation pass.
-- **Full agent review:** Run the FastAPI service from [`backend/Dockerfile`](backend/Dockerfile) or [`render.yaml`](render.yaml) and set `VITE_API_BASE_URL` to its public HTTPS origin. This backend supplies the live Agent Trace, Skeptic audit, paired comparison, and confirmation pass. AWS is optional.
+- **Frontend (Vercel):** [market-mirror-ai.vercel.app](https://market-mirror-ai.vercel.app/). This release has no Vercel analysis endpoint and requires a real FastAPI origin for simulations.
+- **Full agent review:** Deploy [`render.yaml`](render.yaml) and set Vercel's `VITE_API_BASE_URL` to its HTTPS origin. The blueprint sets AWS Bedrock as primary and Gemini as fallback. Follow the [public smoke and keep-warm setup](backend/docs/DEPLOYMENT.md) before cutting over production.
+- **Architecture:** [Agent execution, evidence contracts, and storage](docs/ARCHITECTURE.md).
 - **Submission checkpoint:** [Hackathon plan and demo](docs/HACKATHON.md).
 
 > [!WARNING]
@@ -74,8 +75,8 @@ After these fixes, re-running `smoke_live.py` dropped failovers from **8 → 0**
 
 Every figure below comes directly from committed, secret-scrubbed JSON reports under [`evals/reports/`](evals/reports/):
 
-### 1. Live End-to-End Smoke Runs — Anthropic (`ANT`, Short-History Nasdaq IPO) & Provider Priority (`Bedrock -> Gemini -> Groq -> Compat`)
-`LLMRouter` routes structured calls in order **`Bedrock` (no daily cap, when configured) → `Gemini` → `Groq` → `OpenAI-Compat`** (env: `AWS_BEARER_TOKEN_BEDROCK` / `AWS_REGION`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENAI_COMPAT_BASE_URL` / `OPENAI_COMPAT_API_KEY`; BYOK headers supported per request in memory). Per-IP hourly caps (`10` default / `30` BYOK) and `MAX_CONCURRENT_RUNS=3` apply across all requests. `smoke_live.py --provider {auto,gemini,groq,compat}` isolates providers for direct verification:
+### 1. Recorded end-to-end smoke runs — hypothetical Anthropic scenario
+These saved reports describe the providers and revisions that actually ran at the time. They do not verify the current Render deployment or Bedrock. `backend/scripts/bedrock_smoke.py` is a separate Bedrock-only check and never falls back to Gemini.
 
 - **Default (`auto`) Smoke Run:** [`evals/reports/smoke_ant.json`](evals/reports/smoke_ant.json)  
   Scenario: `"Raise Claude Pro from $20/mo to $35/mo immediately and restrict flagship Opus model access exclusively to Enterprise seat contracts."` (`population_size=16`, `max_rounds=2`)
@@ -116,6 +117,13 @@ Source report: [`evals/reports/consistency_netflix.json`](evals/reports/consiste
 
 - **Mean Alignment Score:** **`11.50`** | **Std Dev:** **`11.06`** | **Range:** `-4.05` to `20.73`
 - **Verdict Stability:** **`33.3%`** across 3 runs (`Best Trade-Off` `17.82`, `Proceed` `20.73`, `Pivot` `-4.05`) — demonstrating meaningful stochastic variance across end-to-end multi-round LLM runs; the UI displays this run-to-run noise reference next to every verdict.
+
+### Failure handling, limits, evals, and honesty
+
+- **Failures and limits:** The Render configuration uses Bedrock → Gemini. An unavailable provider can fall back to another configured provider. After three consecutive failed structured calls, its circuit skips it for 60 seconds, then allows one probe. SQLite, circuit state, and run caps are single-worker. The API allows three concurrent simulations, 10 starts per IP/hour by default and 30 with both usable BYOK keys. The UI reports cold starts, interruptions, and unavailable exports explicitly.
+- **Evidence:** The Evidence Trail links a revision to an actual synthetic objection only if the Strategist cited a valid reaction ID. Nonselected options are not labeled as repeated. The Pilot Plan is a suggested hypothesis, with a proposed cohort, 3–4 measurements and a stop rule; none of those is presented as measured data.
+- **Evals:** The reports below are frozen observations, not live health checks or predictive validation. The Netflix run-to-run SD and a single run's paired bootstrap describe different kinds of uncertainty.
+- **Third parties and licensing:** See the [credits](#third-party-components--ai-tools-used) and [MIT license](LICENSE). Provider keys, databases, and generated TypeScript state are excluded from version control.
 
 ### How to read a verdict (reliability labels)
 Every result carries a deterministic reliability label computed from evidence already in the run (`backend/app/verdict_reliability.py`):
@@ -191,7 +199,7 @@ uvicorn app.main:app --reload --port 8000
 
 ### Frontend (`React + Vite` — Live-Only UI)
 - **Home and setup:** Enter a company and decision, then select the audience mix, objective, and optional guardrail. Symbol search covers NASDAQ, NYSE, NSE, and BSE.
-- **Live analysis and report:** The full agent backend streams execution events. The report opens on the Decision Brief, with separate Strategy Comparison, Segment Brief, and Agent Trace tabs, plus Markdown export and retry. The quick preview does not emulate the trace.
+- **Live analysis and report:** FastAPI streams execution events. The report opens on Decision Brief, with Strategy Comparison, Evidence Trail, Segment Brief, Agent Trace, and a suggested Pilot Plan at the end. Markdown is exported by FastAPI.
 ```bash
 cd frontend
 npm install

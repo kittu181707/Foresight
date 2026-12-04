@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS strategies (
     investor_metrics_json TEXT,
     alignment_json TEXT,
     themes_json TEXT,
+    revision_evidence_json TEXT,
     is_winner INTEGER DEFAULT 0,
     FOREIGN KEY (run_id) REFERENCES runs(id) ON DELETE CASCADE
 );
@@ -111,7 +112,7 @@ CREATE INDEX IF NOT EXISTS idx_steps_run ON agent_steps(run_id);
 """
 
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 EXPECTED_COLUMNS: dict[str, dict[str, str]] = {
     "runs": {
@@ -141,6 +142,7 @@ EXPECTED_COLUMNS: dict[str, dict[str, str]] = {
         "investor_metrics_json": "TEXT",
         "alignment_json": "TEXT",
         "themes_json": "TEXT",
+        "revision_evidence_json": "TEXT",
         "is_winner": "INTEGER DEFAULT 0",
     },
     "reactions": {

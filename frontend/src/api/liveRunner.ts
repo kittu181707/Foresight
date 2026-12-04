@@ -1,11 +1,10 @@
 import {
-  checkBackendHealth,
   createLiveRun,
   fetchRunCompare,
   fetchRunDetail,
   getApiBase,
   getStreamUrl,
-  runServerlessAnalyze,
+  isBackendConfiguredForHost,
   waitForServerWakeup,
   type BYOKHeaders,
 } from "./client";
@@ -62,56 +61,25 @@ export async function runLiveSimulation(
   const controller = new AbortController();
   activeRunController = controller;
   const { signal } = controller;
-
-  const quickHealth = await checkBackendHealth(getApiBase(), 4500);
-  if (signal.aborted) return;
-
-  // If Vercel serverless API is answering on same origin, run directly via /api/analyze
-  if (quickHealth.ok && quickHealth.runtime === "vercel-serverless") {
-    store.startNewRunState({
-      runId: `mm-${Date.now().toString(36)}`,
-      req,
-      mode: req.mode,
-      optimizeFor: req.optimize_for,
-      companyName: req.company_name,
-      ticker: req.ticker?.trim().toUpperCase() || null,
-      scenarioText: req.scenario_text,
-      userConstraint: req.user_constraint || "",
-    });
-    try {
-      const { detail, compare } = await runServerlessAnalyze(req, signal);
-      if (!signal.aborted) store.hydrateLoadedRun(detail, compare);
-    } catch (err) {
-      if (signal.aborted) return;
-      useMarketMirrorStore
-        .getState()
-        .setFailed(err instanceof Error ? err.message : "Analysis could not complete.");
-    }
+  if (!isBackendConfiguredForHost()) {
+    store.setWaking(0, req);
+    store.setFailed("The live FastAPI backend is not configured for this deployment.");
     return;
   }
 
-  // External FastAPI backend: wake up sleeping container if needed
-  if (!quickHealth.ok) {
-    store.setWaking(0, req);
-    const wake = await waitForServerWakeup({
-      baseOverride: getApiBase(),
-      maxWaitMs: 60_000,
-      pollIntervalMs: 2_500,
-      onTick: (sec) => {
-        if (!signal.aborted && useMarketMirrorStore.getState().status === "waking") {
-          useMarketMirrorStore.getState().setWaking(sec, req);
-        }
-      },
-      signal,
-    });
-    if (signal.aborted) return;
-    if (!wake.ready) {
-      store.setBackendStatus("unreachable");
-      store.setFailed(wake.reason || "Unable to reach the analysis service. Please try again.");
-      return;
-    }
-    store.setBackendStatus("connected");
+  store.setWaking(0, req);
+  const wake = await waitForServerWakeup({
+    baseOverride: getApiBase(),
+    onTick: (seconds) => store.setWaking(seconds, req),
+    signal,
+  });
+  if (signal.aborted) return;
+  if (!wake.ready) {
+    store.setBackendStatus("unreachable");
+    store.setFailed(wake.reason || "Unable to reach the analysis service. Please try again.");
+    return;
   }
+  store.setBackendStatus("connected");
 
   let created: { run_id: string; status: string; stream_url: string };
   try {

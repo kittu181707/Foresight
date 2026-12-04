@@ -23,7 +23,7 @@ export function setApiBase(url: string): void {
 }
 
 export function isBackendConfiguredForHost(): boolean {
-  return true;
+  return Boolean(runtimeApiBase) || import.meta.env.DEV;
 }
 
 const SESSION_STORAGE_KEY = "market_mirror_session_id";
@@ -77,7 +77,7 @@ function buildHeaders(byok?: BYOKHeaders): Record<string, string> {
 function assertBackendAvailable(): string {
   if (!isBackendConfiguredForHost()) {
     throw new Error(
-      "Live backend API URL is not configured for this host. Open 'Backend & Keys' to set your API URL or configure VITE_API_BASE_URL."
+      "The live FastAPI backend is not configured for this deployment."
     );
   }
   return runtimeApiBase;
@@ -96,17 +96,18 @@ async function parseJsonSafe<T>(resp: Response): Promise<T> {
 export async function checkBackendHealth(
   baseOverride?: string,
   timeoutMs = 6000
-): Promise<{ ok: boolean; runtime?: string; configured?: boolean; statusCode?: number; error?: string }> {
+): Promise<{ ok: boolean; statusCode?: number; error?: string }> {
   const base = (baseOverride !== undefined ? baseOverride : runtimeApiBase).trim().replace(/\/+$/, "");
+  if (!base && !import.meta.env.DEV) return { ok: false, error: "The live FastAPI backend is not configured." };
   const ctrl = new AbortController();
   const timer = globalThis.setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const resp = await fetch(`${base}/api/health`, { signal: ctrl.signal });
     if (!resp.ok) return { ok: false, statusCode: resp.status, error: `HTTP ${resp.status}` };
-    const data = await parseJsonSafe<{ status?: string; runtime?: string; configured?: boolean }>(resp);
-    return data.status === "ok"
-      ? { ok: true, runtime: data.runtime, configured: data.configured, statusCode: resp.status }
-      : { ok: false, statusCode: resp.status, error: "Unexpected health payload" };
+    const data = await parseJsonSafe<{ status?: string; service?: string }>(resp);
+    return data.status === "ok" && data.service === "market-mirror"
+      ? { ok: true, statusCode: resp.status }
+      : { ok: false, statusCode: resp.status, error: "The endpoint is not the Market Mirror FastAPI service." };
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") {
       return { ok: false, error: "Health check timed out (server may be waking up)" };
@@ -135,7 +136,8 @@ export async function waitForServerWakeup(opts: {
     }
     const elapsedSec = Math.floor((Date.now() - started) / 1000);
     opts.onTick?.(elapsedSec);
-    const health = await checkBackendHealth(opts.baseOverride, 5000);
+    const remaining = maxWaitMs - (Date.now() - started);
+    const health = await checkBackendHealth(opts.baseOverride, Math.max(1, Math.min(5000, remaining)));
     if (health.ok) {
       return { ready: true };
     }
@@ -146,7 +148,7 @@ export async function waitForServerWakeup(opts: {
         reason: `Waking up the server timed out after ${Math.round(maxWaitMs / 1000)}s (${lastError}).`,
       };
     }
-    await new Promise<void>((resolve) => globalThis.setTimeout(resolve, pollIntervalMs));
+    await new Promise<void>((resolve) => globalThis.setTimeout(resolve, Math.min(pollIntervalMs, maxWaitMs - (Date.now() - started))));
   }
 }
 
@@ -203,28 +205,11 @@ export async function downloadRunExport(runId: string): Promise<string> {
   return resp.text();
 }
 
-export async function runServerlessAnalyze(
-  req: CreateRunRequest,
-  signal?: AbortSignal,
-): Promise<{ detail: Record<string, unknown>; compare: CompareResponse }> {
-  const resp = await fetch(`${runtimeApiBase}/api/analyze`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(req),
-    signal,
-  });
-  if (!resp.ok) {
-    const body = await resp.json().catch(() => ({}));
-    throw new Error(String((body as { detail?: string }).detail || `HTTP ${resp.status}`));
-  }
-  return parseJsonSafe(resp);
-}
-
 export async function searchSymbols(query: string, signal?: AbortSignal): Promise<SymbolMatch[]> {
   const clean = normalizeSymbolQuery(query);
   if (clean.length < 1) return [];
   try {
-    const resp = await fetch(`${runtimeApiBase}/api/symbols?q=${encodeURIComponent(clean)}&limit=6`, { signal });
+    const resp = await fetch(`/api/symbols?q=${encodeURIComponent(clean)}&limit=6`, { signal });
     if (!resp.ok) return [];
     const data = await parseJsonSafe<unknown>(resp);
     return Array.isArray(data) ? (data as SymbolMatch[]) : [];

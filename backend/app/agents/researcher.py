@@ -115,7 +115,6 @@ async def run_researcher(
             f"Baseline Financial Snapshot:\n{baseline.model_dump_json()}"
         ),
         response_model=CompanyProfile,
-        preferred_provider="gemini",
         task_tier="standard",
         use_google_search=(not as_of_date and len(web_citations) == 0),
         temperature=0.2,

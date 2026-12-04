@@ -18,7 +18,7 @@ import type {
 } from "../types/api";
 
 export type AppScreen = "home" | "analysis" | "analyses" | "methodology";
-export type DashboardTab = "overview" | "trace" | "intel" | "landscape" | "panels" | "metrics" | "analysis" | "compare";
+export type DashboardTab = "overview" | "evidence" | "trace" | "intel" | "landscape" | "panels" | "metrics" | "analysis" | "compare";
 
 interface MarketMirrorState {
   screen: AppScreen;
@@ -253,6 +253,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       screen: "analysis",
       backendStatus: "waking",
       status: "waking",
+      runId: null,
       wakeupSeconds,
       lastRequest,
       companyName: lastRequest.company_name,

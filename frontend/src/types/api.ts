@@ -161,7 +161,24 @@ export interface StrategyVariant {
   investor_metrics: PanelMetrics | null;
   alignment: AlignmentScore | null;
   themes: ThemeCluster[];
+  revision_evidence?: { source_variant_id: string; objection: RecordedObjection | null } | null;
   is_winner: boolean;
+}
+
+export interface RecordedObjection {
+  persona_id: string;
+  panel_type: string;
+  archetype_name: string;
+  quote: string;
+}
+
+export interface PilotPlan {
+  strategy_label: string;
+  cohort: string;
+  metrics: string[];
+  stop_rule: string;
+  basis: RecordedObjection | null;
+  sample_size: number | null;
 }
 
 export type ReliabilityStatus = "confirmed" | "unconfirmed" | "inconclusive";
@@ -189,6 +206,7 @@ export interface CompareResponse {
   constraint_warning: string;
   verdict_reliability?: VerdictReliability;
   run_variance_reference?: RunVarianceReference;
+  pilot_plan?: PilotPlan | null;
   deltas: {
     paired_n: number;
     paired_delta: number | null;

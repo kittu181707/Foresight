@@ -22,6 +22,10 @@ export function assessVerdictReliability(compare: CompareResponse | null, confir
     conflicting = true;
     reasons.push("The winning strategy violates the stated constraint.");
   }
+  if (winner?.constraint_status === "unverified") {
+    conflicting = true;
+    reasons.push("The selected strategy's constraint could not be verified.");
+  }
   if (!winnerIsRound0 && !improved) {
     conflicting = true;
     reasons.push("The winning variant did not beat the original strategy beyond persona-level noise.");
