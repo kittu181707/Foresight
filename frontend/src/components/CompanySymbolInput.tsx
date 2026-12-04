@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Building2, Search, X } from "lucide-react";
+import { normalizeSymbolQuery, rankSymbolMatches } from "../../shared/companySymbols.js";
 import { searchSymbols } from "../api/client";
 import type { SymbolMatch } from "../types/api";
 import { CompanyLogo } from "./CompanyLogo";
@@ -25,110 +26,136 @@ export function CompanySymbolInput({
 }: CompanySymbolInputProps) {
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [matches, setMatches] = useState<SymbolMatch[]>([]);
-  const [highlightIdx, setHighlightIdx] = useState(-1);
-  const wrapperRef = useRef<HTMLDivElement>(null);
-  const skipNextFetchRef = useRef(false);
+  const [liveResults, setLiveResults] = useState<{ query: string; matches: SymbolMatch[] } | null>(null);
+  const [highlightIdx, setHighlightIdx] = useState(0);
+  const [menuPlacement, setMenuPlacement] = useState({ above: false, maxHeight: 280 });
+  const anchorRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const query = normalizeSymbolQuery(companyName);
+  const showSuggestions = open && !ticker && !!query;
+  const settled = liveResults?.query === query;
+  const matches = showSuggestions ? rankSymbolMatches(query, settled ? liveResults.matches : []) : [];
+  const highlightedMatch = matches[highlightIdx] ?? matches[0];
+  const listId = `${id}-suggestions`;
+  const optionId = (match: SymbolMatch) => `${listId}-${match.symbol}`;
 
-  useEffect(() => {
-    const onDocClick = (ev: MouseEvent) => {
-      if (wrapperRef.current && !wrapperRef.current.contains(ev.target as Node)) {
-        setOpen(false);
-      }
+  useLayoutEffect(() => {
+    if (!showSuggestions) return;
+
+    function placeMenu() {
+      const anchor = anchorRef.current?.getBoundingClientRect();
+      if (!anchor) return;
+      const viewport = window.visualViewport;
+      const viewportTop = viewport?.offsetTop ?? 0;
+      const viewportHeight = viewport?.height ?? window.innerHeight;
+      const spaceBelow = viewportTop + viewportHeight - anchor.bottom - 14;
+      const spaceAbove = anchor.top - viewportTop - 14;
+      const above = spaceBelow < 200 && spaceAbove > spaceBelow;
+      setMenuPlacement({ above, maxHeight: Math.max(0, Math.min(280, above ? spaceAbove : spaceBelow)) });
+    }
+
+    const viewport = window.visualViewport;
+    placeMenu();
+    window.addEventListener("resize", placeMenu);
+    viewport?.addEventListener("resize", placeMenu);
+    viewport?.addEventListener("scroll", placeMenu);
+    return () => {
+      window.removeEventListener("resize", placeMenu);
+      viewport?.removeEventListener("resize", placeMenu);
+      viewport?.removeEventListener("scroll", placeMenu);
     };
-    document.addEventListener("mousedown", onDocClick);
-    return () => document.removeEventListener("mousedown", onDocClick);
-  }, []);
+  }, [showSuggestions]);
 
   useEffect(() => {
-    const q = companyName.trim();
-    if (skipNextFetchRef.current) {
-      skipNextFetchRef.current = false;
-      return;
-    }
-    if (!open || q.length < 1) {
-      setMatches([]);
-      setLoading(false);
-      return;
-    }
-
-    let cancelled = false;
-    setLoading(true);
+    if (!showSuggestions) return;
+    const controller = new AbortController();
     const timer = window.setTimeout(async () => {
-      const results = await searchSymbols(q);
-      if (!cancelled) {
-        setMatches(results);
-        setHighlightIdx(results.length > 0 ? 0 : -1);
-        setLoading(false);
+      const results = await searchSymbols(query, controller.signal);
+      if (!controller.signal.aborted) {
+        setLiveResults({ query, matches: results });
       }
-    }, 120);
+    }, 100);
 
     return () => {
-      cancelled = true;
+      controller.abort();
       window.clearTimeout(timer);
     };
-  }, [companyName, open]);
+  }, [query, showSuggestions]);
 
   const selectMatch = (m: SymbolMatch) => {
-    skipNextFetchRef.current = true;
     onChange(m.name, m.symbol, m.logo_url || "");
     setOpen(false);
-    setMatches([]);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (!open || matches.length === 0) return;
-    if (e.key === "ArrowDown") {
+    if (e.key === "Escape" && showSuggestions) {
       e.preventDefault();
-      setHighlightIdx((idx) => (idx + 1) % matches.length);
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setHighlightIdx((idx) => (idx <= 0 ? matches.length - 1 : idx - 1));
-    } else if (e.key === "Enter" && highlightIdx >= 0 && matches[highlightIdx]) {
-      e.preventDefault();
-      selectMatch(matches[highlightIdx]);
-    } else if (e.key === "Escape") {
       setOpen(false);
+    } else if (e.key === "ArrowDown" && !open && query && !ticker) {
+      e.preventDefault();
+      setOpen(true);
+    } else if (highlightedMatch && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      e.preventDefault();
+      const delta = e.key === "ArrowDown" ? 1 : -1;
+      const nextIndex = (matches.indexOf(highlightedMatch) + delta + matches.length) % matches.length;
+      setHighlightIdx(nextIndex);
+      const option = listRef.current?.children[nextIndex];
+      option?.scrollIntoView?.({ block: "nearest" });
+    } else if (e.key === "Enter" && highlightedMatch) {
+      e.preventDefault();
+      selectMatch(highlightedMatch);
     }
   };
 
   return (
-    <div ref={wrapperRef} className="relative">
-      <label htmlFor={id} className="mb-1.5 block text-xs font-medium text-zinc-300">
+    <div
+      className="relative"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+    >
+      <label htmlFor={id} className="landing-field-label">
         {label}
       </label>
 
-      <div className="relative flex items-center rounded-xl border border-white/15 bg-black transition focus-within:border-white/45">
-        <Search className="pointer-events-none ml-3.5 h-4 w-4 shrink-0 text-zinc-500" />
-        <div className="relative flex-1">
+      <div ref={anchorRef} className="landing-field relative flex items-center">
+        <Search aria-hidden="true" className="pointer-events-none ml-3.5 h-4 w-4 shrink-0 text-indigo-300/75" />
+        <div className="relative min-w-0 flex-1">
           {!companyName && focused && (
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 flex items-center px-3 text-sm text-zinc-500"
             >
               <span className="animate-caret-blink mr-1 inline-block h-4 w-[1.5px] bg-white" />
-              <span>Search NASDAQ or NYSE company</span>
+              <span>Company name or ticker</span>
             </div>
           )}
           <input
             id={id}
             required={required}
             autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={showSuggestions}
+            aria-controls={showSuggestions ? listId : undefined}
+            aria-activedescendant={highlightedMatch ? optionId(highlightedMatch) : undefined}
             value={companyName}
             onFocus={() => {
               setFocused(true);
-              if (companyName.trim().length >= 1) setOpen(true);
+              if (query && !ticker) setOpen(true);
             }}
             onBlur={() => setFocused(false)}
             onChange={(e) => {
               const val = e.target.value;
               onChange(val, "", "");
+              setHighlightIdx(0);
               setOpen(val.trim().length >= 1);
             }}
             onKeyDown={handleKeyDown}
-            placeholder={focused ? "" : "Search NASDAQ or NYSE company"}
-            className={`w-full bg-transparent px-3 py-3 text-sm text-white placeholder:text-zinc-500 focus:outline-none ${
+            placeholder={focused ? "" : "e.g. Apple or AAPL"}
+            className={`landing-company-control w-full bg-transparent px-3 text-white placeholder:text-zinc-500 focus:outline-none ${
               !companyName && focused ? "caret-transparent" : ""
             }`}
           />
@@ -152,50 +179,47 @@ export function CompanySymbolInput({
         )}
       </div>
 
-      {open && companyName.trim().length >= 1 && (
+      {showSuggestions && (
         <div
-          role="listbox"
           data-testid="symbol-dropdown"
-          className="absolute right-0 left-0 z-50 mt-1.5 overflow-hidden rounded-xl border border-white/15 bg-[#0a0a0d] shadow-2xl"
+          className={`landing-suggestions absolute inset-x-0 z-50 flex flex-col overflow-hidden rounded-xl border border-white/15 bg-[#141723] shadow-2xl ${menuPlacement.above ? "bottom-full mb-1.5" : "top-full mt-1.5"}`}
+          style={{ maxHeight: menuPlacement.maxHeight }}
         >
-          {loading && (
-            <div className="px-3.5 py-2.5 text-xs text-zinc-400">Searching…</div>
-          )}
-
-          {!loading && matches.length > 0 && (
-            <div className="divide-y divide-white/5">
-              {matches.map((m, idx) => (
-                <button
-                  key={`${m.symbol}-${m.exchange}`}
-                  type="button"
-                  role="option"
-                  aria-selected={idx === highlightIdx}
-                  onMouseEnter={() => setHighlightIdx(idx)}
-                  onClick={() => selectMatch(m)}
-                  className={`flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition ${
-                    idx === highlightIdx ? "bg-white/10" : "hover:bg-white/5"
-                  }`}
-                >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <CompanyLogo companyName={m.name} ticker={m.symbol} logoUrl={m.logo_url} size="sm" />
-                    <div className="min-w-0">
-                      <div className="truncate text-xs font-medium text-white">{m.name}</div>
-                      <div className="mt-0.5 text-[10px] tracking-wide text-zinc-500 uppercase">
-                        {m.exchange}
-                      </div>
+          <div id={listId} ref={listRef} role="listbox" aria-label="Company listings" className="landing-suggestion-list divide-y divide-white/5">
+            {matches.map((m, idx) => (
+              <button
+                key={`${m.symbol}-${m.exchange}`}
+                id={optionId(m)}
+                type="button"
+                role="option"
+                tabIndex={-1}
+                aria-selected={m === highlightedMatch}
+                onMouseDown={(event) => event.preventDefault()}
+                onMouseEnter={() => setHighlightIdx(idx)}
+                onClick={() => selectMatch(m)}
+                className={`flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition ${
+                  m === highlightedMatch ? "bg-indigo-200/12" : "hover:bg-white/5"
+                }`}
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <CompanyLogo companyName={m.name} ticker={m.symbol} logoUrl={m.logo_url} size="sm" />
+                  <div className="min-w-0">
+                    <div className="truncate text-xs font-medium text-white">{m.name}</div>
+                    <div className="mt-0.5 text-[10px] tracking-wide text-zinc-500 uppercase">
+                      {m.exchange}
                     </div>
                   </div>
-                  <span className="shrink-0 rounded-md bg-zinc-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-zinc-950">
-                    {m.symbol}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
+                </div>
+                <span className="shrink-0 rounded-md bg-zinc-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-zinc-950">
+                  {m.symbol}
+                </span>
+              </button>
+            ))}
+          </div>
 
-          {!loading && matches.length === 0 && (
-            <div className="px-3.5 py-2.5 text-xs text-zinc-400">
-              No NASDAQ or NYSE listing found for &ldquo;{companyName.trim()}&rdquo;.
+          {matches.length === 0 && (
+            <div role="status" className="px-3.5 py-2.5 text-xs text-zinc-400">
+              {settled ? "No NASDAQ or NYSE listing found." : "Searching listed companies…"}
             </div>
           )}
 
@@ -205,10 +229,10 @@ export function CompanySymbolInput({
               onChange(companyName.trim(), "", "");
               setOpen(false);
             }}
-            className="flex w-full items-center gap-2 border-t border-white/10 bg-black/70 px-3.5 py-2 text-left text-[11px] text-zinc-400 transition hover:bg-white/5 hover:text-zinc-200"
+            className="flex w-full shrink-0 items-center gap-2 border-t border-white/10 bg-black/70 px-3.5 py-2 text-left text-[11px] text-zinc-400 transition hover:bg-white/5 hover:text-zinc-200"
           >
             <Building2 className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
-            <span>
+            <span className="min-w-0 break-words">
               Continue with <strong className="text-zinc-200">&ldquo;{companyName.trim()}&rdquo;</strong> as unlisted company
             </span>
           </button>

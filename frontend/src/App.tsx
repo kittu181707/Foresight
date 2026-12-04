@@ -8,10 +8,11 @@ export function App() {
   const screen = useMarketMirrorStore((s) => s.screen);
   const resetToLanding = useMarketMirrorStore((s) => s.resetToLanding);
   const status = useMarketMirrorStore((s) => s.status);
+  const isHome = screen === "home";
 
   return (
-    <div className="min-h-screen bg-black text-zinc-100">
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-black/90 backdrop-blur-md">
+    <div className={isHome ? "landing-app text-zinc-100" : "min-h-screen bg-black text-zinc-100"}>
+      <header className={`sticky top-0 z-40 border-b border-white/10 backdrop-blur-md ${isHome ? "landing-header" : "bg-black/90"}`}>
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
           <button
             type="button"
@@ -37,8 +38,8 @@ export function App() {
         </div>
       </header>
 
-      <main className="px-4 py-8 sm:px-6">
-        {screen === "home" ? <LandingScreen /> : <DashboardScreen />}
+      <main className={isHome ? "landing-main" : "px-4 py-8 sm:px-6"}>
+        {isHome ? <LandingScreen /> : <DashboardScreen />}
       </main>
     </div>
   );

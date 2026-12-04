@@ -1,7 +1,9 @@
+import { normalizeSymbolQuery, rankSymbolMatches } from "../shared/companySymbols.js";
+
 export default async function handler(req, res) {
   const rawQ = Array.isArray(req.query?.q) ? req.query.q[0] : req.query?.q;
   const rawLimit = Array.isArray(req.query?.limit) ? req.query.limit[0] : req.query?.limit;
-  const q = String(rawQ || "").trim();
+  const q = normalizeSymbolQuery(String(rawQ || ""));
   const parsedLimit = Number.parseInt(String(rawLimit || "6"), 10);
   const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 10) : 6;
 
@@ -11,6 +13,10 @@ export default async function handler(req, res) {
   }
 
   const stripHtml = (s) => String(s || "").replace(/<[^>]+>/g, "").trim();
+  const respond = (equities, cacheable = false) => {
+    if (cacheable) res.setHeader("Cache-Control", "public, max-age=120, s-maxage=3600, stale-while-revalidate=86400");
+    res.status(200).json(rankSymbolMatches(q, equities, limit));
+  };
 
   try {
     const tvUrl = new URL("https://symbol-search.tradingview.com/symbol_search/v3/");
@@ -23,6 +29,7 @@ export default async function handler(req, res) {
     tvUrl.searchParams.set("sort_by_country", "US");
 
     const tvResp = await fetch(tvUrl.toString(), {
+      signal: AbortSignal.timeout(1800),
       headers: {
         "User-Agent":
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
@@ -51,10 +58,8 @@ export default async function handler(req, res) {
         equities.push({ symbol, name, exchange, type: "EQUITY", logo_url });
       }
 
-      const matches = equities.slice(0, limit);
-      if (matches.length > 0) {
-        res.setHeader("Cache-Control", "s-maxage=3600, stale-while-revalidate=86400");
-        res.status(200).json(matches);
+      if (equities.length > 0) {
+        respond(equities, true);
         return;
       }
     }
@@ -69,10 +74,11 @@ export default async function handler(req, res) {
     yhUrl.searchParams.set("newsCount", "0");
 
     const yhResp = await fetch(yhUrl.toString(), {
+      signal: AbortSignal.timeout(1800),
       headers: { "User-Agent": "Mozilla/5.0" },
     });
     if (!yhResp.ok) {
-      res.status(200).json([]);
+      respond([]);
       return;
     }
     const yhData = await yhResp.json();
@@ -97,9 +103,8 @@ export default async function handler(req, res) {
       seen.add(symbol);
       equities.push({ symbol, name, exchange, type: "EQUITY", logo_url: "" });
     }
-    res.setHeader("Cache-Control", "s-maxage=3600, stale-while-revalidate=86400");
-    res.status(200).json(equities.slice(0, limit));
+    respond(equities, true);
   } catch {
-    res.status(200).json([]);
+    respond([]);
   }
 }

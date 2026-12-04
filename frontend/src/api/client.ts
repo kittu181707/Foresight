@@ -4,6 +4,7 @@ import type {
   RunSummary,
   SymbolMatch,
 } from "../types/api";
+import { normalizeSymbolQuery } from "../../shared/companySymbols.js";
 
 export const ENV_API_BASE = (
   (import.meta.env.VITE_API_BASE_URL as string | undefined) || ""
@@ -215,11 +216,11 @@ export async function runServerlessAnalyze(
   return parseJsonSafe(resp);
 }
 
-export async function searchSymbols(query: string): Promise<SymbolMatch[]> {
-  const clean = query.trim();
+export async function searchSymbols(query: string, signal?: AbortSignal): Promise<SymbolMatch[]> {
+  const clean = normalizeSymbolQuery(query);
   if (clean.length < 1) return [];
   try {
-    const resp = await fetch(`${runtimeApiBase}/api/symbols?q=${encodeURIComponent(clean)}&limit=6`);
+    const resp = await fetch(`${runtimeApiBase}/api/symbols?q=${encodeURIComponent(clean)}&limit=6`, { signal });
     if (!resp.ok) return [];
     const data = await parseJsonSafe<unknown>(resp);
     return Array.isArray(data) ? (data as SymbolMatch[]) : [];

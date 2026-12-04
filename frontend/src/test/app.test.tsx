@@ -379,6 +379,25 @@ describe("Market Mirror Live-Only Frontend", () => {
     vi.unstubAllGlobals();
   });
 
+  it("shows Apple immediately for lowercase or uppercase searches and accepts a keyboard selection", () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    render(<App />);
+    const company = screen.getByRole("combobox", { name: "Company" });
+    fireEvent.focus(company);
+
+    for (const query of ["a", "A", "apple", "aapl"]) {
+      fireEvent.change(company, { target: { value: query } });
+      const firstOption = screen.getAllByRole("option")[0];
+      expect(firstOption).toHaveTextContent("Apple Inc.");
+      expect(firstOption).toHaveAttribute("aria-selected", "true");
+    }
+
+    fireEvent.keyDown(company, { key: "Enter" });
+    expect(company).toHaveValue("Apple Inc.");
+    expect(screen.getByTestId("selected-symbol-badge")).toHaveTextContent("AAPL");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
   it("renders minimal 2-field Home without Settings/Saved Reports, blinks placeholder only on click in empty field, and flows to perspective selection", async () => {
     const { container } = render(<App />);
     expect(screen.queryByText(/How It Works/i)).not.toBeInTheDocument();
