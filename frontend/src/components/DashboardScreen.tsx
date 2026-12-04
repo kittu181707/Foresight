@@ -21,7 +21,6 @@ import { checkBackendHealth, downloadRunExport, isBackendConfiguredForHost } fro
 import { cancelActiveRunConnection, runLiveSimulation } from "../api/liveRunner";
 import { useMarketMirrorStore, type DashboardTab } from "../store/useMarketMirrorStore";
 import type { OptimizeFor, SimulationMode } from "../types/api";
-import { CompanyLogo } from "./CompanyLogo";
 import { VerdictPanel } from "./VerdictPanel";
 import { PilotPlan } from "./PilotPlan";
 import { TabAgentTrace } from "./tabs/TabAgentTrace";
@@ -89,7 +88,6 @@ export function DashboardScreen() {
   const runId = useMarketMirrorStore((s) => s.runId);
   const companyName = useMarketMirrorStore((s) => s.companyName);
   const ticker = useMarketMirrorStore((s) => s.ticker);
-  const logoUrl = useMarketMirrorStore((s) => s.logoUrl);
   const mode = useMarketMirrorStore((s) => s.mode);
   const status = useMarketMirrorStore((s) => s.status);
   const wakeupSeconds = useMarketMirrorStore((s) => s.wakeupSeconds);
@@ -142,7 +140,6 @@ export function DashboardScreen() {
 
   const displayWinner =
     winner || variants.find((v) => v.is_winner) || variants[variants.length - 1] || null;
-  const isAnthropic = ticker === "ANT" || companyName.toLowerCase().includes("anthropic");
 
   const handleSelectLens = async (chosenMode: SimulationMode) => {
     setDraftForm({ draftMode: chosenMode, draftOptimizeFor: selectedObjective });
@@ -202,7 +199,7 @@ export function DashboardScreen() {
           <div className="relative mx-auto flex h-20 w-20 items-center justify-center">
             <span className="animate-orbit-slow absolute inset-0 rounded-full border border-dashed border-white/25" />
             <span className="absolute inset-2 rounded-full border border-emerald-400/30 animate-pulse" />
-            <CompanyLogo companyName={companyName} ticker={ticker} logoUrl={logoUrl} size="lg" />
+            <Building2 aria-hidden="true" className="h-7 w-7 text-zinc-300" />
           </div>
 
           <h2 className="font-editorial mt-6 text-2xl tracking-tight text-white">
@@ -250,15 +247,12 @@ export function DashboardScreen() {
   if (status === "selecting_lens") {
     return (
       <div data-testid="lens-selector-panel" className="mx-auto max-w-4xl space-y-6 py-4">
-        <div className="metallic-surface flex flex-wrap items-center justify-between gap-4 rounded-2xl p-5">
-          <div className="flex min-w-0 items-center gap-3.5">
-            <CompanyLogo companyName={companyName} ticker={ticker} logoUrl={logoUrl} size="md" />
-            <div className="min-w-0">
-              <div className="text-sm font-semibold text-white">
-                {companyName} {ticker ? <span className="font-mono text-xs text-zinc-400">({ticker})</span> : ""}
-              </div>
-              <p className="mt-0.5 line-clamp-1 text-xs text-zinc-400">{scenarioText}</p>
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-white">
+              {companyName} {ticker ? <span className="font-mono text-xs text-zinc-400">({ticker})</span> : ""}
             </div>
+            <p className="mt-1 text-xs text-zinc-400 [overflow-wrap:anywhere]">{scenarioText}</p>
           </div>
           <button
             type="button"
@@ -344,8 +338,7 @@ export function DashboardScreen() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      {/* Header Summary Card */}
-      <div className="metallic-surface flex flex-wrap items-center justify-between gap-4 rounded-2xl p-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-5">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full border border-white/15 bg-black px-2.5 py-0.5 text-[10px] font-medium tracking-wider text-zinc-300 uppercase">
@@ -355,15 +348,11 @@ export function DashboardScreen() {
               FastAPI agent review
             </span>}
           </div>
-          <div className="mt-3 flex items-center gap-3.5">
-            <CompanyLogo companyName={companyName} ticker={ticker} logoUrl={logoUrl} size="lg" />
-            <div className="min-w-0">
-              <h2 className="font-editorial truncate text-2xl tracking-tight text-white sm:text-3xl">
-                {companyName} {ticker ? <span className="font-mono text-lg text-zinc-400">({ticker})</span> : ""}
-              </h2>
-              <p className="mt-0.5 line-clamp-2 max-w-3xl text-xs text-zinc-400">{scenarioText}</p>
-              {isAnthropic && <p className="mt-1 text-xs text-amber-200">Hypothetical scenario, not an Anthropic plan.</p>}
-            </div>
+          <div className="mt-3">
+            <h2 className="font-editorial text-2xl tracking-tight text-white sm:text-3xl">
+              {companyName} {ticker ? <span className="font-mono text-lg text-zinc-400">({ticker})</span> : ""}
+            </h2>
+            <p className="mt-1 max-w-3xl text-xs text-zinc-400 [overflow-wrap:anywhere]">{scenarioText}</p>
           </div>
         </div>
 

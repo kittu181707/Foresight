@@ -575,14 +575,44 @@ describe("Market Mirror Live-Only Frontend", () => {
     expect(screen.getByText(/95% synthetic interval \[-1.50, \+91.20\]/)).toBeInTheDocument();
   });
 
-  it("loads the hypothetical example without starting a run", () => {
+  it("blocks meaningless decisions before setup and accepts corrected wording", () => {
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "Try the Anthropic example" }));
-    expect(screen.getByRole("combobox", { name: "Company" })).toHaveValue("Anthropic");
-    expect(screen.getByTestId("selected-symbol-badge")).toHaveTextContent("ANT");
-    expect((screen.getByLabelText("Decision") as HTMLTextAreaElement).value).toContain("not an Anthropic plan");
-    expect(useMarketMirrorStore.getState().draftUserConstraint).toBe("Keep the free tier available.");
-    expect(useMarketMirrorStore.getState().status).toBe("idle");
+    expect(screen.queryByRole("button", { name: /Anthropic example/i })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole("combobox", { name: "Company" }), { target: { value: "Apple" } });
+    fireEvent.click(screen.getByRole("option", { name: /Apple Inc\./i }));
+    const decision = screen.getByRole("textbox", { name: "Decision" });
+    const continueButton = screen.getByRole("button", { name: "Continue" });
+
+    for (const invalid of ["askcndnbsdpkkvb", "asdf qwerty", "just some random text", "price price", "1234567 !!!"]) {
+      fireEvent.change(decision, { target: { value: invalid } });
+      fireEvent.click(continueButton);
+      expect(screen.getByRole("alert")).toHaveTextContent("Please enter a meaningful decision");
+      expect(decision).toHaveAttribute("aria-invalid", "true");
+      expect(decision).toHaveFocus();
+      expect(screen.queryByTestId("pulling-data-panel")).not.toBeInTheDocument();
+    }
+
+    fireEvent.change(decision, { target: { value: "Raise prices" } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.click(continueButton);
+    expect(screen.getByTestId("pulling-data-panel")).toBeInTheDocument();
+  });
+
+  it("shows saved market figures directly in Market Intel without cards or widgets", () => {
+    const { detail, compare } = makeTestReportPayload();
+    useMarketMirrorStore.getState().hydrateLoadedRun(detail, compare);
+    const { container } = render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Market Intel" }));
+
+    const baseline = screen.getByRole("region", { name: /Financial Baseline/i });
+    expect(baseline).toHaveTextContent("Last price");
+    expect(baseline).toHaveTextContent("$42.50");
+    expect(baseline).toHaveTextContent("28.0×");
+    expect(baseline).toHaveTextContent("72.0%");
+    expect(baseline).not.toHaveTextContent("Forward P/E");
+    expect(baseline.closest(".finova-card")).toBeNull();
+    expect(baseline.querySelector(".finova-card")).toBeNull();
+    expect(container.querySelector('iframe, script[src*="external-embedding"], img[src*="tradingview"]')).toBeNull();
   });
 
   it("waits for the FastAPI health response instead of accepting the old Vercel response", async () => {
