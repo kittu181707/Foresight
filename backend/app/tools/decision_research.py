@@ -15,6 +15,7 @@ import httpx
 
 from app.schemas import Citation, DecisionResearchPreview, DecisionResearchRequest, FinancialBaseline
 from app.tools.apple import iphone_family, iphone_prices, iphone_sales
+from app.tools.company_news import recent_company_news
 from app.tools.market import fetch_fundamentals
 from app.tools.public_evidence import company_overview, publisher_excerpt, spotify_prices, spotify_subscribers
 from app.tools.search import web_search
@@ -169,11 +170,12 @@ async def fetch_decision_research(request: DecisionResearchRequest) -> DecisionR
         else:
             product_task = _search_sources(client, short_company, subject, focus)
             sales_task = _search_sources(client, short_company, subject, focus, sales=True)
-        products, sales, baseline, overview = await asyncio.gather(
+        products, sales, baseline, overview, news = await asyncio.gather(
             _bounded("product and pricing", product_task),
             _bounded("sales and earnings", sales_task),
             _bounded("market figures", financials()),
             _bounded("company overview", profile()),
+            _bounded("recent company news", recent_company_news(client, short_company, subject, focus)),
         )
 
     products = _web_citations(products or [], distinct_titles=bool(family or spotify))
@@ -192,6 +194,7 @@ async def fetch_decision_research(request: DecisionResearchRequest) -> DecisionR
         company_overview=overview,
         product_sources=products,
         sales_sources=sales,
+        recent_news=news or [],
         financial_baseline=baseline,
         notes=notes,
     )

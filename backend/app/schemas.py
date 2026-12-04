@@ -287,11 +287,20 @@ class DecisionResearchRequest(BaseModel):
     scenario_text: str = Field(min_length=5, max_length=2000)
 
 
+class ResearchNewsItem(BaseModel):
+    title: str
+    publisher: str
+    published_at: datetime
+    description: str = ""
+    url: str
+
+
 class DecisionResearchPreview(BaseModel):
     fetched_at: str
     company_overview: Citation | None = None
     product_sources: list[Citation]
     sales_sources: list[Citation]
+    recent_news: list[ResearchNewsItem] = Field(default_factory=list)
     financial_baseline: FinancialBaseline | None = None
     notes: list[str]
 

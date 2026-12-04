@@ -89,7 +89,7 @@ async def research_preview(req: DecisionResearchRequest) -> DecisionResearchPrev
         raise HTTPException(status_code=503, detail="Research is busy. Try again shortly.")
     async with _RESEARCH_SLOTS:
         preview = await fetch_decision_research(req)
-        if preview.company_overview or preview.product_sources or preview.sales_sources or preview.financial_baseline is not None:
+        if preview.company_overview or preview.product_sources or preview.sales_sources or preview.recent_news or preview.financial_baseline is not None:
             db = get_db()
             await db.set_cache(preview_key(req), preview.model_dump(mode="json"), ttl_seconds=PREVIEW_TTL_SECONDS)
         return preview

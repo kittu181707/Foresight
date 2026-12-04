@@ -12,10 +12,10 @@ interface CompanyLogoProps {
 }
 
 const SIZE_CLASSES: Record<NonNullable<CompanyLogoProps["size"]>, string> = {
-  xs: "h-4 w-4 rounded-full text-[8px]",
-  sm: "h-7 w-7 rounded-lg text-[10px]",
-  md: "h-9 w-9 rounded-xl text-xs",
-  lg: "h-12 w-12 rounded-2xl text-sm",
+  xs: "size-4 text-[8px]",
+  sm: "size-7 text-[10px]",
+  md: "size-9 text-xs",
+  lg: "size-12 text-sm",
 };
 
 export function CompanyLogo({ companyName, ticker, logoUrl, size = "sm" }: CompanyLogoProps) {
@@ -65,24 +65,20 @@ export function CompanyLogo({ companyName, ticker, logoUrl, size = "sm" }: Compa
     .slice(0, 2)
     .toUpperCase();
 
-  const frameClass = `inline-flex shrink-0 items-center justify-center overflow-hidden border border-white/15 bg-zinc-900 font-semibold text-zinc-200 ${SIZE_CLASSES[size]}`;
-
   if (resolvedUrl && !imgFailed) {
     return (
-      <span className={frameClass}>
-        <img
-          src={resolvedUrl}
-          alt={companyName ? `${companyName} logo` : cleanTicker}
-          loading="lazy"
-          onError={() => setImgFailed(true)}
-          className="h-full w-full object-contain bg-black p-[2px]"
-        />
-      </span>
+      <img
+        src={resolvedUrl}
+        alt={companyName ? `${companyName} logo` : cleanTicker}
+        loading="lazy"
+        onError={() => setImgFailed(true)}
+        className={`company-logo-image block shrink-0 object-contain ${SIZE_CLASSES[size]}`}
+      />
     );
   }
 
   return (
-    <span aria-hidden="true" className={frameClass}>
+    <span aria-hidden="true" className={`inline-flex shrink-0 items-center justify-center rounded-md bg-zinc-900 font-semibold text-zinc-200 ${SIZE_CLASSES[size]}`}>
       {initials || "CO"}
     </span>
   );
