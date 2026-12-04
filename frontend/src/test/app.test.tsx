@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import { setApiBase, waitForServerWakeup } from "../api/client";
+import { cancelActiveRunConnection, runLiveSimulation } from "../api/liveRunner";
 import { useMarketMirrorStore } from "../store/useMarketMirrorStore";
 import type { CompareResponse, StrategyVariant } from "../types/api";
 
@@ -596,6 +597,53 @@ describe("Market Mirror Live-Only Frontend", () => {
     expect(await waitForServerWakeup({ baseOverride: "https://test.example", maxWaitMs: 500, pollIntervalMs: 1, onTick: tick })).toEqual({ ready: true });
     expect(fetchHealth).toHaveBeenCalledTimes(3);
     expect(tick).toHaveBeenCalledTimes(3);
+  });
+
+  it("shows the wake-up state after a cold response and starts the run once FastAPI is ready", async () => {
+    const base = "https://test.example";
+    setApiBase(base);
+    const fetchBackend = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(new Response("Waking up", { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ status: "ok", service: "market-mirror" }))
+      .mockResolvedValueOnce(Response.json({ run_id: "warmed-run", status: "running", stream_url: "/api/runs/warmed-run/stream" }));
+    const FakeEventSource = vi.fn(function (url: string) {
+      return { url, addEventListener: vi.fn(), close: vi.fn() };
+    });
+    vi.stubGlobal("fetch", fetchBackend);
+    vi.stubGlobal("EventSource", FakeEventSource);
+    vi.useFakeTimers();
+
+    try {
+      render(<App />);
+      let pending: Promise<void> | undefined;
+      await act(async () => {
+        pending = runLiveSimulation({
+          company_name: "Anthropic", ticker: "ANT", mode: "dual",
+          scenario_text: "Hypothetically raise Claude Pro from $20 to $35 and reserve Opus for Enterprise.",
+          user_constraint: "Keep the free tier available.", population_size: 16, max_rounds: 2,
+          use_skeptic: true, blind_personas: true,
+        });
+      });
+      expect(screen.getByTestId("waking-server-panel")).toBeInTheDocument();
+      expect(fetchBackend).toHaveBeenCalledTimes(1);
+      expect(FakeEventSource).not.toHaveBeenCalled();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2500);
+        await pending;
+      });
+
+      expect(fetchBackend.mock.calls.map(([url, init]) => [url, init?.method ?? "GET"])).toEqual([
+        [`${base}/api/health`, "GET"], [`${base}/api/health`, "GET"], [`${base}/api/runs`, "POST"],
+      ]);
+      expect(FakeEventSource).toHaveBeenCalledWith(`${base}/api/runs/warmed-run/stream`);
+      expect(screen.getByTestId("working-analysis-panel")).toBeInTheDocument();
+      expect(screen.queryByTestId("waking-server-panel")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("run-failure-panel")).not.toBeInTheDocument();
+    } finally {
+      cancelActiveRunConnection();
+      vi.useRealTimers();
+    }
   });
 
   it("shows the saved pilot and reports repeat evidence only for the repeated strategy", () => {

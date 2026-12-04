@@ -2,6 +2,9 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
+
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,6 +22,8 @@ class Settings(BaseSettings):
     fallback_provider: str = "groq"
 
     gemini_api_key: str = ""
+    gemini_dev_api_key: str = ""
+    app_environment: Literal["development", "production"] = "development"
     groq_api_key: str = ""
 
     gemini_primary_model: str = "gemini-3.5-flash-lite"
@@ -28,7 +33,8 @@ class Settings(BaseSettings):
     groq_primary_model: str = "openai/gpt-oss-120b"
     groq_fast_model: str = "qwen/qwen3.8-27b"
 
-    gemini_rpm_limit: int = 12
+    gemini_rpm_limit: int = Field(default=8, ge=1)
+    gemini_max_in_flight: int = Field(default=3, ge=1)
     groq_rpm_limit: int = 25
 
     database_path: str = str(Path(__file__).resolve().parent.parent / "data" / "market_mirror.db")

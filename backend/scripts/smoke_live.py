@@ -59,14 +59,15 @@ async def main() -> int:
     )
     args = parser.parse_args()
 
+    os.environ["APP_ENVIRONMENT"] = "development"
     load_dotenv(BACKEND_DIR / ".env")
-    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+    gemini_key = os.getenv("GEMINI_DEV_API_KEY", "").strip()
     groq_key = os.getenv("GROQ_API_KEY", "").strip()
     all_raw_secrets = [gemini_key, groq_key]
 
     if args.provider == "gemini":
         if not gemini_key:
-            print("ERROR: --provider gemini requested but GEMINI_API_KEY is missing.", file=sys.stderr)
+            print("ERROR: --provider gemini requires GEMINI_DEV_API_KEY from a separate project.", file=sys.stderr)
             return 1
         groq_key = ""
         os.environ["GROQ_API_KEY"] = ""
@@ -75,10 +76,10 @@ async def main() -> int:
             print("ERROR: --provider groq requested but GROQ_API_KEY is missing.", file=sys.stderr)
             return 1
         gemini_key = ""
-        os.environ["GEMINI_API_KEY"] = ""
+        os.environ["GEMINI_DEV_API_KEY"] = ""
     elif not gemini_key and not groq_key:
         print(
-            "ERROR: Set GEMINI_API_KEY or GROQ_API_KEY in the environment or backend/.env.",
+            "ERROR: Set GEMINI_DEV_API_KEY or GROQ_API_KEY in the environment or backend/.env.",
             file=sys.stderr,
         )
         return 1
@@ -101,8 +102,10 @@ async def main() -> int:
         ticker="ANT",
         mode="dual",
         scenario_text=(
-            "Raise Claude Pro from $20/mo to $35/mo immediately and restrict flagship Opus model access exclusively to Enterprise seat contracts."
+            "Hypothetical scenario, not an Anthropic plan: raise Claude Pro from $20 to $35 per month "
+            "and reserve flagship Opus access for Enterprise."
         ),
+        user_constraint="Keep the free tier available.",
         population_size=16,
         max_rounds=2,
         use_skeptic=True,
@@ -145,6 +148,7 @@ async def main() -> int:
                 "company_name": req.company_name,
                 "ticker": req.ticker,
                 "scenario_text": req.scenario_text,
+                "user_constraint": req.user_constraint,
                 "generated_at": datetime.now(timezone.utc).isoformat(),
                 "default_models": {
                     "gemini_primary": settings.gemini_primary_model,
@@ -156,6 +160,7 @@ async def main() -> int:
                 "wall_clock_sec": wall_sec,
                 "calls_used_total": llm.budget.calls_used,
                 "calls_per_provider": llm.provider_calls,
+                "request_attempts_by_stage": llm.request_attempts_by_stage,
                 "tokens_used": llm.budget.tokens_used,
                 "rate_limit_429s": llm.rate_limit_hits,
                 "failover_count": llm.failover_count,
@@ -211,6 +216,7 @@ async def main() -> int:
         "company_name": req.company_name,
         "ticker": req.ticker,
         "scenario_text": req.scenario_text,
+        "user_constraint": req.user_constraint,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "default_models": {
             "gemini_primary": settings.gemini_primary_model,
@@ -223,6 +229,7 @@ async def main() -> int:
         "phase_timings_sec": out.get("phase_timings_sec", {}),
         "calls_used_total": llm.budget.calls_used,
         "calls_per_provider": llm.provider_calls,
+        "request_attempts_by_stage": llm.request_attempts_by_stage,
         "tokens_used": llm.budget.tokens_used,
         "rate_limit_429s": llm.rate_limit_hits,
         "failover_count": llm.failover_count,

@@ -1,7 +1,10 @@
+import json
 from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException
 
+import app.main as api
 from app.agents import orchestrator
 from app.agents.strategist import propose_strategy_variants
 from app.config import Settings
@@ -32,7 +35,7 @@ def test_provider_circuit_trips_and_probes_once(monkeypatch) -> None:
 
 @pytest.mark.asyncio
 async def test_routers_share_server_cooldown_without_inheriting_it_for_byok(monkeypatch) -> None:
-    settings = Settings(gemini_api_key="fixture", groq_api_key="fixture")
+    settings = Settings(gemini_dev_api_key="fixture", groq_api_key="fixture", gemini_rpm_limit=60_000)
     monkeypatch.setattr(llm, "get_settings", lambda: settings)
     monkeypatch.setattr(llm, "_SERVER_CIRCUITS", {name: circuit_breaker.ProviderCircuit() for name in llm._SERVER_CIRCUITS})
     calls = []
@@ -66,19 +69,38 @@ async def test_quota_exhaustion_fails_and_streams_the_exact_run_message(tmp_path
         (run_id, "2026-12-04T00:00:00Z", req.company_name, req.mode, req.scenario_text),
     )
 
+    class RateLimited(RuntimeError):
+        status_code = 429
+        body = {"details": [{"violations": [{"quotaMetric": "requests_per_day"}]}]}
+
+    async def fail_provider(**kwargs):
+        raise RateLimited("Quota exceeded")
+
+    router = llm.LLMRouter(keys=llm.BYOKKeys(gemini_api_key="gemini-fixture", groq_api_key="groq-fixture"))
+    monkeypatch.setattr(router, "_call_gemini", fail_provider)
+    monkeypatch.setattr(router, "_call_groq", fail_provider)
+
     async def exhausted(**kwargs):
-        raise llm.DailyQuotaReached()
+        await kwargs["llm"].generate_structured(system_prompt="Probe", user_prompt="Company", response_model=CompanyProfile)
 
     monkeypatch.setattr(orchestrator, "run_researcher", exhausted)
     try:
         with pytest.raises(llm.DailyQuotaReached):
-            await orchestrator.execute_run(run_id=run_id, req=req, keys=llm.BYOKKeys(), db=db)
-        assert await db.fetchone("SELECT status, error_message FROM runs WHERE id = ?", (run_id,)) == {
-            "status": "failed", "error_message": llm.QUOTA_MESSAGE,
-        }
+            await orchestrator.execute_run(run_id=run_id, req=req, keys=llm.BYOKKeys(), db=db, llm_override=router)
+        saved = await db.fetchone("SELECT status, error_message, budget_summary_json FROM runs WHERE id = ?", (run_id,))
+        assert saved["status"] == "failed" and saved["error_message"] == llm.QUOTA_MESSAGE
+        budget = json.loads(saved["budget_summary_json"])
+        assert budget["calls_per_provider"] == {"gemini": 0, "groq": 0}
+        assert budget["failover_count"] == 1
+        assert budget["rate_limit_hits"] == 2
         events = orchestrator.event_bus._history[run_id]
         assert events[-1]["event"] == "error" and events[-1]["data"]["message"] == llm.QUOTA_MESSAGE
         assert not any(event["event"] == "complete" for event in events)
+        monkeypatch.setattr(api, "get_db", lambda: db)
+        for read_report in (api.compare_round0_vs_winner, api.export_markdown_brief):
+            with pytest.raises(HTTPException) as blocked:
+                await read_report(run_id)
+            assert blocked.value.status_code == 409
     finally:
         orchestrator.event_bus._history.pop(run_id, None)
 

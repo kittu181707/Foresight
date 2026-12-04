@@ -298,7 +298,11 @@ class MockLLMRouter:
 
 
 @pytest.mark.asyncio
-async def test_full_closed_loop_orchestrator_and_api_compare(tmp_path) -> None:
+async def test_full_closed_loop_orchestrator_and_api_compare(tmp_path, monkeypatch) -> None:
+    from app.config import get_settings
+    from app.providers.llm import LLMRouter
+
+    monkeypatch.setattr(get_settings(), "gemini_rpm_limit", 60_000)
     db_file = str(tmp_path / "e2e.db")
     db = get_db(db_file)
     await db.init()
@@ -338,12 +342,20 @@ async def test_full_closed_loop_orchestrator_and_api_compare(tmp_path) -> None:
     )
 
     mock_llm = MockLLMRouter()
+    router = LLMRouter(keys=BYOKKeys(gemini_api_key="offline-fixture"), budget=BudgetManager(max_calls=36))
+
+    async def offline_gemini(**kwargs):
+        fixture = await mock_llm.generate_structured(**kwargs)
+        return LLMCallResult(fixture.data, "gemini", "offline-fixture", 0)
+
+    monkeypatch.setattr(router, "_call_gemini", offline_gemini)
+    monkeypatch.setattr(router, "embed_texts", mock_llm.embed_texts)
     out = await execute_run(
         run_id=run_id,
         req=req,
         keys=BYOKKeys(),
         db=db,
-        llm_override=mock_llm,  # type: ignore[arg-type]
+        llm_override=router,
         tools_override=tools,
     )
 
@@ -351,6 +363,18 @@ async def test_full_closed_loop_orchestrator_and_api_compare(tmp_path) -> None:
     winner = out["winner"]
     assert winner.round_num == 1
     assert winner.is_winner is True
+    assert out["confirmation"] is not None
+    counts = out["budget"]["request_attempts_by_stage"]
+    assert counts == {
+        "researcher": {"gemini": 1},
+        "persona_architect": {"gemini": 1},
+        "round_0": {"gemini": 3},
+        "strategist_r1": {"gemini": 1},
+        "round_1_panels": {"gemini": 6},
+        "confirmation_pass": {"gemini": 6},
+    }
+    assert sum(stage["gemini"] for stage in counts.values()) == out["budget"]["calls_per_provider"]["gemini"]
+    print(f"Offline full-run Gemini requests by stage: {counts}")
 
     # Verify audit trail logged Skeptic & tool calls
     steps = await db.fetchall("SELECT * FROM agent_steps WHERE run_id = ?", (run_id,))

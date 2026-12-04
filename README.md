@@ -119,7 +119,7 @@ Source report: [`evals/reports/consistency_netflix.json`](evals/reports/consiste
 
 ### Failure handling, limits, evals, and honesty
 
-- **Failures and limits:** Gemini → optional Groq; neither is called without a key. After three consecutive failed structured calls, the circuit skips that provider for 60 seconds, then allows one probe. If all configured providers are quota-limited, the run fails without retrying quota failures and opens **Backend & Keys**. SQLite, circuits and run caps are single-worker. The API allows three concurrent simulations, 10 starts per IP/hour by default and 30 with both usable BYOK keys.
+- **Failures and limits:** Gemini → optional Groq. Gemini defaults to 8 requests/minute and 3 in flight per worker. Per-minute limits honor Google's retry delay; HTTP 500/503 use bounded backoff. Only explicit per-day quota exhaustion can open **Backend & Keys** with the daily-quota message. After three consecutive failed provider calls, its circuit cools down for 60 seconds. See the [Gemini quota and pacing details](backend/docs/DEPLOYMENT.md#gemini-pacing-and-quotas).
 - **Evidence:** The Evidence Trail links a revision to an actual synthetic objection only if the Strategist cited a valid reaction ID. Nonselected options are not labeled as repeated. The Pilot Plan is a suggested hypothesis, with a proposed cohort, 3–4 measurements and a stop rule; none of those is presented as measured data.
 - **Evals:** The reports below are frozen observations, not live health checks or predictive validation. The Netflix run-to-run SD and a single run's paired bootstrap describe different kinds of uncertainty.
 - **Third parties and licensing:** See the [credits](#third-party-components-and-ai-disclosure) and [MIT license](LICENSE). Provider keys, databases, and generated TypeScript state are excluded from version control.
@@ -159,7 +159,7 @@ Source report: [`evals/reports/backtest_historical.json`](evals/reports/backtest
 - **Backend Framework & Persistence:** [FastAPI](https://fastapi.tiangolo.com/), `uvicorn`, Pydantic v2, SQLite (`aiosqlite`, WAL mode), OpenTelemetry Python SDK, `pandas`, `numpy`, `scikit-learn` (K-Means + TF-IDF).
 - **Market & Web Signals:** [`yfinance`](https://github.com/ranaroussi/yfinance) (fundamentals & `as_of_date`-bounded price series), [`duckduckgo_search`](https://pypi.org/project/duckduckgo-search/), and embedded [TradingView](https://www.tradingview.com/widget-docs/widgets/) Advanced Chart & Financials widgets on the frontend.
 - **Frontend UI:** React 19, TypeScript, Vite, Tailwind CSS v4, Zustand, Recharts, Vitest / Testing Library.
-- **Model providers:** Google Gemini API (`google-genai`; `gemini-3.5-flash-lite`, `gemini-embedding-001`) and optional Groq (`openai/gpt-oss-120b`, `qwen/qwen3.8-27b`). [GitHub Models](https://docs.github.com/en/github-models/prototyping-with-ai-models#rate-limits) was evaluated but excluded: the inference probe returned HTTP 200 with plain `OK`, not a model completion, and GitHub states that the service was retired.
+- **Model providers:** Google Gemini API (`google-genai`; `gemini-3.5-flash-lite`, `gemini-embedding-001`) and optional Groq (`openai/gpt-oss-120b`, `qwen/qwen3.8-27b`). GitHub Models was evaluated but excluded: the inference probe returned HTTP 200 with plain OK, not a model completion.
 - **Market tools:** `yfinance` for financial data and [TradingView](https://www.tradingview.com/) for real symbol search, logos, and widgets. The India logo set uses the [20 November 2026 market-cap ranking](https://asiantradeconnect.com/it/magazine/the-15-largest-listed-companies-in-india), not a real-time ranking.
 - **AI coding tools used:** Google Antigravity and Codex via OpenCode assisted with implementation, frontend changes, debugging, testing, and documentation.
 - **Product inspiration:** [Oracus AI](https://github.com/ishan-kshirsagar0-7/Oracus-AI) by Ishan Kshirsagar and contributors inspired the synthetic focus group and segment diagnostics. No license was published in the reviewed repository; no Oracus source code, prompts, or assets were copied.
@@ -185,7 +185,8 @@ python -m venv .venv
 # Windows: .venv\Scripts\activate  |  macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
-# Add GEMINI_API_KEY and optionally GROQ_API_KEY to backend/.env (gitignored)
+# Add GEMINI_DEV_API_KEY from a separate project and optionally GROQ_API_KEY to backend/.env (gitignored).
+# Reserve GEMINI_API_KEY for Render in production.
 uvicorn app.main:app --reload --port 8000
 ```
 

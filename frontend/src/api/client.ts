@@ -98,7 +98,7 @@ export async function checkBackendHealth(
   const ctrl = new AbortController();
   const timer = globalThis.setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const resp = await fetch(`${base}/api/health`, { signal: ctrl.signal });
+    const resp = await fetch(`${base}/api/health`, { cache: "no-store", signal: ctrl.signal });
     if (!resp.ok) return { ok: false, statusCode: resp.status, error: `HTTP ${resp.status}` };
     const data = await parseJsonSafe<{ status?: string; service?: string }>(resp);
     return data.status === "ok" && data.service === "market-mirror"

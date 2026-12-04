@@ -39,7 +39,7 @@ flowchart TB
 
 - **Agents:** The Strategist proposes testable revisions under the user's guardrail, the Skeptic audits panel reactions and may request targeted retries, and the confirmation pass retests the selected revision and the original on the same personas. The Analyst computes the scores rather than asking a model to calculate them.
 - **Tools:** The Researcher retrieves prices, company metrics, and public context. News failures fall back to available financial data and supplied context, with a recorded warning. The Analyst falls back to TF-IDF if embeddings are unavailable.
-- **Models:** Each structured call starts with Gemini if its key and circuit are available. Groq is tried only as a fallback or when Gemini is not configured. A provider is never used without a key. GitHub Models was tested and excluded because it did not return a completion; [GitHub has retired the service](https://docs.github.com/en/github-models/prototyping-with-ai-models#rate-limits).
+- **Models:** Each structured call starts with Gemini if its key and circuit are available. Groq is tried only as a fallback or when Gemini is not configured. A provider is never used without a key. GitHub Models was evaluated but excluded: the inference probe returned HTTP 200 with plain OK, not a model completion.
 
 ## Evidence and failures
 
