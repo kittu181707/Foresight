@@ -12,7 +12,7 @@ export function App() {
   const settingsOpen = useMarketMirrorStore((s) => s.settingsModalOpen);
   const setSettingsOpen = useMarketMirrorStore((s) => s.setSettingsModalOpen);
   const isHome = screen === "home";
-  const isSetup = screen === "analysis" && (status === "pulling" || status === "selecting_lens");
+  const isSetup = screen === "analysis" && (status === "pulling" || status === "selecting_lens" || status === "waking" || status === "running");
   function goHome() {
     cancelActiveRunConnection();
     setSettingsOpen(false);

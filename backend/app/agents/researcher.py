@@ -111,6 +111,8 @@ async def run_researcher(
                 "message": baseline.short_history_note,
             },
         )
+    if preview and preview.company_overview:
+        web_citations.insert(0, preview.company_overview)
 
     citations_block = "\n".join(f"- {c.title} ({c.url}): {c.snippet}" for c in web_citations)
     context_block = "\n".join(f"- [{c['chunk_id']}] {c['text']}" for c in context_chunks)

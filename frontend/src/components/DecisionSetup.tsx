@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { ArrowLeft, ArrowRight, Layers, TrendingUp, Users } from "lucide-react";
+import { ArrowRight, Layers, TrendingUp, Users } from "lucide-react";
 import type { DecisionResearchPreview, FinancialBaseline, SimulationMode } from "../types/api";
 import { CompanyLogo } from "./CompanyLogo";
 import { ResearchPreview } from "./ResearchPreview";
@@ -43,32 +42,24 @@ function StockQuote({ baseline }: { baseline: FinancialBaseline | null }) {
           </span>
         )}
       </div>
-      <p className="text-xs text-zinc-400">
-        {baseline.quote_date ? `Daily close · ${baseline.quote_date}` : "Last available stock price"}
-        {change != null && " · vs. prior close"}
-        {" · Yahoo Finance"}
-      </p>
     </div>
   );
 }
 
-export function DecisionSetup({ companyName, ticker, logoUrl, scenario, preview, error, draftGuardrail, onRefresh, onStart }: {
+export function DecisionSetup({ companyName, ticker, logoUrl, scenario, preview, error, onRefresh, onStart }: {
   companyName: string;
   ticker: string | null;
   logoUrl: string | null;
   scenario: string;
   preview: DecisionResearchPreview | null;
   error: string;
-  draftGuardrail: string;
   onRefresh: () => void;
-  onStart: (mode: SimulationMode, guardrail: string) => void;
+  onStart: (mode: SimulationMode) => void;
 }) {
-  const [selected, setSelected] = useState<SimulationMode | null>(null);
-  const [guardrail, setGuardrail] = useState(draftGuardrail);
   const baseline = preview?.financial_baseline ?? null;
 
   return (
-    <div data-testid="lens-selector-panel" className={`decision-setup${selected ? " decision-setup--guardrail" : ""}`}>
+    <div data-testid="lens-selector-panel" className="decision-setup">
       <header className="setup-company flex flex-col gap-2 border-b border-white/10">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div className="flex min-w-0 items-center gap-3">
@@ -80,57 +71,29 @@ export function DecisionSetup({ companyName, ticker, logoUrl, scenario, preview,
               </p>
             </div>
           </div>
-          {!selected && <StockQuote baseline={baseline} />}
+          <StockQuote baseline={baseline} />
         </div>
         <p className="truncate text-xs text-zinc-300" title={scenario}>{scenario}</p>
       </header>
 
-      {selected ? (
-        <section aria-labelledby="guardrail-title" className="setup-guardrail">
-          <div className="finova-card rounded-2xl p-4 sm:p-6">
-            <p className="text-xs font-semibold text-zinc-400">{PERSPECTIVES[selected].title}</p>
-            <h3 id="guardrail-title" className="mt-1 font-editorial text-2xl font-semibold text-white">Optional guardrail</h3>
-            <form onSubmit={(event) => {
-              event.preventDefault();
-              if (guardrail.trim()) onStart(selected, guardrail.trim());
-            }}>
-              <label htmlFor="analysis-guardrail" className="mt-3 block text-sm text-zinc-300">What must the revised strategy preserve?</label>
-              <input id="analysis-guardrail" autoFocus maxLength={500} value={guardrail} onChange={(event) => setGuardrail(event.target.value)}
-                placeholder="e.g. Keep the free tier available" className="mt-2 w-full rounded-xl border border-white/20 bg-black px-3 py-2.5 text-base text-white" />
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-                <button type="button" onClick={() => setSelected(null)} className="review-action"><ArrowLeft aria-hidden="true" size={14} /> Back</button>
-                <div className="flex flex-wrap gap-2">
-                  {!guardrail.trim() && <button type="button" onClick={() => onStart(selected, "")} className="review-action">Skip</button>}
-                  <button type="submit" disabled={!guardrail.trim()} className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-black disabled:cursor-not-allowed disabled:opacity-40">
-                    Continue <ArrowRight aria-hidden="true" size={14} />
-                  </button>
-                </div>
-              </div>
-            </form>
-          </div>
-        </section>
-      ) : (
-        <>
-          <ResearchPreview preview={preview} error={error} onRetry={onRefresh} />
-          <section aria-labelledby="perspective-title" className="setup-perspectives">
-            <h3 id="perspective-title" className="font-editorial text-xl font-semibold tracking-tight text-white sm:text-2xl">Choose your analysis perspective</h3>
-            <div className="setup-lens-grid">
-              {(Object.keys(PERSPECTIVES) as SimulationMode[]).map((mode) => {
-                const { icon: Icon, title, description } = PERSPECTIVES[mode];
-                return (
-                  <article key={mode} className="finova-card setup-lens rounded-2xl">
-                    <h4 className="setup-lens-title flex items-center gap-2 font-semibold text-white"><Icon aria-hidden="true" size={19} className="shrink-0 text-zinc-300" />{title}</h4>
-                    <p className="setup-lens-description leading-relaxed text-zinc-300">{description}</p>
-                    <button type="button" aria-label={`Analyze now: ${title}`} onClick={() => setSelected(mode)} className="inline-flex w-fit items-center gap-1.5 text-sm font-semibold text-white hover:underline">
-                      Analyze now <ArrowRight aria-hidden="true" size={14} />
-                    </button>
-                  </article>
-                );
-              })}
-            </div>
-          </section>
-        </>
-      )}
+      <ResearchPreview preview={preview} error={error} onRetry={onRefresh} />
+      <section aria-labelledby="perspective-title" className="setup-perspectives">
+        <h3 id="perspective-title" className="font-editorial text-xl font-semibold tracking-tight text-white sm:text-2xl">Choose your analysis perspective</h3>
+        <div className="setup-lens-grid">
+          {(Object.keys(PERSPECTIVES) as SimulationMode[]).map((mode) => {
+            const { icon: Icon, title, description } = PERSPECTIVES[mode];
+            return (
+              <article key={mode} className="finova-card setup-lens rounded-2xl">
+                <h4 className="setup-lens-title flex items-center gap-2 font-semibold text-white"><Icon aria-hidden="true" size={19} className="shrink-0 text-zinc-300" />{title}</h4>
+                <p className="setup-lens-description leading-relaxed text-zinc-300">{description}</p>
+                <button type="button" aria-label={`Analyze now: ${title}`} onClick={() => onStart(mode)} className="inline-flex w-fit cursor-pointer items-center gap-1.5 text-sm font-semibold text-white hover:underline">
+                  Analyze now <ArrowRight aria-hidden="true" size={14} />
+                </button>
+              </article>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 }
