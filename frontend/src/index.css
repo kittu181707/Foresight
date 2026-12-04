@@ -99,6 +99,16 @@
   height: auto;
 }
 
+.market-mirror-candle {
+  color: #68ffad;
+  animation: market-mirror-candle-color 6s ease-in-out infinite;
+}
+
+@keyframes market-mirror-candle-color {
+  0%, 100% { color: #68ffad; }
+  50% { color: #ff4e67; }
+}
+
 .landing-wordmark {
   color: #f4f2f1;
   font-size: clamp(0.72rem, 1.7dvh, 0.88rem);
@@ -161,6 +171,10 @@
   box-shadow: 0 0 0 3px #a6b6ff26;
 }
 
+.landing-field:has([aria-invalid="true"]) {
+  border-color: #fb7185;
+}
+
 .landing-company-control {
   height: 2.875rem;
   font-size: 1rem;
@@ -180,7 +194,7 @@
 .landing-form-footer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 0.75rem;
 }
 
@@ -297,7 +311,6 @@
   .landing-rail { opacity: 0.4; }
   .landing-rail--left { left: -3.3rem; }
   .landing-rail--right { right: -3.3rem; }
-  .landing-form-footer { flex-wrap: wrap-reverse; }
   .landing-continue { flex: 1 0 100%; }
 }
 
@@ -314,7 +327,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .landing-rail-track, .landing-app .animate-caret-blink { animation: none; }
+  .market-mirror-candle, .landing-rail-track, .landing-app .animate-caret-blink { animation: none; }
 }
 
 @keyframes caretBlink {

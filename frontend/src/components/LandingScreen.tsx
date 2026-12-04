@@ -1,16 +1,27 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ListChecks } from "lucide-react";
 import { useMarketMirrorStore } from "../store/useMarketMirrorStore";
 import { CompanySymbolInput } from "./CompanySymbolInput";
 import { LandingLogoRails } from "./LandingLogoRails";
 import { MarketMirrorLogo } from "./MarketMirrorLogo";
 
-const anthropicExample = {
-  company: "Anthropic",
-  ticker: "ANT",
-  decision: "Hypothetical scenario, not an Anthropic plan: raise Claude Pro from $20 to $35 per month and reserve flagship Opus access for Enterprise.",
-  constraint: "Keep the free tier available.",
-};
+const fillerWords = new Set([
+  "an", "and", "at", "by", "demo", "example", "foo", "bar", "for", "hello", "hi", "in", "is", "it", "just",
+  "lorem", "ipsum", "of", "on", "or", "placeholder", "please", "random", "sample", "some", "stuff", "test", "testing",
+  "text", "that", "the", "thing", "this", "to", "world",
+]);
+const keyboardNoise = /asdf|qwer|zxcv|hjkl|([a-z0-9])\1{3,}/i;
+const consonantRun = /^[b-df-hj-np-tv-xz]{5,}$/;
+const pricedDecision = /^(?:charge|discount|price)\b.*(?:\p{Sc}\s*\d|\d\s*%)/iu;
+
+function isMeaningfulDecision(decision: string): boolean {
+  const words = decision.toLowerCase().match(/\p{L}[\p{L}\p{M}\d]*(?:[’'&-]\p{L}[\p{L}\p{M}\d]*)*/gu) ?? [];
+  const distinctWords = new Set(words.filter((word) =>
+    word.length >= 2 && !fillerWords.has(word) &&
+    !keyboardNoise.test(word) && !consonantRun.test(word),
+  ));
+  return distinctWords.size >= 2 || pricedDecision.test(decision);
+}
 
 export function LandingScreen() {
   const draftCompanyName = useMarketMirrorStore((s) => s.draftCompanyName);
@@ -25,6 +36,8 @@ export function LandingScreen() {
   const [logoUrl, setLogoUrl] = useState(draftLogoUrl);
   const [scenarioText, setScenarioText] = useState(draftScenarioText);
   const [decisionFocused, setDecisionFocused] = useState(false);
+  const [decisionInvalid, setDecisionInvalid] = useState(false);
+  const decisionRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     setCompanyName(draftCompanyName);
@@ -37,7 +50,12 @@ export function LandingScreen() {
     e.preventDefault();
     const cleanCompany = companyName.trim();
     const cleanDecision = scenarioText.trim();
-    if (!cleanCompany || !cleanDecision) return;
+    if (!cleanCompany) return;
+    if (!isMeaningfulDecision(cleanDecision)) {
+      setDecisionInvalid(true);
+      decisionRef.current?.focus();
+      return;
+    }
 
     setDraftForm({
       draftCompanyName: cleanCompany,
@@ -53,16 +71,6 @@ export function LandingScreen() {
       scenarioText: cleanDecision,
     });
   };
-
-  function loadExample() {
-    setDraftForm({
-      draftCompanyName: anthropicExample.company,
-      draftTicker: anthropicExample.ticker,
-      draftLogoUrl: "",
-      draftScenarioText: anthropicExample.decision,
-      draftUserConstraint: anthropicExample.constraint,
-    });
-  }
 
   return (
     <div className="landing-screen">
@@ -111,12 +119,18 @@ export function LandingScreen() {
                 )}
                 <textarea
                   id="decisionText"
+                  ref={decisionRef}
+                  aria-invalid={decisionInvalid || undefined}
+                  aria-describedby={decisionInvalid ? "decision-error" : undefined}
                   required
                   rows={3}
                   value={scenarioText}
                   onFocus={() => setDecisionFocused(true)}
                   onBlur={() => setDecisionFocused(false)}
-                  onChange={(e) => setScenarioText(e.target.value)}
+                  onChange={(e) => {
+                    setScenarioText(e.target.value);
+                    setDecisionInvalid(false);
+                  }}
                   onKeyDown={(e) => {
                     if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
                       e.preventDefault();
@@ -130,12 +144,14 @@ export function LandingScreen() {
                 />
               </div>
             </div>
+            {decisionInvalid && (
+              <p id="decision-error" role="alert" className="mt-2 text-sm text-rose-300">
+                Please enter a meaningful decision, such as “Raise prices by 10%.”
+              </p>
+            )}
           </div>
 
           <div className="landing-form-footer">
-            <button type="button" onClick={loadExample} className="text-left text-xs font-medium text-zinc-300 underline decoration-white/35 underline-offset-4 hover:text-white">
-              Try the Anthropic example
-            </button>
             <button
               type="submit"
               disabled={!companyName.trim() || !scenarioText.trim()}

@@ -2,7 +2,7 @@
 
 **Dual-Lens Strategy Stress-Testing for Startup Founders, Product Leaders, and Investors**
 
-Test pricing changes, monetization pivots, and strategic launches *before* shipping them — by simulating both **Main Street (Customer Panel)** and **Wall Street (Investor Panel)** reactions side-by-side, grounded in live market multiples, web/pasted signals, and interactive TradingView charts.
+Test pricing changes, monetization pivots, and strategic launches *before* shipping them — by simulating both **Main Street (Customer Panel)** and **Wall Street (Investor Panel)** reactions side-by-side, grounded in market fundamentals and web or pasted signals.
 
 - **Frontend (Vercel):** [market-mirror-ai.vercel.app](https://market-mirror-ai.vercel.app/). This release has no Vercel analysis endpoint and requires a real FastAPI origin for simulations.
 - **Full agent review:** Deploy the free service in [`render.yaml`](render.yaml) and set Vercel's `VITE_API_BASE_URL` to its HTTPS origin. Gemini is primary and requires a free-tier key; Groq is an optional free-tier fallback. Follow the [public smoke and keep-warm setup](backend/docs/DEPLOYMENT.md) before cutting over production.
@@ -157,10 +157,10 @@ Source report: [`evals/reports/backtest_historical.json`](evals/reports/backtest
 ## Third-party components and AI disclosure
 
 - **Backend Framework & Persistence:** [FastAPI](https://fastapi.tiangolo.com/), `uvicorn`, Pydantic v2, SQLite (`aiosqlite`, WAL mode), OpenTelemetry Python SDK, `pandas`, `numpy`, `scikit-learn` (K-Means + TF-IDF).
-- **Market & Web Signals:** [`yfinance`](https://github.com/ranaroussi/yfinance) (fundamentals & `as_of_date`-bounded price series), [`duckduckgo_search`](https://pypi.org/project/duckduckgo-search/), and embedded [TradingView](https://www.tradingview.com/widget-docs/widgets/) Advanced Chart & Financials widgets on the frontend.
+- **Market & Web Signals:** [`yfinance`](https://github.com/ranaroussi/yfinance) (fundamentals & `as_of_date`-bounded price series) and [`duckduckgo_search`](https://pypi.org/project/duckduckgo-search/). Market Intel displays the run's financial snapshot and sources inline.
 - **Frontend UI:** React 19, TypeScript, Vite, Tailwind CSS v4, Zustand, Recharts, Vitest / Testing Library.
 - **Model providers:** Google Gemini API (`google-genai`; `gemini-3.5-flash-lite`, `gemini-embedding-001`) and optional Groq (`openai/gpt-oss-120b`, `qwen/qwen3.8-27b`). GitHub Models was evaluated but excluded: the inference probe returned HTTP 200 with plain OK, not a model completion.
-- **Market tools:** `yfinance` for financial data and [TradingView](https://www.tradingview.com/) for real symbol search, logos, and widgets. The India logo set uses the [20 November 2026 market-cap ranking](https://asiantradeconnect.com/it/magazine/the-15-largest-listed-companies-in-india), not a real-time ranking.
+- **Market tools:** `yfinance` for financial data and [TradingView](https://www.tradingview.com/) for symbol search and homepage company logos. The India logo set uses the [20 November 2026 market-cap ranking](https://asiantradeconnect.com/it/magazine/the-15-largest-listed-companies-in-india), not a real-time ranking.
 - **AI coding tools used:** Google Antigravity and Codex via OpenCode assisted with implementation, frontend changes, debugging, testing, and documentation.
 - **Product inspiration:** [Oracus AI](https://github.com/ishan-kshirsagar0-7/Oracus-AI) by Ishan Kshirsagar and contributors inspired the synthetic focus group and segment diagnostics. No license was published in the reviewed repository; no Oracus source code, prompts, or assets were copied.
 
