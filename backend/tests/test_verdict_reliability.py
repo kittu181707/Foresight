@@ -37,6 +37,14 @@ def test_inconclusive_when_constraint_violated() -> None:
     assert r["status"] == "inconclusive"
 
 
+def test_inconclusive_when_constraint_was_not_verified() -> None:
+    r = assess_verdict_reliability(
+        winner_is_round0=False, improved_beyond_noise=True, confirmation=CONFIRMED, constraint_status="unverified"
+    )
+    assert r["status"] == "inconclusive"
+    assert any("could not be verified" in reason for reason in r["reasons"])
+
+
 def test_unconfirmed_without_confirmation_or_when_baseline_wins_or_audit_unresolved() -> None:
     assert (
         assess_verdict_reliability(winner_is_round0=False, improved_beyond_noise=True, confirmation=None)["status"]

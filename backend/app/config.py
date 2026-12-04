@@ -2,6 +2,9 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
+
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,12 +21,9 @@ class Settings(BaseSettings):
     primary_provider: str = "gemini"
     fallback_provider: str = "groq"
 
-    aws_bearer_token_bedrock: str = ""
-    aws_region: str = "us-east-1"
-    bedrock_primary_model: str = "us.anthropic.claude-sonnet-4-20250514-v1:0"
-    bedrock_fast_model: str = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
-
     gemini_api_key: str = ""
+    gemini_dev_api_key: str = ""
+    app_environment: Literal["development", "production"] = "development"
     groq_api_key: str = ""
 
     gemini_primary_model: str = "gemini-3.5-flash-lite"
@@ -33,15 +33,9 @@ class Settings(BaseSettings):
     groq_primary_model: str = "openai/gpt-oss-120b"
     groq_fast_model: str = "qwen/qwen3.8-27b"
 
-    openai_compat_base_url: str = ""
-    openai_compat_api_key: str = ""
-    openai_compat_primary_model: str = "gpt-4o-mini"
-    openai_compat_fast_model: str = "gpt-4o-mini"
-
-    bedrock_rpm_limit: int = 60
-    gemini_rpm_limit: int = 12
+    gemini_rpm_limit: int = Field(default=8, ge=1)
+    gemini_max_in_flight: int = Field(default=3, ge=1)
     groq_rpm_limit: int = 25
-    openai_compat_rpm_limit: int = 20
 
     database_path: str = str(Path(__file__).resolve().parent.parent / "data" / "market_mirror.db")
     cache_ttl_seconds: int = 86400

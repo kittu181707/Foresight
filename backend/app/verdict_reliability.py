@@ -44,6 +44,9 @@ def assess_verdict_reliability(
     if constraint_status == "violated":
         conflicting = True
         reasons.append("The winning strategy violates the stated constraint.")
+    elif constraint_status == "unverified":
+        conflicting = True
+        reasons.append("The selected strategy's constraint could not be verified.")
 
     if not winner_is_round0 and not improved_beyond_noise:
         conflicting = True

@@ -59,17 +59,12 @@ def test_secret_scrubbing_and_error_classification() -> None:
     gemini_fake = "AIza" + "SyD1234567890ABCDEFGHIJKLMN"  # gitleaks:allow
     aq_fake = "AQ." + "Ab8RN6TestToken1234567890ABCDEFGHIJ"  # gitleaks:allow
     groq_fake = "gsk_" + "1234567890abcdefghijklmnopqrstuv"  # gitleaks:allow
-    compat_fake = "sk-proj-" + "1234567890abcdefghijklmnop"  # gitleaks:allow
-    bedrock_fake = "ABSK" + "QmVkcm9ja1Rlc3RUb2tlbjEyMzQ1Njc4OTA="  # gitleaks:allow
     cleaned = scrub_secrets(
-        f"Calling with X-Gemini-Key={gemini_fake}, {aq_fake}, {groq_fake}, "
-        f"X-OpenAI-Compat-Key: {compat_fake}, Authorization: Bearer {compat_fake}, {bedrock_fake}"
+        f"Calling with X-Gemini-Key={gemini_fake}, {aq_fake}, Authorization: Bearer {groq_fake}"
     )
     assert gemini_fake not in cleaned
     assert aq_fake not in cleaned
     assert groq_fake not in cleaned
-    assert compat_fake not in cleaned
-    assert bedrock_fake not in cleaned
     assert "[REDACTED]" in cleaned
 
     from app.providers.rate_limiter import classify_llm_error
@@ -99,35 +94,29 @@ async def test_empty_db_starts_without_hardcoded_demo_runs(tmp_path) -> None:
 def test_byok_router_prefers_request_keys() -> None:
     router = LLMRouter(
         keys=BYOKKeys(
-            bedrock_api_key="ABSK" + "BedrockTestKey1234567890",  # gitleaks:allow
             gemini_api_key="AIza" + "TestKey123456789012345",  # gitleaks:allow
             groq_api_key="gsk_" + "TestKey12345678901234567890",  # gitleaks:allow
-            openai_compat_api_key="sk-" + "TestCompatKey12345678901234",  # gitleaks:allow
-            openai_compat_base_url="https://api.example.com/v1",
         )
     )
-    assert router.available_providers() == ["bedrock", "gemini", "groq", "compat"]
-    assert BudgetManager().select_model("bedrock", task_tier="standard") == "us.anthropic.claude-sonnet-4-20250514-v1:0"
-    assert BudgetManager().select_model("compat", task_tier="standard") == "gpt-4o-mini"
+    assert router.available_providers("groq") == ["gemini", "groq"]
 
 
 @pytest.mark.asyncio
-async def test_llm_router_failover_gemini_to_groq_to_compat(monkeypatch) -> None:
-    from app.providers.llm import LLMCallResult
+async def test_all_configured_providers_at_quota_fail_without_retry(monkeypatch) -> None:
+    from app.providers.llm import DailyQuotaReached
     from app.schemas import CompanyProfile
 
     router = LLMRouter(
         keys=BYOKKeys(
             gemini_api_key="AIza" + "TestKey123456789012345",  # gitleaks:allow
             groq_api_key="gsk_" + "TestKey12345678901234567890",  # gitleaks:allow
-            openai_compat_api_key="sk-" + "TestCompatKey12345678901234",  # gitleaks:allow
-            openai_compat_base_url="https://api.example.com/v1",
         )
     )
     calls: list[str] = []
 
     class Fake429Error(RuntimeError):
         status_code = 429
+        body = {"error": {"details": [{"violations": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]}]}}
 
     async def fail_gemini(*args, **kwargs):
         calls.append("gemini")
@@ -135,31 +124,16 @@ async def test_llm_router_failover_gemini_to_groq_to_compat(monkeypatch) -> None
 
     async def fail_groq(*args, **kwargs):
         calls.append("groq")
-        raise Fake429Error("groq 429 rate limit")
-
-    async def ok_compat(*args, **kwargs):
-        calls.append("compat")
-        return LLMCallResult(
-            data=CompanyProfile(company_name="CompatCo", ticker="CMPT", is_public=True),
-            provider="compat",
-            model=kwargs.get("model", "gpt-4o-mini"),
-            tokens_used=42,
-        )
+        raise Fake429Error("Groq daily quota exhausted")
 
     monkeypatch.setattr(router, "_call_gemini", fail_gemini)
     monkeypatch.setattr(router, "_call_groq", fail_groq)
-    monkeypatch.setattr(router, "_call_openai_compat", ok_compat)
-
-    res = await router.generate_structured(
-        response_model=CompanyProfile,
-        system_prompt="Return company",
-        user_prompt="CompatCo",
-    )
-    assert calls == ["gemini", "groq", "compat"]
-    assert res.provider == "compat"
-    assert res.data.company_name == "CompatCo"
-    assert router.failover_count >= 2
-    assert router.provider_calls["compat"] == 1
+    for _ in range(2):
+        with pytest.raises(DailyQuotaReached) as caught:
+            await router.generate_structured(response_model=CompanyProfile, system_prompt="Return company", user_prompt="TestCo")
+        assert str(caught.value) == "Daily free quota reached. Add your own key under Backend & Keys or try again tomorrow."
+    assert calls == ["gemini", "groq"]
+    assert router.rate_limit_hits == 2
 
 
 def test_objective_aware_select_winning_variant() -> None:
@@ -218,13 +192,13 @@ def test_objective_aware_select_winning_variant() -> None:
 
 
 @pytest.mark.asyncio
-async def test_create_run_compat_header_and_optimize_for(tmp_path, monkeypatch) -> None:
+async def test_create_run_gemini_header_and_optimize_for(tmp_path, monkeypatch) -> None:
     import asyncio
     from httpx import ASGITransport, AsyncClient
     import app.main as main_mod
     from app.main import app
 
-    db = get_db(str(tmp_path / "compat_api.db"))
+    db = get_db(str(tmp_path / "gemini_api.db"))
     await db.init()
 
     captured: dict = {}
@@ -232,13 +206,13 @@ async def test_create_run_compat_header_and_optimize_for(tmp_path, monkeypatch) 
     async def fake_execute_run(*, run_id, req, keys, db=None, **kwargs):
         captured["run_id"] = run_id
         captured["optimize_for"] = req.optimize_for
-        captured["compat_key"] = keys.openai_compat_api_key
+        captured["gemini_key"] = keys.gemini_api_key
         return {"run_id": run_id}
 
     monkeypatch.setattr(main_mod, "execute_run", fake_execute_run)
     orig_get_db = main_mod.get_db
     main_mod.get_db = lambda: db
-    compat_secret = "sk-" + "testheaderkey1234567890abcdef"  # gitleaks:allow
+    gemini_secret = "AIza" + "testheaderkey1234567890abcdef"  # gitleaks:allow
     try:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             resp = await client.post(
@@ -249,19 +223,19 @@ async def test_create_run_compat_header_and_optimize_for(tmp_path, monkeypatch) 
                     "scenario_text": "Cut Pro price by 15%",
                     "optimize_for": "retention",
                 },
-                headers={"X-OpenAI-Compat-Key": compat_secret},
+                headers={"X-Gemini-Key": gemini_secret},
             )
             assert resp.status_code == 200
             run_id = resp.json()["run_id"]
             await asyncio.sleep(0.05)
 
             assert captured["optimize_for"] == "retention"
-            assert captured["compat_key"] == compat_secret
+            assert captured["gemini_key"] == gemini_secret
 
             detail = await client.get(f"/api/runs/{run_id}")
             assert detail.status_code == 200
             assert detail.json()["run"]["optimize_for"] == "retention"
-            assert compat_secret not in detail.text
+            assert gemini_secret not in detail.text
     finally:
         main_mod.get_db = orig_get_db
 
@@ -401,6 +375,7 @@ async def test_session_history_isolation_and_health_head(tmp_path, monkeypatch) 
 
             alpha_runs = (await client.get("/api/runs", headers={"X-Session-Id": "sess-alpha"})).json()
             beta_runs = (await client.get("/api/runs", headers={"X-Session-Id": "sess-beta"})).json()
+            assert (await client.get("/api/runs")).json() == []
             assert [r["company_name"] for r in alpha_runs] == ["AlphaCo"]
             assert [r["company_name"] for r in beta_runs] == ["BetaCo"]
     finally:

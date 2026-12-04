@@ -28,7 +28,8 @@ from app.agents.strategist import (
 from app.config import get_settings
 from app.db import Database
 from app.providers.budget import BudgetExceeded, BudgetManager
-from app.providers.llm import BYOKKeys, LLMRouter
+from app.providers.llm import BYOKKeys, DailyQuotaReached, LLMRouter
+from app.report_evidence import observed_objections
 from app.schemas import (
     AgentStepRecord,
     ConfirmationResult,
@@ -191,6 +192,10 @@ async def execute_run(
                 trace_id=current_trace_id(),
             )
         )
+        await emit("agent_finished", {
+            "agent": agent_name, "round": round_num, "output": scrub_secrets(output_summary)[:320],
+            "latency_ms": round(latency_ms, 2),
+        })
 
     with traced_span("orchestrator.run", {"run.id": run_id, "company": req.company_name, "mode": req.mode}):
         trace_id = current_trace_id()
@@ -201,12 +206,29 @@ async def execute_run(
         phase_timings_sec: dict[str, float] = {}
         run_t0 = time.perf_counter()
 
+        def begin_phase(name: str) -> float:
+            if isinstance(llm, LLMRouter):
+                llm.stage = name
+            return time.perf_counter()
+
+        def run_summary() -> dict[str, Any]:
+            phase_timings_sec["total_wall_clock_sec"] = round(time.perf_counter() - run_t0, 2)
+            summary = {**llm.budget.summary(), "phase_timings_sec": phase_timings_sec}
+            if isinstance(llm, LLMRouter):
+                summary.update(
+                    calls_per_provider=dict(llm.provider_calls),
+                    request_attempts_by_stage={name: dict(counts) for name, counts in llm.request_attempts_by_stage.items()},
+                    failover_count=llm.failover_count,
+                    rate_limit_hits=llm.rate_limit_hits,
+                )
+            return summary
+
         try:
             # 1. Researcher
             if not llm.budget.has_budget(min_calls=1, min_seconds=3.0):
                 raise BudgetExceeded("Time or call budget exhausted before Researcher.")
             await emit("agent_started", {"agent": "Researcher", "round": 0, "trace_id": trace_id})
-            t0 = time.perf_counter()
+            t0 = begin_phase("researcher")
             company_profile, baseline = await run_researcher(
                 run_id=run_id,
                 company_name=req.company_name,
@@ -254,7 +276,7 @@ async def execute_run(
                 "agent_started",
                 {"agent": "PersonaArchitect", "round": 0, "blind_personas": req.blind_personas},
             )
-            t0 = time.perf_counter()
+            t0 = begin_phase("persona_architect")
             archetypes, personas = await run_persona_architect(
                 company_profile=company_profile,
                 mode=req.mode,
@@ -304,12 +326,12 @@ async def execute_run(
                 strategy_text=req.scenario_text,
                 rationale="Baseline decision submitted by user.",
             )
+            r0_t0 = begin_phase("round_0")
             round0_variant = await verify_constraint_satisfaction(
                 variant=round0_variant,
                 user_constraint=req.user_constraint,
                 llm=llm if llm.budget.has_budget(min_calls=1, min_seconds=3.0) else None,
             )
-            r0_t0 = time.perf_counter()
             round0_variant, r0_rx = await _evaluate_variant(
                 run_id=run_id,
                 variant=round0_variant,
@@ -365,7 +387,7 @@ async def execute_run(
                     break
 
                 await emit("agent_started", {"agent": "Strategist", "round": round_num})
-                t0 = time.perf_counter()
+                t0 = begin_phase(f"strategist_r{round_num}")
                 proposed = await propose_strategy_variants(
                     round_num=round_num,
                     company_profile=company_profile,
@@ -379,6 +401,8 @@ async def execute_run(
                     llm=llm,
                     num_variants=2,
                     optimize_for=req.optimize_for,
+                    source_variant_id=current_best_variant.id,
+                    objections=observed_objections(variant_reactions[current_best_variant.id], personas),
                 )
                 strat_sec = round(time.perf_counter() - t0, 2)
                 phase_timings_sec[f"strategist_r{round_num}"] = strat_sec
@@ -395,7 +419,7 @@ async def execute_run(
                 )
 
                 round_evaluated: list[StrategyVariant] = []
-                r_eval_t0 = time.perf_counter()
+                r_eval_t0 = begin_phase(f"round_{round_num}_panels")
                 for variant in proposed:
                     if not llm.budget.has_budget(min_calls=confirm_reserve + calls_per_eval, min_seconds=12.0):
                         await emit(
@@ -476,13 +500,13 @@ async def execute_run(
             eval_count = 2 if winner.id != round0_variant.id else 1
             needed_calls = calls_per_eval * eval_count
             if confirm_winner and llm.budget.has_budget(min_calls=needed_calls, min_seconds=12.0):
-                conf_t0 = time.perf_counter()
+                conf_t0 = begin_phase("confirmation_pass")
                 try:
                     await emit("agent_started", {"agent": "ConfirmationPass", "round": winner.round_num})
                     r0_score_1 = round0_variant.alignment.combined_alignment_score if round0_variant.alignment else 0.0
                     win_score_1 = winner.alignment.combined_alignment_score if winner.alignment else 0.0
 
-                    r0_rx_2, _ = await _simulate_and_audit_panels(
+                    r0_rx_2, baseline_audit_unresolved = await _simulate_and_audit_panels(
                         run_id=run_id,
                         round_num=round0_variant.round_num,
                         variant_label=f"{round0_variant.label} [Confirmation]",
@@ -504,8 +528,9 @@ async def execute_run(
 
                     if winner.id == round0_variant.id:
                         win_score_2 = r0_score_2
+                        winner_repeat_complete = False
                     else:
-                        win_rx_2, _ = await _simulate_and_audit_panels(
+                        win_rx_2, winner_audit_unresolved = await _simulate_and_audit_panels(
                             run_id=run_id,
                             round_num=winner.round_num,
                             variant_label=f"{winner.label} [Confirmation]",
@@ -524,17 +549,28 @@ async def execute_run(
                         )
                         win_a2 = _analyst_tool_wrapper(win_rx_2, personas, req.mode)["alignment"]
                         win_score_2 = win_a2.combined_alignment_score
+                        winner_repeat_complete = (
+                            not baseline_audit_unresolved
+                            and not winner_audit_unresolved
+                            and {r.persona_id for r in r0_rx_2} == {r.persona_id for r in win_rx_2}
+                            and len(win_rx_2) >= 0.85 * len(personas)
+                        )
 
                     r0_mean = round((r0_score_1 + r0_score_2) / 2.0, 2)
                     win_mean = round((win_score_1 + win_score_2) / 2.0, 2)
                     conf_delta = round(win_mean - r0_mean, 2)
+                    repeat_delta = round(win_score_2 - r0_score_2, 2)
                     confirmation = ConfirmationResult(
                         run_count=2,
                         round0_mean=r0_mean,
                         winner_mean=win_mean,
                         confirmed_delta=conf_delta,
-                        confirmed=(winner.id != round0_variant.id and win_mean > r0_mean and conf_delta >= settings.min_effect_points),
+                        repeat_delta=repeat_delta,
+                        confirmed=(winner_repeat_complete and repeat_delta >= settings.min_effect_points and conf_delta >= settings.min_effect_points),
                     )
+                    await log_agent("ConfirmationPass", winner.round_num, winner.label,
+                                    f"Repeat-pass lift {repeat_delta:+.2f}; confirmed={confirmation.confirmed}",
+                                    (time.perf_counter() - conf_t0) * 1000)
                     await emit(
                         "tool_result",
                         {
@@ -544,14 +580,16 @@ async def execute_run(
                             "confirmation": confirmation.model_dump(),
                         },
                     )
-                except BudgetExceeded as conf_exc:
+                except DailyQuotaReached:
+                    raise
+                except (RuntimeError, TimeoutError) as conf_exc:
                     confirmation = None
                     await emit(
                         "warning",
                         {
                             "agent": "ConfirmationPass",
                             "round": winner.round_num,
-                            "message": f"Confirmation pass hit budget cutoff ({scrub_secrets(str(conf_exc))}); proceeding with unconfirmed (single run) completion.",
+                            "message": f"Confirmation pass stopped ({scrub_secrets(str(conf_exc))}); proceeding with unconfirmed (single run) completion.",
                         },
                     )
                 finally:
@@ -581,8 +619,7 @@ async def execute_run(
                 if constraint_warning:
                     await emit("warning", {"agent": "Orchestrator", "message": constraint_warning})
 
-            phase_timings_sec["total_wall_clock_sec"] = round(time.perf_counter() - run_t0, 2)
-            budget_summary = {**llm.budget.summary(), "phase_timings_sec": phase_timings_sec}
+            budget_summary = run_summary()
             await db.execute(
                 "UPDATE runs SET status = ?, budget_summary_json = ?, confirmation_json = ?, constraint_warning = ? WHERE id = ?",
                 (
@@ -641,7 +678,7 @@ async def execute_run(
                     elif partial_winner.constraint_status == "unverified":
                         constraint_warning = "Winner's constraint could not be verified"
 
-            budget_summary = llm.budget.summary()
+            budget_summary = run_summary()
             await db.execute(
                 "UPDATE runs SET status = ?, budget_summary_json = ?, constraint_warning = ?, error_message = ? WHERE id = ?",
                 ("completed", json.dumps(budget_summary), constraint_warning, msg, run_id),
@@ -669,7 +706,10 @@ async def execute_run(
 
         except Exception as exc:
             err_msg = scrub_secrets(str(exc))
-            await db.execute("UPDATE runs SET status = ?, error_message = ? WHERE id = ?", ("failed", err_msg, run_id))
+            await db.execute(
+                "UPDATE runs SET status = ?, error_message = ?, budget_summary_json = ? WHERE id = ?",
+                ("failed", err_msg, json.dumps(run_summary()), run_id),
+            )
             await emit("error", {"run_id": run_id, "message": err_msg})
             raise
 
@@ -691,23 +731,30 @@ async def _run_panels_only(
 ) -> list[PersonaReaction]:
     panels_to_run = ["customer", "investor"] if mode == "dual" else [mode]
     panel_tasks = [
-        simulate_panel_batches(
-            run_id=run_id,
-            round_num=round_num,
-            panel_type=p_type,  # type: ignore[arg-type]
-            personas=personas,
-            company_profile=company_profile,
-            baseline=baseline,
-            strategy_text=strategy_text,
-            llm=llm,
-            tools=tools,
-            emit_event=emit,
-            persist_step=persist_step,
-            shuffle_seed=shuffle_seed,
+        asyncio.create_task(
+            simulate_panel_batches(
+                run_id=run_id,
+                round_num=round_num,
+                panel_type=p_type,  # type: ignore[arg-type]
+                personas=personas,
+                company_profile=company_profile,
+                baseline=baseline,
+                strategy_text=strategy_text,
+                llm=llm,
+                tools=tools,
+                emit_event=emit,
+                persist_step=persist_step,
+                shuffle_seed=shuffle_seed,
+            )
         )
         for p_type in panels_to_run
     ]
-    panel_results = await asyncio.gather(*panel_tasks)
+    try:
+        panel_results = await asyncio.gather(*panel_tasks)
+    finally:
+        for task in panel_tasks:
+            task.cancel()
+        await asyncio.gather(*panel_tasks, return_exceptions=True)
     return [r for batch in panel_results for r in batch]
 
 
@@ -881,8 +928,8 @@ async def _evaluate_variant(
             (id, run_id, round_num, label, strategy_text, rationale,
              constraint_satisfied, constraint_status, constraint_note,
              covered_persona_ids_json, coverage_pct, audit_unresolved,
-             customer_metrics_json, investor_metrics_json, alignment_json, themes_json, is_winner)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             customer_metrics_json, investor_metrics_json, alignment_json, themes_json, revision_evidence_json, is_winner)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             variant.id,
@@ -901,6 +948,7 @@ async def _evaluate_variant(
             variant.investor_metrics.model_dump_json() if variant.investor_metrics else None,
             variant.alignment.model_dump_json() if variant.alignment else None,
             json.dumps([t.model_dump() for t in variant.themes]),
+            variant.revision_evidence.model_dump_json() if variant.revision_evidence else None,
             0,
         ),
     )

@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, HelpCircle } from "lucide-react";
 import { useMarketMirrorStore } from "../store/useMarketMirrorStore";
 import type { StrategyVariant } from "../types/api";
 import { assessVerdictReliability, effectiveVerdict, RELIABILITY_LABEL } from "../utils/verdictReliability";
+import netflixVariance from "../data/evals/consistency_netflix.json";
 
 type Objective = "balanced" | "retention" | "margin";
 
@@ -51,16 +52,18 @@ export function VerdictPanel() {
 
   const confirmation = compare?.confirmation ?? storeConfirmation;
   const reliability = assessVerdictReliability(compare, confirmation);
-  const headline = effectiveVerdict(winner.alignment.verdict, reliability.status);
+  const variance = compare?.run_variance_reference ?? netflixVariance;
   const cust = winner.alignment.customer_score;
   const inv = winner.alignment.investor_score;
   const hasBoth = cust != null && inv != null;
   const gap = hasBoth ? Math.abs(cust! - inv!) : null;
   const oneSided = winner.alignment.quadrant.includes("Risky");
+  const headline = effectiveVerdict(winner.alignment.verdict, reliability.status, oneSided);
 
-  const candidates = variants.filter(
+  const scored = variants.filter(
     (v) => v.alignment && v.alignment.customer_score != null && v.alignment.investor_score != null && v.constraint_status !== "violated"
   );
+  const candidates = scored.some((v) => v.constraint_status === "satisfied") ? scored.filter((v) => v.constraint_status === "satisfied") : scored;
   const picked = candidates.length > 0 ? [...candidates].sort((a, b) => scoreOf(b, objective) - scoreOf(a, objective))[0] : null;
 
   const StatusIcon = reliability.status === "confirmed" ? CheckCircle2 : reliability.status === "inconclusive" ? AlertTriangle : HelpCircle;
@@ -83,13 +86,12 @@ export function VerdictPanel() {
         </span>
       </div>
 
-      {hasBoth && (
-        <div className="grid gap-3 sm:grid-cols-3">
-          <ScoreCell label="Customer Score" value={cust} />
-          <ScoreCell label="Investor Score" value={inv} />
-          <ScoreCell label="Audience Alignment Gap" value={gap} tone="text-zinc-200" />
-        </div>
-      )}
+      <div className="grid gap-2 sm:grid-cols-3">
+        {cust != null && <ScoreCell label="Customer Score" value={cust} tone={cust < 0 ? "text-rose-300" : "text-emerald-300"} />}
+        {inv != null && <ScoreCell label="Investor Score" value={inv} tone={inv < 0 ? "text-rose-300" : "text-sky-300"} />}
+        {hasBoth && <ScoreCell label="Audience Alignment Gap" value={gap} tone="text-zinc-200" />}
+      </div>
+      <p className="text-xs text-zinc-400">Combined score {fmt(winner.alignment.combined_alignment_score)} · Coverage {winner.coverage_pct}% · {variance.company} run-to-run SD {variance.std_alignment_score.toFixed(2)} points (n={variance.n_runs})</p>
 
       {oneSided && (
         <p className="rounded-xl border border-white/10 bg-black/60 p-3 text-xs text-zinc-300">
@@ -119,11 +121,15 @@ export function VerdictPanel() {
             ))}
           </div>
           <p className="text-xs text-zinc-300" data-testid="objective-pick">
-            Best option for priority: <strong className="text-white">{picked.label}</strong> — Customers {fmt(picked.alignment!.customer_score)}, Investors{" "}
+            Highest score for this priority: <strong className="text-white">{picked.label}</strong> — Customers {fmt(picked.alignment!.customer_score)}, Investors{" "}
             {fmt(picked.alignment!.investor_score)}
           </p>
         </div>
       )}
+      <details className="border-t border-white/10 pt-3 text-xs text-zinc-300">
+        <summary className="cursor-pointer font-semibold">Hypothesis, not a forecast</summary>
+        <p className="mt-2 leading-relaxed">What would change the decision: a pricing pilot measuring retention, uptake, and contribution margin for the affected segments. The Netflix repeatability check is a separate benchmark, not an uncertainty estimate for this run.</p>
+      </details>
     </section>
   );
 }

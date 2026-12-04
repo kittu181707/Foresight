@@ -128,9 +128,9 @@ export interface AlignmentScore {
   customer_score: number | null;
   investor_score: number | null;
   combined_alignment_score: number;
-  score_spread_std: number;
-  ci_95_low: number;
-  ci_95_high: number;
+  score_spread_std: number | null;
+  ci_95_low: number | null;
+  ci_95_high: number | null;
   quadrant: string;
   verdict: VerdictType;
   summary: string;
@@ -142,6 +142,7 @@ export interface ConfirmationResult {
   round0_mean: number;
   winner_mean: number;
   confirmed_delta: number;
+  repeat_delta?: number;
   confirmed: boolean;
 }
 
@@ -160,7 +161,24 @@ export interface StrategyVariant {
   investor_metrics: PanelMetrics | null;
   alignment: AlignmentScore | null;
   themes: ThemeCluster[];
+  revision_evidence?: { source_variant_id: string; objection: RecordedObjection | null } | null;
   is_winner: boolean;
+}
+
+export interface RecordedObjection {
+  persona_id: string;
+  panel_type: string;
+  archetype_name: string;
+  quote: string;
+}
+
+export interface PilotPlan {
+  strategy_label: string;
+  cohort: string;
+  metrics: string[];
+  stop_rule: string;
+  basis: RecordedObjection | null;
+  sample_size: number | null;
 }
 
 export type ReliabilityStatus = "confirmed" | "unconfirmed" | "inconclusive";
@@ -188,13 +206,14 @@ export interface CompareResponse {
   constraint_warning: string;
   verdict_reliability?: VerdictReliability;
   run_variance_reference?: RunVarianceReference;
+  pilot_plan?: PilotPlan | null;
   deltas: {
     paired_n: number;
-    paired_delta: number;
-    paired_ci_low: number;
-    paired_ci_high: number;
-    paired_customer_sentiment_delta: number;
-    paired_investor_sentiment_delta: number;
+    paired_delta: number | null;
+    paired_ci_low: number | null;
+    paired_ci_high: number | null;
+    paired_customer_sentiment_delta: number | null;
+    paired_investor_sentiment_delta: number | null;
     min_effect_points: number;
     alignment_delta: number;
     improved_beyond_noise: boolean;
@@ -242,6 +261,10 @@ export interface BudgetSummary {
   partial: boolean;
   downgrades: string[];
   models_used?: string[];
+  calls_per_provider?: Record<string, number>;
+  request_attempts_by_stage?: Record<string, Record<string, number>>;
+  failover_count?: number;
+  rate_limit_hits?: number;
 }
 
 export interface ActivityEvent {
@@ -249,6 +272,7 @@ export interface ActivityEvent {
   timestamp: string;
   type:
     | "agent_started"
+    | "agent_finished"
     | "tool_call"
     | "tool_result"
     | "reaction_batch"

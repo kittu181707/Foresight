@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  Activity,
   AlertTriangle,
   ArrowRight,
   BarChart3,
@@ -9,6 +10,7 @@ import {
   Download,
   GitCompare,
   Layers,
+  ListTree,
   PencilLine,
   RefreshCw,
   Sparkles,
@@ -21,20 +23,26 @@ import { useMarketMirrorStore, type DashboardTab } from "../store/useMarketMirro
 import type { OptimizeFor, SimulationMode } from "../types/api";
 import { CompanyLogo } from "./CompanyLogo";
 import { VerdictPanel } from "./VerdictPanel";
+import { PilotPlan } from "./PilotPlan";
+import { TabAgentTrace } from "./tabs/TabAgentTrace";
 import { TabCompare } from "./tabs/TabCompare";
 import { TabDeepAnalysis } from "./tabs/TabDeepAnalysis";
+import { TabEvidenceTrail } from "./tabs/TabEvidenceTrail";
 import { TabIntel } from "./tabs/TabIntel";
 import { TabLandscape } from "./tabs/TabLandscape";
 import { TabMetrics } from "./tabs/TabMetrics";
 import { TabPanels } from "./tabs/TabPanels";
 
 const TABS: { id: DashboardTab; label: string; icon: typeof Building2 }[] = [
+  { id: "overview", label: "Decision Brief", icon: Layers },
+  { id: "compare", label: "Strategy Comparison", icon: GitCompare },
+  { id: "evidence", label: "Evidence Trail", icon: ListTree },
+  { id: "analysis", label: "Segment Brief", icon: Sparkles },
+  { id: "trace", label: "Agent Trace", icon: Activity },
   { id: "intel", label: "Market Intel", icon: Building2 },
   { id: "landscape", label: "Segments", icon: Compass },
   { id: "panels", label: "Reactions", icon: Users },
   { id: "metrics", label: "Metrics", icon: BarChart3 },
-  { id: "analysis", label: "Key Drivers", icon: Sparkles },
-  { id: "compare", label: "Comparison", icon: GitCompare },
 ];
 
 const LENS_OPTIONS: {
@@ -66,9 +74,9 @@ const LENS_OPTIONS: {
 ];
 
 const PULL_STEPS = [
-  "Pulling market profile & peer benchmarks",
-  "Indexing customer demand signals",
-  "Calibrating financial sensitivity",
+  "Preparing company context",
+  "Preparing audience options",
+  "Opening analysis setup",
 ];
 
 const MODE_LABEL: Record<SimulationMode, string> = {
@@ -90,8 +98,8 @@ export function DashboardScreen() {
   const variants = useMarketMirrorStore((s) => s.variants);
   const personas = useMarketMirrorStore((s) => s.personas);
   const reactions = useMarketMirrorStore((s) => s.reactions);
-  const companyProfile = useMarketMirrorStore((s) => s.companyProfile);
   const scenarioText = useMarketMirrorStore((s) => s.scenarioText);
+  const compare = useMarketMirrorStore((s) => s.compareData);
   const activeTab = useMarketMirrorStore((s) => s.activeTab);
   const errorMessage = useMarketMirrorStore((s) => s.errorMessage);
   const apiBaseUrl = useMarketMirrorStore((s) => s.apiBaseUrl);
@@ -100,9 +108,9 @@ export function DashboardScreen() {
   const draftMaxRounds = useMarketMirrorStore((s) => s.draftMaxRounds);
   const draftUseSkeptic = useMarketMirrorStore((s) => s.draftUseSkeptic);
   const draftBlindPersonas = useMarketMirrorStore((s) => s.draftBlindPersonas);
+  const draftUserConstraint = useMarketMirrorStore((s) => s.draftUserConstraint);
   const geminiKey = useMarketMirrorStore((s) => s.geminiKey);
   const groqKey = useMarketMirrorStore((s) => s.groqKey);
-  const compatKey = useMarketMirrorStore((s) => s.compatKey);
   const setActiveTab = useMarketMirrorStore((s) => s.setActiveTab);
   const setDraftForm = useMarketMirrorStore((s) => s.setDraftForm);
   const setSelectingLens = useMarketMirrorStore((s) => s.setSelectingLens);
@@ -110,6 +118,7 @@ export function DashboardScreen() {
   const editAndRerun = useMarketMirrorStore((s) => s.editAndRerun);
 
   const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState(false);
   const [pullTick, setPullTick] = useState(0);
   const [selectedObjective, setSelectedObjective] = useState<OptimizeFor>(draftOptimizeFor || "balanced");
 
@@ -133,6 +142,7 @@ export function DashboardScreen() {
 
   const displayWinner =
     winner || variants.find((v) => v.is_winner) || variants[variants.length - 1] || null;
+  const isAnthropic = ticker === "ANT" || companyName.toLowerCase().includes("anthropic");
 
   const handleSelectLens = async (chosenMode: SimulationMode) => {
     setDraftForm({ draftMode: chosenMode, draftOptimizeFor: selectedObjective });
@@ -147,8 +157,9 @@ export function DashboardScreen() {
         use_skeptic: draftUseSkeptic,
         blind_personas: draftBlindPersonas,
         optimize_for: selectedObjective,
+        user_constraint: draftUserConstraint.trim() || null,
       },
-      { geminiKey, groqKey, compatKey }
+      { geminiKey, groqKey }
     );
   };
 
@@ -157,33 +168,15 @@ export function DashboardScreen() {
       editAndRerun();
       return;
     }
-    await runLiveSimulation(lastRequest, { geminiKey, groqKey, compatKey });
+    await runLiveSimulation(lastRequest, { geminiKey, groqKey });
   };
 
   const handleExportMarkdown = async () => {
     if (!runId) return;
     setExporting(true);
+    setExportError(false);
     try {
-      let mdText = "";
-      if (!runId.startsWith("mm-")) {
-        mdText = await downloadRunExport(runId).catch(() => "");
-      }
-      if (!mdText && displayWinner) {
-        mdText = [
-          `# ${companyName}${ticker ? ` (${ticker})` : ""} — Strategy Brief`,
-          "",
-          `## Decision Evaluated`,
-          scenarioText,
-          "",
-          `## Recommended Strategy: ${displayWinner.label}`,
-          displayWinner.strategy_text,
-          "",
-          `- **Verdict:** ${displayWinner.alignment?.verdict ?? "N/A"} (${displayWinner.alignment?.quadrant ?? ""})`,
-          `- **Customer Score:** ${displayWinner.alignment?.customer_score ?? "N/A"}`,
-          `- **Investor Score:** ${displayWinner.alignment?.investor_score ?? "N/A"}`,
-        ].join("\n");
-      }
-      if (!mdText) return;
+      const mdText = await downloadRunExport(runId);
       const blob = new Blob([mdText], { type: "text/markdown" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -191,6 +184,8 @@ export function DashboardScreen() {
       a.download = `market-mirror-${companyName.toLowerCase().replace(/\s+/g, "-") || "report"}.md`;
       a.click();
       URL.revokeObjectURL(url);
+    } catch {
+      setExportError(true);
     } finally {
       setExporting(false);
     }
@@ -211,7 +206,7 @@ export function DashboardScreen() {
           </div>
 
           <h2 className="font-editorial mt-6 text-2xl tracking-tight text-white">
-            Pulling market intelligence
+            Preparing your analysis
           </h2>
           <p className="mt-1.5 text-xs text-zinc-400">
             {companyName} {ticker ? `(${ticker})` : ""}
@@ -335,18 +330,17 @@ export function DashboardScreen() {
             </button>
           ))}
         </div>
+        <details className="finova-card rounded-2xl p-4 text-sm text-zinc-300">
+          <summary className="cursor-pointer font-semibold">Optional guardrail{draftUserConstraint.trim() && <span className="ml-2 text-xs font-normal text-zinc-400">{draftUserConstraint}</span>}</summary>
+          <label className="mt-3 block text-xs text-zinc-400">What must the revised strategy preserve?
+            <input className="mt-2 block w-full rounded-lg border border-white/15 bg-black px-3 py-2 text-sm" maxLength={500}
+              placeholder="e.g. Keep the free tier available" value={draftUserConstraint}
+              onChange={(event) => setDraftForm({ draftUserConstraint: event.target.value })} />
+          </label>
+        </details>
       </div>
     );
   }
-
-  // Working step index derived quietly from incoming real state
-  const workingStep = variants.length > 0 ? 3 : reactions.length > 0 ? 2 : companyProfile ? 1 : 0;
-  const WORKING_MILESTONES = [
-    "Reviewing company & market profile",
-    "Modeling audience reactions",
-    "Evaluating pricing trade-offs",
-    "Finalizing executive recommendation",
-  ];
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -357,6 +351,9 @@ export function DashboardScreen() {
             <span className="rounded-full border border-white/15 bg-black px-2.5 py-0.5 text-[10px] font-medium tracking-wider text-zinc-300 uppercase">
               {MODE_LABEL[mode]}
             </span>
+            {runId && <span className="rounded-full border border-sky-500/40 px-2.5 py-0.5 text-[10px] text-sky-200">
+              FastAPI agent review
+            </span>}
           </div>
           <div className="mt-3 flex items-center gap-3.5">
             <CompanyLogo companyName={companyName} ticker={ticker} logoUrl={logoUrl} size="lg" />
@@ -365,6 +362,7 @@ export function DashboardScreen() {
                 {companyName} {ticker ? <span className="font-mono text-lg text-zinc-400">({ticker})</span> : ""}
               </h2>
               <p className="mt-0.5 line-clamp-2 max-w-3xl text-xs text-zinc-400">{scenarioText}</p>
+              {isAnthropic && <p className="mt-1 text-xs text-amber-200">Hypothetical scenario, not an Anthropic plan.</p>}
             </div>
           </div>
         </div>
@@ -382,7 +380,7 @@ export function DashboardScreen() {
             Edit and re-run
           </button>
 
-          {status === "completed" && runId && (
+          {status === "completed" && runId && displayWinner && (
             <button
               type="button"
               disabled={exporting}
@@ -395,6 +393,7 @@ export function DashboardScreen() {
           )}
         </div>
       </div>
+      {exportError && <p role="alert" className="text-xs text-rose-300">The report export was unavailable. Please try again.</p>}
 
       {/* Waking up server state */}
       {status === "waking" && (
@@ -406,7 +405,7 @@ export function DashboardScreen() {
             <RefreshCw className="mt-0.5 h-5 w-5 shrink-0 animate-spin text-zinc-200" />
             <div>
               <h3 className="text-sm font-semibold text-white">
-                Preparing analysis engine… ({wakeupSeconds}s)
+                Waking up the analysis server… ({wakeupSeconds}s)
               </h3>
               <p className="mt-1 text-xs text-zinc-400">
                 Connecting to compute workspace. Analysis will begin automatically once ready.
@@ -485,7 +484,7 @@ export function DashboardScreen() {
                 <p className="text-xs text-zinc-400">
                   {personas.length > 0
                     ? `${personas.length} market profiles modeled · ${reactions.length} responses gathered`
-                    : "Evaluating market benchmarks and segment dynamics"}
+                    : "Waiting for results from the agent pipeline."}
                 </p>
               </div>
             </div>
@@ -495,53 +494,14 @@ export function DashboardScreen() {
             <div className="animate-progress-slide h-full w-1/2 rounded-full bg-gradient-to-r from-transparent via-emerald-400 to-transparent" />
           </div>
 
-          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-            {WORKING_MILESTONES.map((step, idx) => {
-              const done = workingStep > idx;
-              const active = workingStep === idx;
-              return (
-                <div
-                  key={step}
-                  className={`flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs transition ${
-                    done
-                      ? "border-emerald-500/30 bg-emerald-500/5 text-zinc-100"
-                      : active
-                        ? "border-white/25 bg-white/5 text-white"
-                        : "border-white/5 bg-black/50 text-zinc-500"
-                  }`}
-                >
-                  {done ? (
-                    <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                  ) : (
-                    <span className={`h-2 w-2 shrink-0 rounded-full ${active ? "animate-pulse bg-white" : "bg-zinc-700"}`} />
-                  )}
-                  <span>{step}</span>
-                </div>
-              );
-            })}
-          </div>
         </section>
       )}
-
-      {/* Results Summary */}
-      {status === "completed" && displayWinner && (
-        <div className="space-y-5">
-          <VerdictPanel />
-
-          <section data-testid="winning-strategy-card" className="metallic-surface space-y-2.5 rounded-2xl p-6">
-            <span className="inline-flex rounded-full bg-emerald-400/15 px-2.5 py-0.5 text-[10px] font-semibold tracking-wider text-emerald-300 uppercase">
-              Recommended Strategy
-            </span>
-            <h3 className="font-editorial text-xl text-white sm:text-2xl">{displayWinner.label}</h3>
-            <p className="text-sm leading-relaxed text-zinc-200">{displayWinner.strategy_text}</p>
-          </section>
-        </div>
-      )}
+      {(status === "running" || (status === "failed" && runId)) && <TabAgentTrace />}
 
       {/* Result Tabs */}
-      {(status === "running" || status === "completed") && (
+      {status === "completed" && (
         <>
-          <div className="flex flex-wrap gap-2 border-b border-white/10 pb-4">
+          <nav aria-label="Report sections" className="flex gap-2 overflow-x-auto border-b border-white/10 pb-4">
             {TABS.map((t) => {
               const Icon = t.icon;
               const active = activeTab === t.id;
@@ -549,8 +509,9 @@ export function DashboardScreen() {
                 <button
                   key={t.id}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => setActiveTab(t.id)}
-                  className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-medium transition ${
+                  className={`inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-xs font-medium transition ${
                     active
                       ? "bg-white text-black"
                       : "border border-white/10 bg-black text-zinc-400 hover:border-white/30 hover:text-white"
@@ -561,16 +522,32 @@ export function DashboardScreen() {
                 </button>
               );
             })}
-          </div>
+          </nav>
 
           <div>
+            {activeTab === "overview" && displayWinner && (
+              <div className="space-y-5">
+                <VerdictPanel />
+                <section data-testid="winning-strategy-card" className="metallic-surface space-y-2.5 rounded-2xl p-6">
+                  <span className="inline-flex rounded-full border border-sky-400/30 bg-sky-500/10 px-2.5 py-0.5 text-[10px] font-semibold tracking-wider text-sky-200 uppercase">
+                    Selected Strategy
+                  </span>
+                  <h3 className="font-editorial text-xl text-white sm:text-2xl">{displayWinner.label}</h3>
+                  <p className="text-sm leading-relaxed text-zinc-200">{displayWinner.strategy_text}</p>
+                </section>
+              </div>
+            )}
             {activeTab === "intel" && <TabIntel />}
             {activeTab === "landscape" && <TabLandscape />}
             {activeTab === "panels" && <TabPanels />}
             {activeTab === "metrics" && <TabMetrics />}
             {activeTab === "analysis" && <TabDeepAnalysis />}
             {activeTab === "compare" && <TabCompare />}
+            {activeTab === "evidence" && <TabEvidenceTrail />}
+            {activeTab === "trace" && <TabAgentTrace />}
+            {activeTab === "overview" && !displayWinner && <p className="finova-card rounded-2xl p-6 text-sm text-zinc-400">The run ended before scoring a strategy. Review the Agent Trace or try again.</p>}
           </div>
+          {displayWinner && <PilotPlan plan={compare?.pilot_plan} />}
         </>
       )}
     </div>

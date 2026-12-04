@@ -208,7 +208,20 @@ class ConfirmationResult(BaseModel):
     round0_mean: float
     winner_mean: float
     confirmed_delta: float
+    repeat_delta: float | None = None
     confirmed: bool
+
+
+class RecordedObjection(BaseModel):
+    persona_id: str
+    panel_type: PanelType
+    archetype_name: str
+    quote: str
+
+
+class RevisionEvidence(BaseModel):
+    source_variant_id: str
+    objection: RecordedObjection | None = None
 
 
 class StrategyVariant(BaseModel):
@@ -228,6 +241,7 @@ class StrategyVariant(BaseModel):
     investor_metrics: PanelMetrics | None = None
     alignment: AlignmentScore | None = None
     themes: list[ThemeCluster] = Field(default_factory=list)
+    revision_evidence: RevisionEvidence | None = None
     is_winner: bool = False
 
 
@@ -237,6 +251,7 @@ class ProposedStrategyVariant(BaseModel):
     label: str
     strategy_text: str
     rationale: str = ""
+    objection_id: str = ""
 
 
 class StrategyProposals(BaseModel):

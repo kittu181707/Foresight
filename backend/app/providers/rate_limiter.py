@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import random
+import re
 import time
 from typing import Awaitable, Callable, TypeVar
 
@@ -25,7 +27,7 @@ class NonRetryableLLMError(RuntimeError):
 
 
 class AsyncTokenBucket:
-    """Thread/async-safe token-bucket rate limiter per provider."""
+    """Token bucket shared by tasks on one event loop."""
 
     def __init__(self, rate_per_minute: int, capacity: int | None = None) -> None:
         self.rate_per_sec = max(rate_per_minute, 1) / 60.0
@@ -75,35 +77,82 @@ def extract_status_code(exc: Exception) -> int | None:
     return None
 
 
-def extract_retry_after_seconds(exc: Exception, cap_seconds: float = 10.0) -> float | None:
-    """Extract Retry-After seconds from response headers if present, capped at `cap_seconds`."""
-    resp = getattr(exc, "response", None)
-    headers = getattr(resp, "headers", None) if resp is not None else getattr(exc, "headers", None)
-    if not headers:
-        return None
-    raw = headers.get("retry-after") or headers.get("Retry-After")
-    if raw is None:
-        return None
-    try:
-        return min(cap_seconds, max(0.0, float(raw)))
-    except (TypeError, ValueError):
-        return None
+def _error_payload(exc: Exception) -> dict:
+    body = getattr(exc, "body", None) or getattr(exc, "response_json", None) or getattr(exc, "details", None)
+    if not isinstance(body, dict):
+        response = getattr(exc, "response", None)
+        if isinstance(response, httpx.Response):
+            try:
+                body = response.json()
+            except (ValueError, httpx.ResponseNotRead):
+                pass
+    error = body.get("error", body) if isinstance(body, dict) else {}
+    return error if isinstance(error, dict) else {}
+
+
+def _error_details(exc: Exception) -> list[dict]:
+    details = _error_payload(exc).get("details")
+    return [detail for detail in details if isinstance(detail, dict)] if isinstance(details, list) else []
 
 
 def is_rate_limit_error(exc: Exception) -> bool:
-    """Detect 429 / quota errors via exception type or status_code (never message substrings)."""
-    if isinstance(exc, GroqRateLimitError):
+    """Recognize rate limits from status and structured codes, never from exception prose."""
+    status = extract_status_code(exc)
+    if status is not None and status >= 500:
+        return False
+    if isinstance(exc, GroqRateLimitError) or status == 429:
         return True
-    if extract_status_code(exc) == 429:
+    if type(exc).__name__ in ("RateLimitError", "ResourceExhausted", "TooManyRequestsError", "QuotaExceeded", "QuotaExhausted"):
         return True
-    return type(exc).__name__ in ("RateLimitError", "ResourceExhausted", "TooManyRequestsError")
+    error = _error_payload(exc)
+    quota_codes = {"RESOURCE_EXHAUSTED", "QUOTA_EXHAUSTED", "QUOTA_EXCEEDED", "INSUFFICIENT_QUOTA", "RATE_LIMIT_EXCEEDED"}
+    codes = [getattr(exc, "status", None), getattr(exc, "code", None), *(error.get(key) for key in ("code", "status", "type"))]
+    return any(isinstance(code, str) and code.upper().replace("-", "_") in quota_codes for code in codes)
+
+
+def _quota_period(exc: Exception) -> str | None:
+    periods = set()
+    for detail in _error_details(exc):
+        violations = detail.get("violations")
+        if not isinstance(violations, list):
+            continue
+        for violation in violations:
+            if not isinstance(violation, dict):
+                continue
+            for name in ("quotaId", "quotaMetric", "quota_id", "quota_metric"):
+                metric = re.sub(r"[^a-z]", "", str(violation.get(name, "")).lower())
+                if "perday" in metric or "daily" in metric:
+                    periods.add("daily_quota")
+                elif "perminute" in metric or "permin" in metric:
+                    periods.add("minute_rate_limit")
+    if "daily_quota" in periods:
+        return "daily_quota"
+    return "minute_rate_limit" if "minute_rate_limit" in periods else None
+
+
+def _retry_delay(exc: Exception) -> float | None:
+    """Decode Google RetryInfo's protobuf duration, such as '12.250s'."""
+    for detail in _error_details(exc):
+        raw = detail.get("retryDelay", detail.get("retry_delay"))
+        try:
+            if isinstance(raw, dict):
+                seconds = float(raw.get("seconds", 0)) + float(raw.get("nanos", 0)) / 1e9
+            else:
+                seconds = float(str(raw).removesuffix("s"))
+            if math.isfinite(seconds) and seconds >= 0:
+                return seconds
+        except (ValueError, TypeError):
+            continue
+    return None
 
 
 def classify_llm_error(exc: Exception) -> str:
     """Classify an LLM failure into standardized telemetry categories."""
-    if is_rate_limit_error(exc):
-        return "rate_limit"
     status = extract_status_code(exc)
+    if status in (500, 503):
+        return "overload"
+    if is_rate_limit_error(exc):
+        return (_quota_period(exc) if status == 429 else None) or "rate_limit"
     if isinstance(exc, (asyncio.TimeoutError, TimeoutError, httpx.TimeoutException)) or status in (408, 504):
         return "timeout"
     msg_low = str(exc).lower()
@@ -148,6 +197,7 @@ async def retry_with_backoff(
     timeout_sec: float = 25.0,
     total_timeout_sec: float | None = None,
     deadline: float | None = None,
+    retry_minute_limits: bool = False,
 ) -> T:
     """Retry transient errors within an enforced overall deadline (attempts + backoff sleeps included)."""
     eff_deadline = deadline
@@ -155,7 +205,7 @@ async def retry_with_backoff(
         eff_deadline = time.monotonic() + total_timeout_sec
 
     last_exc: Exception | None = None
-    for attempt in range(max_retries):
+    for attempt in range(max_retries + 1):
         attempt_timeout = timeout_sec
         if eff_deadline is not None:
             rem = eff_deadline - time.monotonic()
@@ -167,16 +217,20 @@ async def retry_with_backoff(
             return await asyncio.wait_for(coro_factory(), timeout=attempt_timeout)
         except Exception as exc:
             last_exc = exc
-            if is_permanent_error(exc) or is_rate_limit_error(exc) or attempt == max_retries - 1:
+            kind = classify_llm_error(exc)
+            if is_permanent_error(exc) or attempt == max_retries:
                 break
-            delay = base_delay * (2**attempt) + random.uniform(0.0, base_delay * 0.5)
-            if eff_deadline is not None:
-                rem_after = eff_deadline - time.monotonic()
-                if rem_after <= 0.05:
-                    break
-                delay = min(delay, rem_after - 0.02)
-                if delay <= 0.0:
-                    break
+            if kind in ("daily_quota", "rate_limit") or (kind == "minute_rate_limit" and not retry_minute_limits):
+                break
+            if kind == "minute_rate_limit":
+                advertised = _retry_delay(exc)
+                delay = (advertised if advertised is not None else 2**attempt) + random.uniform(0.05, 0.5)
+            elif kind == "overload":
+                delay = 2**attempt
+            else:
+                delay = base_delay * (2**attempt) + random.uniform(0.0, base_delay * 0.5)
+            if eff_deadline is not None and time.monotonic() + delay >= eff_deadline:
+                break  # Don't retry earlier than the provider instructed, or overrun the budget.
             await asyncio.sleep(delay)
     assert last_exc is not None
     raise last_exc

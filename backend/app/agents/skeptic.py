@@ -8,7 +8,7 @@ from typing import Any, Awaitable, Callable
 
 from app.config import get_settings
 from app.providers.budget import BudgetExceeded
-from app.providers.llm import LLMRouter
+from app.providers.llm import DailyQuotaReached, LLMRouter
 from app.schemas import FinancialBaseline, PanelType, PersonaReaction, SkepticCritique
 
 
@@ -160,7 +160,7 @@ async def audit_reactions(
                 )
             critique.audit_mode = "rules_plus_llm"
             critique.summary = f"[{panel_type or 'panel'}] Passed rules + LLM Skeptic audit."
-        except BudgetExceeded:
+        except (BudgetExceeded, DailyQuotaReached):
             raise
         except Exception as exc:
             err_type = type(exc).__name__

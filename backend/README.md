@@ -22,7 +22,7 @@ pytest tests/ -v
 
 ## Running the Live Smoke Test (`ANT` / Anthropic)
 
-Requires at least one real key (`GEMINI_API_KEY` and/or `GROQ_API_KEY`) in `backend/.env` or your shell environment. Runs a real dual-lens simulation against ticker `ANT` (Anthropic, Nasdaq IPO Nov 19, 2026) with no mocks, saving a report under `evals/results/` (gitignored) and `evals/reports/smoke_ant.json`:
+For Gemini, set `GEMINI_DEV_API_KEY` from a **different Google Cloud project** than production. `GROQ_API_KEY` enables optional fallback and is the only key required with `--provider groq`. The script forces development mode. It runs a live dual-lens simulation for the hypothetical `ANT` case and saves reports under `evals/results/` (gitignored) and `evals/reports/`:
 
 ```bash
 # Windows PowerShell
@@ -32,7 +32,7 @@ Requires at least one real key (`GEMINI_API_KEY` and/or `GROQ_API_KEY`) in `back
 python scripts/smoke_live.py
 ```
 
-The script exits non-zero if the simulation fails and prints wall-clock time, provider call/token usage, 429/failover counts, variant coverage, Skeptic audit outcomes, confirmation status, paired delta + 95% CI, constraint status, and final verdict.
+The script exits non-zero if the simulation fails and prints wall-clock time, provider call/token usage, 429/failover counts, variant coverage, Skeptic audit outcomes, confirmation status, paired delta + 95% CI, constraint status, and final verdict. For a no-network request breakdown, see [Gemini pacing and quotas](docs/DEPLOYMENT.md#gemini-pacing-and-quotas).
 
 ## Documentation & Deployment
 

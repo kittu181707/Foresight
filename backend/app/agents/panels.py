@@ -7,7 +7,7 @@ import random
 from typing import Any, Awaitable, Callable
 
 from app.providers.budget import BudgetExceeded
-from app.providers.llm import LLMRouter
+from app.providers.llm import DailyQuotaReached, LLMRouter
 from app.schemas import (
     AgentStepRecord,
     CompanyProfile,
@@ -139,7 +139,7 @@ async def simulate_panel_batches(
     results = await asyncio.gather(*[_run_batch(b) for b in batches], return_exceptions=True)
 
     for res in results:
-        if isinstance(res, BudgetExceeded):
+        if isinstance(res, (BudgetExceeded, DailyQuotaReached)):
             raise res
 
     reactions: list[PersonaReaction] = []
@@ -174,7 +174,7 @@ async def simulate_panel_batches(
         sub_batches = [failed_batch[i : i + 4] for i in range(0, len(failed_batch), 4)]
         sub_results = await asyncio.gather(*[_run_batch(sb, retry_attempt=True) for sb in sub_batches], return_exceptions=True)
         for sres in sub_results:
-            if isinstance(sres, BudgetExceeded):
+            if isinstance(sres, (BudgetExceeded, DailyQuotaReached)):
                 raise sres
         batch_had_failure = False
         for sres in sub_results:
@@ -223,7 +223,7 @@ async def simulate_panel_batches(
                         "message": f"{len(still_missing)} persona(s) still missing after targeted retry; proceeding with {len(reactions)}/{len(panel_personas)} coverage.",
                     },
                 )
-        except BudgetExceeded:
+        except (BudgetExceeded, DailyQuotaReached):
             raise
         except Exception:
             pass

@@ -5,6 +5,13 @@ import { CompanySymbolInput } from "./CompanySymbolInput";
 import { LandingLogoRails } from "./LandingLogoRails";
 import { MarketMirrorLogo } from "./MarketMirrorLogo";
 
+const anthropicExample = {
+  company: "Anthropic",
+  ticker: "ANT",
+  decision: "Hypothetical scenario, not an Anthropic plan: raise Claude Pro from $20 to $35 per month and reserve flagship Opus access for Enterprise.",
+  constraint: "Keep the free tier available.",
+};
+
 export function LandingScreen() {
   const draftCompanyName = useMarketMirrorStore((s) => s.draftCompanyName);
   const draftTicker = useMarketMirrorStore((s) => s.draftTicker);
@@ -47,13 +54,23 @@ export function LandingScreen() {
     });
   };
 
+  function loadExample() {
+    setDraftForm({
+      draftCompanyName: anthropicExample.company,
+      draftTicker: anthropicExample.ticker,
+      draftLogoUrl: "",
+      draftScenarioText: anthropicExample.decision,
+      draftUserConstraint: anthropicExample.constraint,
+    });
+  }
+
   return (
     <div className="landing-screen">
       <LandingLogoRails />
       <div className="landing-content">
         <section className="text-center">
           <div className="landing-brand" data-testid="landing-brand">
-            <MarketMirrorLogo className="landing-brand-mark" animateCandles />
+            <MarketMirrorLogo className="landing-brand-mark" />
             <span className="landing-wordmark">Market Mirror</span>
           </div>
           <h1 className="landing-title font-editorial">
@@ -116,7 +133,9 @@ export function LandingScreen() {
           </div>
 
           <div className="landing-form-footer">
-            <span className="landing-form-note">NASDAQ · NYSE · NSE · BSE</span>
+            <button type="button" onClick={loadExample} className="text-left text-xs font-medium text-zinc-300 underline decoration-white/35 underline-offset-4 hover:text-white">
+              Try the Anthropic example
+            </button>
             <button
               type="submit"
               disabled={!companyName.trim() || !scenarioText.trim()}

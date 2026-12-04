@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
-import { setApiBase } from "../api/client";
+import { setApiBase, waitForServerWakeup } from "../api/client";
+import { cancelActiveRunConnection, runLiveSimulation } from "../api/liveRunner";
 import { useMarketMirrorStore } from "../store/useMarketMirrorStore";
 import type { CompareResponse, StrategyVariant } from "../types/api";
 
@@ -324,7 +325,8 @@ describe("Market Mirror Live-Only Frontend", () => {
       draftOptimizeFor: "balanced",
     });
     useMarketMirrorStore.getState().resetToLanding();
-    useMarketMirrorStore.getState().setBYOKKeys("", "", "");
+    useMarketMirrorStore.getState().setBYOKKeys("", "");
+    useMarketMirrorStore.getState().setSettingsModalOpen(false);
     vi.stubGlobal("fetch", async (url: string) => {
       const u = String(url);
       if (u.endsWith("/api/health")) {
@@ -332,7 +334,7 @@ describe("Market Mirror Live-Only Frontend", () => {
           ok: true,
           status: 200,
           headers: new Headers({ "content-type": "application/json" }),
-          json: async () => ({ status: "ok" }),
+          json: async () => ({ status: "ok", service: "market-mirror" }),
         } as Response;
       }
       if (u.includes("/api/symbols")) {
@@ -425,6 +427,19 @@ describe("Market Mirror Live-Only Frontend", () => {
     expect(left).toHaveLength(25);
     expect(right).toHaveLength(25);
     expect(new Set([...left, ...right]).size).toBe(50);
+    expect(container.querySelectorAll('.landing-rail-group:first-child [data-market="US"]')).toHaveLength(40);
+    expect(container.querySelectorAll('.landing-rail-group:first-child [data-market="IN"]')).toHaveLength(10);
+  });
+
+  it("opens Backend & Keys for the daily free quota message", () => {
+    const store = useMarketMirrorStore.getState();
+    store.setScreen("analysis");
+    const message = "Daily free quota reached. Add your own key under Backend & Keys or try again tomorrow.";
+    store.setFailed(message);
+    render(<App />);
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Backend & Keys" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Gemini API key · primary")).toBeInTheDocument();
   });
 
   it("renders minimal 2-field Home without Settings/Saved Reports, blinks placeholder only on click in empty field, and flows to perspective selection", async () => {
@@ -546,5 +561,105 @@ describe("Market Mirror Live-Only Frontend", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Margin \(Investors\)/i }));
     expect(screen.getByTestId("objective-pick")).toHaveTextContent("Enterprise Usage Add-On");
+  });
+
+  it("does not headline a recommendation if the displayed interval crosses zero", () => {
+    const { detail, compare } = makeTestReportPayload();
+    compare.deltas.paired_ci_low = -1.5;
+    useMarketMirrorStore.getState().hydrateLoadedRun(detail, compare);
+    render(<App />);
+    expect(screen.getByTestId("headline-verdict")).toHaveTextContent("Inconclusive");
+    expect(screen.getByText(/Netflix run-to-run SD 11.06 points/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Strategy Comparison" }));
+    expect(screen.getByText("Strategy trade-offs")).toBeInTheDocument();
+    expect(screen.getByText(/95% synthetic interval \[-1.50, \+91.20\]/)).toBeInTheDocument();
+  });
+
+  it("loads the hypothetical example without starting a run", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Try the Anthropic example" }));
+    expect(screen.getByRole("combobox", { name: "Company" })).toHaveValue("Anthropic");
+    expect(screen.getByTestId("selected-symbol-badge")).toHaveTextContent("ANT");
+    expect((screen.getByLabelText("Decision") as HTMLTextAreaElement).value).toContain("not an Anthropic plan");
+    expect(useMarketMirrorStore.getState().draftUserConstraint).toBe("Keep the free tier available.");
+    expect(useMarketMirrorStore.getState().status).toBe("idle");
+  });
+
+  it("waits for the FastAPI health response instead of accepting the old Vercel response", async () => {
+    const responses = [
+      Response.json({ status: "ok", runtime: "vercel-serverless" }),
+      new Response("Waking up", { status: 503 }),
+      Response.json({ status: "ok", service: "market-mirror" }),
+    ];
+    const fetchHealth = vi.fn(async () => responses.shift());
+    vi.stubGlobal("fetch", fetchHealth);
+    const tick = vi.fn();
+    expect(await waitForServerWakeup({ baseOverride: "https://test.example", maxWaitMs: 500, pollIntervalMs: 1, onTick: tick })).toEqual({ ready: true });
+    expect(fetchHealth).toHaveBeenCalledTimes(3);
+    expect(tick).toHaveBeenCalledTimes(3);
+  });
+
+  it("shows the wake-up state after a cold response and starts the run once FastAPI is ready", async () => {
+    const base = "https://test.example";
+    setApiBase(base);
+    const fetchBackend = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(new Response("Waking up", { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ status: "ok", service: "market-mirror" }))
+      .mockResolvedValueOnce(Response.json({ run_id: "warmed-run", status: "running", stream_url: "/api/runs/warmed-run/stream" }));
+    const FakeEventSource = vi.fn(function (url: string) {
+      return { url, addEventListener: vi.fn(), close: vi.fn() };
+    });
+    vi.stubGlobal("fetch", fetchBackend);
+    vi.stubGlobal("EventSource", FakeEventSource);
+    vi.useFakeTimers();
+
+    try {
+      render(<App />);
+      let pending: Promise<void> | undefined;
+      await act(async () => {
+        pending = runLiveSimulation({
+          company_name: "Anthropic", ticker: "ANT", mode: "dual",
+          scenario_text: "Hypothetically raise Claude Pro from $20 to $35 and reserve Opus for Enterprise.",
+          user_constraint: "Keep the free tier available.", population_size: 16, max_rounds: 2,
+          use_skeptic: true, blind_personas: true,
+        });
+      });
+      expect(screen.getByTestId("waking-server-panel")).toBeInTheDocument();
+      expect(fetchBackend).toHaveBeenCalledTimes(1);
+      expect(FakeEventSource).not.toHaveBeenCalled();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2500);
+        await pending;
+      });
+
+      expect(fetchBackend.mock.calls.map(([url, init]) => [url, init?.method ?? "GET"])).toEqual([
+        [`${base}/api/health`, "GET"], [`${base}/api/health`, "GET"], [`${base}/api/runs`, "POST"],
+      ]);
+      expect(FakeEventSource).toHaveBeenCalledWith(`${base}/api/runs/warmed-run/stream`);
+      expect(screen.getByTestId("working-analysis-panel")).toBeInTheDocument();
+      expect(screen.queryByTestId("waking-server-panel")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("run-failure-panel")).not.toBeInTheDocument();
+    } finally {
+      cancelActiveRunConnection();
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows the saved pilot and reports repeat evidence only for the repeated strategy", () => {
+    const { detail, compare } = makeTestReportPayload();
+    compare.pilot_plan = {
+      strategy_label: compare.winner.label, cohort: "Existing customers on the Starter plan",
+      metrics: ["14-day retention", "Upgrade rate", "Contribution margin"],
+      stop_rule: "Pause if retention falls by 2 percentage points.", basis: null, sample_size: 8,
+    };
+    useMarketMirrorStore.getState().hydrateLoadedRun(detail, compare);
+    render(<App />);
+    expect(screen.getByRole("heading", { name: "Pilot Plan" })).toBeInTheDocument();
+    expect(screen.getByText("Suggested pilot — hypothesis.")).toBeInTheDocument();
+    expect(screen.getByText(/Pause if retention falls/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Evidence Trail" }));
+    expect(screen.getByText(/Passed against the original/)).toBeInTheDocument();
+    expect(screen.getByText(/Not repeated/)).toBeInTheDocument();
   });
 });
