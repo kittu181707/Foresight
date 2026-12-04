@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Building2, Search, X } from "lucide-react";
-import { normalizeSymbolQuery, rankSymbolMatches } from "../../shared/companySymbols.js";
+import { listingKey, listingTicker, normalizeSymbolQuery, rankSymbolMatches } from "../../shared/companySymbols.js";
 import { searchSymbols } from "../api/client";
 import type { SymbolMatch } from "../types/api";
 import { CompanyLogo } from "./CompanyLogo";
@@ -37,7 +37,7 @@ export function CompanySymbolInput({
   const matches = showSuggestions ? rankSymbolMatches(query, settled ? liveResults.matches : []) : [];
   const highlightedMatch = matches[highlightIdx] ?? matches[0];
   const listId = `${id}-suggestions`;
-  const optionId = (match: SymbolMatch) => `${listId}-${match.symbol}`;
+  const optionId = (match: SymbolMatch) => `${listId}-${listingKey(match)}`;
 
   useLayoutEffect(() => {
     if (!showSuggestions) return;
@@ -83,7 +83,7 @@ export function CompanySymbolInput({
   }, [query, showSuggestions]);
 
   const selectMatch = (m: SymbolMatch) => {
-    onChange(m.name, m.symbol, m.logo_url || "");
+    onChange(m.name, listingTicker(m), m.logo_url || "");
     setOpen(false);
   };
 
@@ -154,7 +154,7 @@ export function CompanySymbolInput({
               setOpen(val.trim().length >= 1);
             }}
             onKeyDown={handleKeyDown}
-            placeholder={focused ? "" : "e.g. Apple or AAPL"}
+            placeholder={focused ? "" : "e.g. Apple or Reliance"}
             className={`landing-company-control w-full bg-transparent px-3 text-white placeholder:text-zinc-500 focus:outline-none ${
               !companyName && focused ? "caret-transparent" : ""
             }`}
@@ -202,7 +202,7 @@ export function CompanySymbolInput({
                 }`}
               >
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <CompanyLogo companyName={m.name} ticker={m.symbol} logoUrl={m.logo_url} size="sm" />
+                  <CompanyLogo companyName={m.name} ticker={listingTicker(m)} logoUrl={m.logo_url} size="sm" />
                   <div className="min-w-0">
                     <div className="truncate text-xs font-medium text-white">{m.name}</div>
                     <div className="mt-0.5 text-[10px] tracking-wide text-zinc-500 uppercase">
@@ -219,7 +219,7 @@ export function CompanySymbolInput({
 
           {matches.length === 0 && (
             <div role="status" className="px-3.5 py-2.5 text-xs text-zinc-400">
-              {settled ? "No NASDAQ or NYSE listing found." : "Searching listed companies…"}
+              {settled ? "No listing found on NASDAQ, NYSE, NSE, or BSE." : "Searching listed companies…"}
             </div>
           )}
 

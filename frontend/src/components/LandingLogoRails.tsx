@@ -1,9 +1,10 @@
 import { featuredCompanies } from "../../shared/companySymbols.js";
 
-const rails = [
-  featuredCompanies.filter((_, index) => index % 2 === 0),
-  featuredCompanies.filter((_, index) => index % 2 !== 0),
+const logos = [
+  ...featuredCompanies.filter(({ exchange }) => exchange === "NASDAQ" || exchange === "NYSE").slice(0, 12),
+  ...featuredCompanies.filter(({ exchange }) => exchange === "NSE"),
 ];
+const rails = [logos.filter((_, index) => index % 2 === 0), logos.filter((_, index) => index % 2 !== 0)];
 
 export function LandingLogoRails() {
   return (

@@ -122,8 +122,8 @@ async def run_researcher(
     )
     profile: CompanyProfile = llm_res.data
     profile.is_public = bool(ticker or profile.ticker)
-    if ticker and not profile.ticker:
-        profile.ticker = ticker.split(":")[-1].strip().upper()
+    if ticker:
+        profile.ticker = baseline.ticker or ticker.strip().upper()
 
     combined_citations: list[Citation] = list(web_citations)
     for ch in context_chunks:

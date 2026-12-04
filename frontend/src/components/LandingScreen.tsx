@@ -3,6 +3,7 @@ import { ArrowRight, ListChecks } from "lucide-react";
 import { useMarketMirrorStore } from "../store/useMarketMirrorStore";
 import { CompanySymbolInput } from "./CompanySymbolInput";
 import { LandingLogoRails } from "./LandingLogoRails";
+import { MarketMirrorLogo } from "./MarketMirrorLogo";
 
 export function LandingScreen() {
   const draftCompanyName = useMarketMirrorStore((s) => s.draftCompanyName);
@@ -51,7 +52,10 @@ export function LandingScreen() {
       <LandingLogoRails />
       <div className="landing-content">
         <section className="text-center">
-          <p className="landing-eyebrow">Pricing &amp; strategy intelligence</p>
+          <div className="landing-brand" data-testid="landing-brand">
+            <MarketMirrorLogo className="landing-brand-mark" />
+            <span>Market Mirror</span>
+          </div>
           <h1 className="landing-title font-editorial">
             See both sides<span className="landing-title-break"> of your next move.</span>
           </h1>
@@ -112,7 +116,7 @@ export function LandingScreen() {
           </div>
 
           <div className="landing-form-footer">
-            <span className="landing-form-note">Synthetic panels · decision support</span>
+            <span className="landing-form-note">NASDAQ · NYSE · NSE · BSE</span>
             <button
               type="submit"
               disabled={!companyName.trim() || !scenarioText.trim()}

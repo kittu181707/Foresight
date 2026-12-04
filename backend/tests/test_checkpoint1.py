@@ -341,6 +341,29 @@ async def test_symbols_search_endpoint_uses_live_lookup_and_caches(tmp_path, mon
     ]
 
 
+@pytest.mark.parametrize(("exchange", "suffix"), [("NSE", "NS"), ("BSE", "BO")])
+def test_indian_market_baseline_uses_the_selected_exchange(monkeypatch, exchange, suffix) -> None:
+    from app.tools.market import _fetch_fundamentals_sync
+
+    def fake_ticker(symbol):
+        assert symbol == f"RELIANCE.{suffix}"
+
+        class Ticker:
+            info = {"currency": "INR"}
+
+            def history(self, **kwargs):
+                return pd.DataFrame({"Close": [1340.25]})
+
+        return Ticker()
+
+    monkeypatch.setattr("app.tools.market.yf.Ticker", fake_ticker)
+    baseline = _fetch_fundamentals_sync(f"{exchange}:RELIANCE")
+    assert baseline.ticker == f"{exchange}:RELIANCE"
+    assert baseline.currency == "INR"
+    assert baseline.current_price == 1340.25
+    assert baseline.data_citations[0].url.endswith(f"/RELIANCE.{suffix}")
+
+
 @pytest.mark.asyncio
 async def test_session_history_isolation_and_health_head(tmp_path, monkeypatch) -> None:
     import asyncio

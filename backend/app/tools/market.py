@@ -16,6 +16,20 @@ from app.schemas import Citation, FinancialBaseline, PeerMultiple
 
 logger = logging.getLogger(__name__)
 
+SUPPORTED_EXCHANGES = ("NASDAQ", "NYSE", "NSE", "BSE")
+_INDIAN_SUFFIXES = {"NSE": ".NS", "BSE": ".BO"}
+
+
+def _split_market_symbol(value: str) -> tuple[str | None, str]:
+    clean = " ".join(value.upper().split())
+    prefix, separator, symbol = clean.partition(":")
+    if separator and prefix.strip() in SUPPORTED_EXCHANGES:
+        return prefix.strip(), symbol.strip()
+    for exchange, suffix in _INDIAN_SUFFIXES.items():
+        if clean.endswith(suffix):
+            return exchange, clean.removesuffix(suffix)
+    return None, clean
+
 # Default sector peers for instant fallback if yfinance sector lookup is sparse
 DEFAULT_SECTOR_PEERS: dict[str, list[str]] = {
     "Communication Services": ["NFLX", "DIS", "SPOT", "META", "GOOGL"],
@@ -93,7 +107,9 @@ def _safe_float(val: Any) -> float | None:
 
 
 def _fetch_fundamentals_sync(ticker: str, as_of_date: str | None = None) -> FinancialBaseline:
-    clean_ticker = ticker.split(":")[-1].strip().upper()
+    exchange, symbol = _split_market_symbol(ticker)
+    suffix = _INDIAN_SUFFIXES.get(exchange or "")
+    clean_ticker = f"{symbol}{suffix}" if suffix else ticker.split(":")[-1].strip().upper()
     yf_obj = yf.Ticker(clean_ticker)
 
     info: dict[str, Any] = {}
@@ -145,9 +161,9 @@ def _fetch_fundamentals_sync(ticker: str, as_of_date: str | None = None) -> Fina
     ]
 
     return FinancialBaseline(
-        ticker=clean_ticker,
+        ticker=f"{exchange}:{symbol}" if suffix else clean_ticker,
         as_of_date=as_of_date,
-        currency=str(info.get("currency") or "USD"),
+        currency=str(info.get("currency") or ("INR" if suffix else "USD")),
         current_price=current_price,
         market_cap=None if is_backtest else _safe_float(info.get("marketCap")),
         pe_ratio=None if is_backtest else _safe_float(info.get("trailingPE")),
@@ -173,6 +189,9 @@ async def fetch_fundamentals(ticker: str, as_of_date: str | None = None) -> Fina
 
 
 def _fetch_peer_multiples_sync(ticker: str, sector: str = "", limit: int = 3) -> list[PeerMultiple]:
+    exchange, _ = _split_market_symbol(ticker)
+    if exchange in _INDIAN_SUFFIXES:
+        return []  # The default sector lists are US-only.
     clean_ticker = ticker.split(":")[-1].strip().upper()
     candidates = [t for t in DEFAULT_SECTOR_PEERS.get(sector, ["MSFT", "AAPL", "GOOGL", "NFLX"]) if t != clean_ticker]
     peers: list[PeerMultiple] = []
@@ -200,17 +219,20 @@ async def fetch_peer_multiples(ticker: str, sector: str = "", limit: int = 3) ->
 
 
 async def _search_tradingview_symbols(client: httpx.AsyncClient, q: str, limit: int) -> list[dict[str, str]]:
-    """Query TradingView symbol search v3 and return NASDAQ/NYSE equities with official SVG logos."""
+    """Return US and Indian equities from TradingView with exchange and logo."""
+    exchange, text = _split_market_symbol(q)
+    exchanges = (exchange,) if exchange else SUPPORTED_EXCHANGES
+    if not text:
+        return []
     resp = await client.get(
         "https://symbol-search.tradingview.com/symbol_search/v3/",
         params={
-            "text": q,
+            "text": text,
             "hl": "1",
-            "exchange": "NASDAQ,NYSE",
+            "exchange": ",".join(exchanges),
             "lang": "en",
             "search_type": "stocks",
             "domain": "production",
-            "sort_by_country": "US",
         },
         headers={
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
@@ -226,7 +248,7 @@ async def _search_tradingview_symbols(client: httpx.AsyncClient, q: str, limit: 
         return []
 
     equities: list[dict[str, str]] = []
-    seen: set[str] = set()
+    seen: set[tuple[str, str]] = set()
     for item in symbols_list:
         if not isinstance(item, dict):
             continue
@@ -234,11 +256,10 @@ async def _search_tradingview_symbols(client: httpx.AsyncClient, q: str, limit: 
         name = re.sub(r"<[^>]+>", "", str(item.get("description") or "")).strip()
         raw_type = str(item.get("type") or "").strip().lower()
         exch = str(item.get("exchange") or "").strip().upper()
-        if not sym or not name or sym in seen:
+        key = (exch, sym)
+        if not sym or not name or raw_type != "stock" or exch not in exchanges or key in seen:
             continue
-        if raw_type != "stock" or exch not in {"NASDAQ", "NYSE"}:
-            continue
-        seen.add(sym)
+        seen.add(key)
         logo_obj = item.get("logo") if isinstance(item.get("logo"), dict) else {}
         logoid = str(item.get("logoid") or logo_obj.get("logoid") or "").strip()
         logo_url = f"https://s3-symbol-logo.tradingview.com/{logoid}--big.svg" if logoid else ""
@@ -255,42 +276,50 @@ async def _search_tradingview_symbols(client: httpx.AsyncClient, q: str, limit: 
 
 
 async def _search_yahoo_symbols(client: httpx.AsyncClient, q: str, limit: int) -> list[dict[str, str]]:
-    """Fallback ticker search via Yahoo Finance filtered to NASDAQ/NYSE equities."""
+    """Fallback search for US and Indian listings via Yahoo Finance."""
+    exchange, text = _split_market_symbol(q)
+    exchanges = (exchange,) if exchange else SUPPORTED_EXCHANGES
+    if not text:
+        return []
     resp = await client.get(
         "https://query2.finance.yahoo.com/v1/finance/search",
-        params={"q": q, "quotesCount": max(limit * 3, 15), "newsCount": 0},
+        params={"q": text, "quotesCount": max(limit * 3, 15), "newsCount": 0},
         headers={"User-Agent": "Mozilla/5.0"},
     )
     if resp.status_code != 200:
         return []
     quotes = (resp.json() or {}).get("quotes") or []
     equities: list[dict[str, str]] = []
-    seen: set[str] = set()
-    exch_map = {"NMS": "NASDAQ", "NGM": "NASDAQ", "NCM": "NASDAQ", "NASDAQ": "NASDAQ", "NYQ": "NYSE", "NYSE": "NYSE"}
+    seen: set[tuple[str, str]] = set()
+    exch_map = {"NMS": "NASDAQ", "NGM": "NASDAQ", "NCM": "NASDAQ", "NYQ": "NYSE", "NSI": "NSE", "BOM": "BSE"}
     for item in quotes:
-        sym = str(item.get("symbol") or "").strip().upper()
+        suffix_exchange, sym = _split_market_symbol(str(item.get("symbol") or ""))
         name = str(item.get("shortname") or item.get("longname") or "").strip()
         qtype = str(item.get("quoteType") or "").strip().upper()
         raw_exch = str(item.get("exchange") or item.get("exchDisp") or "").strip().upper()
-        exch = exch_map.get(raw_exch, "")
-        if not sym or not name or sym in seen or qtype != "EQUITY" or not exch:
+        exch = suffix_exchange or exch_map.get(raw_exch, raw_exch)
+        key = (exch, sym)
+        if not sym or not name or key in seen or qtype != "EQUITY" or exch not in exchanges:
             continue
-        seen.add(sym)
+        seen.add(key)
         equities.append({"symbol": sym, "name": name, "exchange": exch, "type": "EQUITY", "logo_url": ""})
     return equities[:limit]
 
 
 async def search_market_symbols(query: str, limit: int = 6) -> list[dict[str, str]]:
-    """Query live NASDAQ/NYSE company matches and logos from TradingView (with Yahoo fallback)."""
+    """Query NASDAQ, NYSE, NSE and BSE listings from TradingView or Yahoo."""
     q = query.strip()
     if len(q) < 1:
         return []
-    try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            tv_matches = await _search_tradingview_symbols(client, q, limit)
-            if tv_matches:
-                return tv_matches
+    async with httpx.AsyncClient(timeout=2.0) as client:
+        try:
+            matches = await _search_tradingview_symbols(client, q, limit)
+            if matches:
+                return matches
+        except (httpx.HTTPError, ValueError) as exc:
+            logger.debug("TradingView symbol search failed: %s", exc)
+        try:
             return await _search_yahoo_symbols(client, q, limit)
-    except Exception as exc:
-        logger.debug("search_market_symbols error q=%r: %s", q, exc)
-        return []
+        except (httpx.HTTPError, ValueError) as exc:
+            logger.debug("Yahoo symbol search failed: %s", exc)
+            return []

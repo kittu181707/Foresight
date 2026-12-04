@@ -1,9 +1,11 @@
-import { normalizeSymbolQuery, rankSymbolMatches } from "../shared/companySymbols.js";
+import { listingKey, parseSymbolQuery, rankSymbolMatches, supportedExchanges } from "../shared/companySymbols.js";
 
 export default async function handler(req, res) {
   const rawQ = Array.isArray(req.query?.q) ? req.query.q[0] : req.query?.q;
   const rawLimit = Array.isArray(req.query?.limit) ? req.query.limit[0] : req.query?.limit;
-  const q = normalizeSymbolQuery(String(rawQ || ""));
+  const query = String(rawQ || "");
+  const { exchange: requestedExchange, text: q } = parseSymbolQuery(query);
+  const exchanges = requestedExchange ? [requestedExchange] : supportedExchanges;
   const parsedLimit = Number.parseInt(String(rawLimit || "6"), 10);
   const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 10) : 6;
 
@@ -15,18 +17,17 @@ export default async function handler(req, res) {
   const stripHtml = (s) => String(s || "").replace(/<[^>]+>/g, "").trim();
   const respond = (equities, cacheable = false) => {
     if (cacheable) res.setHeader("Cache-Control", "public, max-age=120, s-maxage=3600, stale-while-revalidate=86400");
-    res.status(200).json(rankSymbolMatches(q, equities, limit));
+    res.status(200).json(rankSymbolMatches(query, equities, limit));
   };
 
   try {
     const tvUrl = new URL("https://symbol-search.tradingview.com/symbol_search/v3/");
     tvUrl.searchParams.set("text", q);
     tvUrl.searchParams.set("hl", "1");
-    tvUrl.searchParams.set("exchange", "NASDAQ,NYSE");
+    tvUrl.searchParams.set("exchange", exchanges.join(","));
     tvUrl.searchParams.set("lang", "en");
     tvUrl.searchParams.set("search_type", "stocks");
     tvUrl.searchParams.set("domain", "production");
-    tvUrl.searchParams.set("sort_by_country", "US");
 
     const tvResp = await fetch(tvUrl.toString(), {
       signal: AbortSignal.timeout(1800),
@@ -50,9 +51,9 @@ export default async function handler(req, res) {
         const name = stripHtml(item.description);
         const rawType = String(item.type || "").trim().toLowerCase();
         const exchange = String(item.exchange || "").trim().toUpperCase();
-        if (!symbol || !name || seen.has(symbol)) continue;
-        if (rawType !== "stock" || (exchange !== "NASDAQ" && exchange !== "NYSE")) continue;
-        seen.add(symbol);
+        const key = listingKey({ exchange, symbol });
+        if (!symbol || !name || rawType !== "stock" || !exchanges.includes(exchange) || seen.has(key)) continue;
+        seen.add(key);
         const logoid = String(item.logoid || item.logo?.logoid || "").trim();
         const logo_url = logoid ? `https://s3-symbol-logo.tradingview.com/${logoid}--big.svg` : "";
         equities.push({ symbol, name, exchange, type: "EQUITY", logo_url });
@@ -90,17 +91,23 @@ export default async function handler(req, res) {
       NASDAQ: "NASDAQ",
       NYQ: "NYSE",
       NYSE: "NYSE",
+      NSI: "NSE",
+      NSE: "NSE",
+      BSE: "BSE",
+      BOM: "BSE",
     };
     const equities = [];
     const seen = new Set();
     for (const item of quotes) {
-      const symbol = String(item?.symbol || "").trim().toUpperCase();
+      const yahooSymbol = String(item?.symbol || "").trim().toUpperCase();
       const name = String(item?.shortname || item?.longname || "").trim();
       const qtype = String(item?.quoteType || "").trim().toUpperCase();
       const rawExch = String(item?.exchange || item?.exchDisp || "").trim().toUpperCase();
-      const exchange = exchMap[rawExch] || "";
-      if (!symbol || !name || seen.has(symbol) || qtype !== "EQUITY" || !exchange) continue;
-      seen.add(symbol);
+      const { exchange: suffixExchange, text: symbol } = parseSymbolQuery(yahooSymbol);
+      const exchange = suffixExchange || exchMap[rawExch] || "";
+      const key = listingKey({ exchange, symbol });
+      if (!symbol || !name || qtype !== "EQUITY" || !exchanges.includes(exchange) || seen.has(key)) continue;
+      seen.add(key);
       equities.push({ symbol, name, exchange, type: "EQUITY", logo_url: "" });
     }
     respond(equities, true);

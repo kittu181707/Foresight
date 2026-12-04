@@ -108,7 +108,9 @@ export function TabIntel() {
             <div className="mt-3 space-y-4">
               <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-3">
                 {[
-                  { label: "Price", val: baseline.current_price != null ? `$${baseline.current_price}` : "N/A" },
+                  { label: "Price", val: baseline.current_price != null
+                    ? new Intl.NumberFormat(undefined, { style: "currency", currency: baseline.currency || "USD" }).format(baseline.current_price)
+                    : "N/A" },
                   { label: "Trailing P/E", val: baseline.pe_ratio != null ? baseline.pe_ratio.toFixed(1) : "N/A" },
                   {
                     label: "Gross Margin",

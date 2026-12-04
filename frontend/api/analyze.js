@@ -1,3 +1,5 @@
+import { parseSymbolQuery, yahooTicker } from "../shared/companySymbols.js";
+
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     res.status(405).json({ detail: "Method not allowed" });
@@ -14,6 +16,8 @@ export default async function handler(req, res) {
 
   const companyName = String(body.company_name || "").trim();
   const ticker = body.ticker ? String(body.ticker).trim().toUpperCase() : null;
+  const quoteTicker = ticker ? yahooTicker(ticker) : null;
+  const market = ticker ? parseSymbolQuery(ticker).exchange : null;
   const mode = ["dual", "customer", "investor"].includes(body.mode) ? body.mode : "dual";
   const optimizeFor = ["balanced", "retention", "margin"].includes(body.optimize_for)
     ? body.optimize_for
@@ -162,7 +166,7 @@ export default async function handler(req, res) {
     const baseline = {
       ticker,
       as_of_date: new Date().toISOString().slice(0, 10),
-      currency: "USD",
+      currency: market === "NSE" || market === "BSE" ? "INR" : "USD",
       current_price: null,
       market_cap: null,
       pe_ratio: null,
@@ -185,7 +189,7 @@ export default async function handler(req, res) {
 
     try {
       const searchUrl = `https://query2.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(
-        ticker || companyName
+        quoteTicker || companyName
       )}&quotesCount=3&newsCount=4`;
       const sResp = await fetch(searchUrl, { headers: { "User-Agent": "Mozilla/5.0" } });
       if (sResp.ok) {
@@ -206,10 +210,10 @@ export default async function handler(req, res) {
       // Ignore optional news lookup failures
     }
 
-    if (ticker) {
+    if (quoteTicker) {
       try {
         const chartUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
-          ticker
+          quoteTicker
         )}?range=1y&interval=1d`;
         const cResp = await fetch(chartUrl, { headers: { "User-Agent": "Mozilla/5.0" } });
         if (cResp.ok) {
@@ -226,7 +230,7 @@ export default async function handler(req, res) {
               const prev = closes[closes.length - 1 - daysBack];
               return prev > 0 ? Number((((cur - prev) / prev) * 100).toFixed(2)) : null;
             };
-            baseline.currency = String(meta.currency || "USD");
+            baseline.currency = String(meta.currency || baseline.currency);
             baseline.current_price = Number(cur.toFixed(2));
             baseline.history_days = closes.length;
             baseline.is_short_history = closes.length < 30;
@@ -483,7 +487,7 @@ export default async function handler(req, res) {
       `Company: ${companyName}${ticker ? ` (${ticker})` : ""}
 Sector: ${companyProfile.sector}
 Current Pricing: ${companyProfile.pricing_summary}
-Baseline Market Price: ${baseline.current_price != null ? `$${baseline.current_price} (${baseline.return_30d_pct ?? "N/A"}% 30D)` : "Unlisted"}
+Baseline Market Price: ${baseline.current_price != null ? `${baseline.currency} ${baseline.current_price} (${baseline.return_30d_pct ?? "N/A"}% 30D)` : "Unavailable"}
 Proposed Decision (Round 0): ${scenarioText}
 Optimization Objective: ${optimizeFor}
 

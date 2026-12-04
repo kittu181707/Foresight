@@ -398,6 +398,23 @@ describe("Market Mirror Live-Only Frontend", () => {
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 
+  it("keeps the home branding inline and preserves the selected Indian exchange", () => {
+    render(<App />);
+    expect(screen.queryByRole("banner")).not.toBeInTheDocument();
+    expect(screen.getByTestId("landing-brand")).toHaveTextContent("Market Mirror");
+
+    const company = screen.getByRole("combobox", { name: "Company" });
+    fireEvent.focus(company);
+    fireEvent.change(company, { target: { value: "reliance" } });
+    expect(screen.getByRole("option", { name: /Reliance Industries Limited NSE RELIANCE/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("option", { name: /Reliance Industries Limited BSE RELIANCE/i }));
+    expect(screen.getByTestId("selected-symbol-badge")).toHaveTextContent("BSE:RELIANCE");
+
+    fireEvent.change(screen.getByLabelText("Decision"), { target: { value: "Offer an annual plan" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(useMarketMirrorStore.getState().ticker).toBe("BSE:RELIANCE");
+  });
+
   it("renders minimal 2-field Home without Settings/Saved Reports, blinks placeholder only on click in empty field, and flows to perspective selection", async () => {
     const { container } = render(<App />);
     expect(screen.queryByText(/How It Works/i)).not.toBeInTheDocument();

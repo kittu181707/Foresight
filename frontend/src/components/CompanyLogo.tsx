@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { listingTicker } from "../../shared/companySymbols.js";
 import { searchSymbols } from "../api/client";
 
 const resolvedLogoCache = new Map<string, string>();
@@ -48,7 +49,7 @@ export function CompanyLogo({ companyName, ticker, logoUrl, size = "sm" }: Compa
     let cancelled = false;
     searchSymbols(cleanTicker).then((matches) => {
       if (cancelled) return;
-      const exact = matches.find((m) => m.symbol.toUpperCase() === cleanTicker && m.logo_url);
+      const exact = matches.find((m) => listingTicker(m).toUpperCase() === cleanTicker && m.logo_url);
       const url = exact?.logo_url || "";
       resolvedLogoCache.set(cleanTicker, url);
       setResolvedUrl(url);

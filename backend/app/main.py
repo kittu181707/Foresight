@@ -65,7 +65,7 @@ async def search_symbols(
     """Live TradingView-style company/ticker autocomplete backed by Yahoo Finance search."""
     db = get_db()
     await db.init()
-    cache_key = f"symbols:{q.strip().lower()}:{limit}"
+    cache_key = f"symbols:v2:{q.strip().lower()}:{limit}"
     cached = await db.get_cache(cache_key)
     if isinstance(cached, list):
         return cached
