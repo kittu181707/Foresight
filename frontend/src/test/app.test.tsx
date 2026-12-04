@@ -490,9 +490,10 @@ describe("Market Mirror Live-Only Frontend", () => {
       },
       { timeout: 2500 }
     );
-    expect(screen.getByRole("button", { name: /Investors vs\. Consumers/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Consumer Demand/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Investor Sentiment/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Analyze now: Investors vs Customers" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Analyze now: Only Customer Demand" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Analyze now: Only Investor Sentiment" })).toBeInTheDocument();
+    expect(screen.queryByText(/priority:|recommended|optional guardrail/i)).not.toBeInTheDocument();
   });
 
   it("shows working analysis progress while running and VerdictPanel first + Edit and re-run when completed", () => {
@@ -659,6 +660,56 @@ describe("Market Mirror Live-Only Frontend", () => {
     expect(await waitForServerWakeup({ baseOverride: "https://test.example", maxWaitMs: 500, pollIntervalMs: 1, onTick: tick })).toEqual({ ready: true });
     expect(fetchHealth).toHaveBeenCalledTimes(3);
     expect(tick).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    { title: "Investors vs Customers", mode: "dual", animation: "Comparing investor and customer reactions", guardrail: "Keep the free tier available" },
+    { title: "Only Customer Demand", mode: "customer", animation: "Testing customer demand", guardrail: "" },
+    { title: "Only Investor Sentiment", mode: "investor", animation: "Evaluating investor sentiment", guardrail: "Preserve gross margin" },
+  ])("routes $title through the guardrail and shows its analysis animation", async ({ title, mode, animation, guardrail }) => {
+    const { detail, compare } = makeTestReportPayload();
+    const send = vi.fn(async (url: string, _options?: RequestInit) => {
+      if (url.endsWith("/health")) return Response.json({ status: "ok", service: "market-mirror" });
+      if (url.endsWith("/compare")) return Response.json(compare);
+      if (url.endsWith("/run-test")) return Response.json(detail);
+      return Response.json({ run_id: "run-test", status: "running", stream_url: "/api/runs/run-test/stream" });
+    });
+    const listeners = new Map<string, (event: MessageEvent) => void | Promise<void>>();
+    vi.stubGlobal("fetch", send);
+    vi.stubGlobal("EventSource", vi.fn(function () {
+      return { addEventListener: (name: string, fn: (event: MessageEvent) => void) => listeners.set(name, fn), close: vi.fn() };
+    }));
+    useMarketMirrorStore.getState().beginDataPull({ companyName: "TestCo", ticker: null, logoUrl: null, scenarioText: "Introduce annual billing" });
+    useMarketMirrorStore.getState().setSelectingLens();
+    render(<App />);
+
+    expect(screen.queryByRole("button", { name: "Backend & Keys" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: `Analyze now: ${title}` }));
+    const proceed = screen.getByRole("button", { name: "Continue" });
+    const input = screen.getByRole("textbox", { name: "What must the revised strategy preserve?" });
+    expect(proceed).toBeDisabled();
+    expect(send).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: "   " } });
+    expect(proceed).toBeDisabled();
+
+    if (guardrail) {
+      fireEvent.change(input, { target: { value: guardrail } });
+      expect(proceed).toBeEnabled();
+      expect(screen.queryByRole("button", { name: "Skip" })).not.toBeInTheDocument();
+      fireEvent.click(proceed);
+    } else {
+      fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+    }
+    expect(await screen.findByRole("progressbar", { name: animation })).toBeInTheDocument();
+    expect(send).toHaveBeenCalledWith("/api/runs", expect.objectContaining({
+      method: "POST",
+      body: expect.stringContaining(`"user_constraint":${JSON.stringify(guardrail || null)}`),
+    }));
+    const runCall = send.mock.calls.find(([url]) => url === "/api/runs");
+    expect(JSON.parse(String(runCall?.[1]?.body)).mode).toBe(mode);
+
+    await act(async () => listeners.get("complete")?.(new MessageEvent("complete", { data: "{}" })));
+    expect(await screen.findByTestId("verdict-panel")).toBeInTheDocument();
   });
 
   it("shows the wake-up state after a cold response and starts the run once FastAPI is ready", async () => {

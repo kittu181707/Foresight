@@ -1,4 +1,4 @@
-import { KeyRound, PlusCircle } from "lucide-react";
+import { PlusCircle } from "lucide-react";
 import { cancelActiveRunConnection } from "./api/liveRunner";
 import { BYOKModal } from "./components/BYOKModal";
 import { DashboardScreen } from "./components/DashboardScreen";
@@ -8,10 +8,12 @@ import { useMarketMirrorStore } from "./store/useMarketMirrorStore";
 
 export function App() {
   const screen = useMarketMirrorStore((s) => s.screen);
+  const status = useMarketMirrorStore((s) => s.status);
   const resetToLanding = useMarketMirrorStore((s) => s.resetToLanding);
   const settingsOpen = useMarketMirrorStore((s) => s.settingsModalOpen);
   const setSettingsOpen = useMarketMirrorStore((s) => s.setSettingsModalOpen);
   const isHome = screen === "home";
+  const isSetup = screen === "analysis" && (status === "pulling" || status === "selecting_lens");
   function goHome() {
     cancelActiveRunConnection();
     setSettingsOpen(false);
@@ -19,7 +21,7 @@ export function App() {
   }
 
   return (
-    <div className={isHome ? "landing-app text-zinc-100" : "review-app min-h-screen bg-black text-zinc-100"}>
+    <div className={isHome ? "landing-app text-zinc-100" : `review-app bg-black text-zinc-100 ${isSetup ? "setup-app" : "min-h-screen"}`}>
       {!isHome && (
         <header className="review-masthead mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 pt-6 sm:px-6">
             <button
@@ -30,14 +32,11 @@ export function App() {
               <MarketMirrorLogo />
               <span className="landing-wordmark">Market Mirror</span>
             </button>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={() => setSettingsOpen(true)} className="review-action"><KeyRound size={14} /> Backend &amp; Keys</button>
-              <button type="button" onClick={goHome} className="review-action"><PlusCircle size={14} /> New Analysis</button>
-            </div>
+            <button type="button" onClick={goHome} className="review-action"><PlusCircle size={14} /> New Analysis</button>
         </header>
       )}
 
-      <main className={isHome ? "landing-main" : "px-4 py-8 sm:px-6"}>
+      <main className={isHome ? "landing-main" : isSetup ? "setup-main" : "px-4 py-8 sm:px-6"}>
         {isHome ? <LandingScreen /> : <DashboardScreen />}
       </main>
       <BYOKModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />

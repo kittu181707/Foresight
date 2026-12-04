@@ -57,6 +57,10 @@ class FinancialBaseline(BaseModel):
     as_of_date: str | None = None
     currency: str = "USD"
     current_price: float | None = None
+    exchange: str | None = None
+    quote_date: str | None = None
+    prior_close_change: float | None = None
+    prior_close_change_pct: float | None = None
     market_cap: float | None = None
     pe_ratio: float | None = None
     forward_pe: float | None = None

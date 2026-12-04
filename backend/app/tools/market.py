@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 
 SUPPORTED_EXCHANGES = ("NASDAQ", "NYSE", "NSE", "BSE")
 _INDIAN_SUFFIXES = {"NSE": ".NS", "BSE": ".BO"}
+_EXCHANGE_NAMES = {"NMS": "NASDAQ", "NGM": "NASDAQ", "NCM": "NASDAQ", "NYQ": "NYSE", "NSI": "NSE", "BSE": "BSE"}
 
 
 def _split_market_symbol(value: str) -> tuple[str | None, str]:
@@ -141,6 +142,15 @@ def _fetch_fundamentals_sync(ticker: str, as_of_date: str | None = None) -> Fina
 
     ret_stats = compute_history_returns(hist)
     current_price = ret_stats["current_price"] or _safe_float(info.get("currentPrice"))
+    closes = hist["Close"].dropna() if hist is not None and "Close" in hist else pd.Series(dtype=float)
+    quote_date = closes.index[-1].date().isoformat() if len(closes) and isinstance(closes.index, pd.DatetimeIndex) else None
+    previous_close = _safe_float(closes.iloc[-2]) if len(closes) >= 2 else None
+    day_change = round(float(closes.iloc[-1]) - previous_close, 2) if previous_close and previous_close > 0 else None
+    day_change_pct = round(day_change / previous_close * 100, 2) if day_change is not None else None
+    if not exchange and not as_of_date:
+        metadata = getattr(yf_obj, "history_metadata", {}) if hist is not None and not hist.empty else {}
+        exchange_code = info.get("exchange") or (metadata or {}).get("exchangeName")
+        exchange = _EXCHANGE_NAMES.get(exchange_code) or info.get("fullExchangeName")
     short_note = ret_stats["short_history_note"]
     if info_warning:
         short_note = f"{short_note} | {info_warning}" if short_note else info_warning
@@ -165,6 +175,10 @@ def _fetch_fundamentals_sync(ticker: str, as_of_date: str | None = None) -> Fina
         as_of_date=as_of_date,
         currency=str(info.get("currency") or ("INR" if suffix else "USD")),
         current_price=current_price,
+        exchange=exchange,
+        quote_date=quote_date,
+        prior_close_change=day_change,
+        prior_close_change_pct=day_change_pct,
         market_cap=None if is_backtest else _safe_float(info.get("marketCap")),
         pe_ratio=None if is_backtest else _safe_float(info.get("trailingPE")),
         forward_pe=None if is_backtest else _safe_float(info.get("forwardPE")),
