@@ -1,5 +1,6 @@
 import { AlertCircle, ExternalLink } from "lucide-react";
 import { useMarketMirrorStore } from "../../store/useMarketMirrorStore";
+import type { ReactNode } from "react";
 import type { Citation, FinancialBaseline } from "../../types/api";
 
 function percent(value: number | null, scale = 1): string | null {
@@ -31,6 +32,21 @@ function marketFigures(baseline: FinancialBaseline) {
   ].filter(({ value }) => value !== null);
 }
 
+export function FinancialFigures({ baseline, empty = null }: { baseline: FinancialBaseline | null; empty?: ReactNode }) {
+  const figures = baseline ? marketFigures(baseline) : [];
+  if (!figures.length) return empty;
+  return (
+    <dl className="mt-3 grid grid-cols-2 gap-x-6 sm:grid-cols-3 lg:grid-cols-4">
+      {figures.map(({ label, value }) => (
+        <div key={label} className="border-b border-white/10 py-3">
+          <dt className="text-xs text-zinc-400">{label}</dt>
+          <dd className="mt-1 font-mono text-lg tabular-nums text-white">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 function Sources({ citations }: { citations: Citation[] }) {
   if (!citations.length) return null;
   return (
@@ -58,7 +74,6 @@ export function TabIntel() {
   const baseline = useMarketMirrorStore((s) => s.financialBaseline);
   const ticker = useMarketMirrorStore((s) => s.ticker);
   const activeSymbol = baseline?.ticker || profile?.ticker || ticker;
-  const figures = baseline ? marketFigures(baseline) : [];
 
   return (
     <div className="space-y-7">
@@ -71,20 +86,11 @@ export function TabIntel() {
           Market snapshot from this run{baseline?.as_of_date ? ` · As of ${baseline.as_of_date}` : ""}
           {baseline?.history_days ? ` · ${baseline.history_days} trading days of history` : ""}
         </p>
-        {figures.length > 0 ? (
-          <dl className="mt-3 grid grid-cols-2 gap-x-6 sm:grid-cols-3 lg:grid-cols-4">
-            {figures.map(({ label, value }) => (
-              <div key={label} className="border-b border-white/10 py-3">
-                <dt className="text-xs text-zinc-400">{label}</dt>
-                <dd className="mt-1 font-mono text-lg tabular-nums text-white">{value}</dd>
-              </div>
-            ))}
-          </dl>
-        ) : (
+        <FinancialFigures baseline={baseline} empty={(
           <p className="mt-3 text-sm text-zinc-400">
             {activeSymbol ? "No market figures are available for this run yet." : "No public-market figures for an unlisted company."}
           </p>
-        )}
+        )} />
         {baseline?.short_history_note && (
           <p className="mt-4 flex items-start gap-2 text-xs leading-relaxed text-amber-200">
             <AlertCircle aria-hidden="true" className="h-4 w-4 shrink-0" />{baseline.short_history_note}

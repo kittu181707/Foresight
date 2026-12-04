@@ -353,6 +353,9 @@ describe("Market Mirror Live-Only Frontend", () => {
           ],
         } as Response;
       }
+      if (u.endsWith("/api/research-preview")) {
+        return Response.json({ fetched_at: "2026-12-04T09:00:00Z", product_sources: [], sales_sources: [], financial_baseline: null, notes: [] });
+      }
       if (u.endsWith("/api/runs")) {
         return {
           ok: true,
@@ -613,6 +616,35 @@ describe("Market Mirror Live-Only Frontend", () => {
     expect(baseline.closest(".finova-card")).toBeNull();
     expect(baseline.querySelector(".finova-card")).toBeNull();
     expect(container.querySelector('iframe, script[src*="external-embedding"], img[src*="tradingview"]')).toBeNull();
+  });
+
+  it("waits for decision research and shows the selected logo and cited findings before analysis starts", async () => {
+    let finishResearch!: (value: Response) => void;
+    const reply = new Promise<Response>((resolve) => { finishResearch = resolve; });
+    const send = vi.fn(() => reply);
+    vi.stubGlobal("fetch", send);
+    useMarketMirrorStore.getState().beginDataPull({
+      companyName: "Apple Inc.", ticker: "AAPL", logoUrl: "https://s3-symbol-logo.tradingview.com/apple--big.svg",
+      scenarioText: "Increase iPhone 18 Pro base price to $1500",
+    });
+    render(<App />);
+
+    expect(screen.getByRole("img", { name: "Apple Inc. logo" })).toHaveAttribute("src", "https://s3-symbol-logo.tradingview.com/apple--big.svg");
+    expect(screen.getByRole("progressbar", { name: "Fetching public sources" })).toBeInTheDocument();
+    expect(screen.queryByTestId("lens-selector-panel")).not.toBeInTheDocument();
+    await waitFor(() => expect(send).toHaveBeenCalledWith("/api/research-preview", expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ company_name: "Apple Inc.", ticker: "AAPL", scenario_text: "Increase iPhone 18 Pro base price to $1500" }),
+    })));
+    finishResearch(Response.json({
+      fetched_at: "2026-12-04T09:00:00Z", financial_baseline: null, notes: [],
+      product_sources: [{ title: "iPhone 18 Pro — Apple Store", url: "https://www.apple.com/shop/buy-iphone/iphone-18-pro", snippet: "Starts at $1,199.00 USD." }],
+      sales_sources: [{ title: "iPhone category net sales", url: "https://www.apple.com/newsroom/", snippet: "Apple reports category sales, with no breakout by model." }],
+    }));
+    expect(await screen.findByRole("heading", { name: "What we found" })).toBeInTheDocument();
+    expect(screen.getByText("Starts at $1,199.00 USD.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "iPhone category net sales" })).toBeInTheDocument();
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it("waits for the FastAPI health response instead of accepting the old Vercel response", async () => {

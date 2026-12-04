@@ -5,7 +5,6 @@ import {
   ArrowRight,
   BarChart3,
   Building2,
-  Check,
   Compass,
   Download,
   GitCompare,
@@ -17,10 +16,12 @@ import {
   TrendingUp,
   Users,
 } from "lucide-react";
-import { checkBackendHealth, downloadRunExport, isBackendConfiguredForHost } from "../api/client";
+import { downloadRunExport, fetchDecisionResearch } from "../api/client";
 import { cancelActiveRunConnection, runLiveSimulation } from "../api/liveRunner";
 import { useMarketMirrorStore, type DashboardTab } from "../store/useMarketMirrorStore";
-import type { OptimizeFor, SimulationMode } from "../types/api";
+import type { DecisionResearchPreview, OptimizeFor, SimulationMode } from "../types/api";
+import { CompanyLogo } from "./CompanyLogo";
+import { ResearchPreview } from "./ResearchPreview";
 import { VerdictPanel } from "./VerdictPanel";
 import { PilotPlan } from "./PilotPlan";
 import { TabAgentTrace } from "./tabs/TabAgentTrace";
@@ -72,12 +73,6 @@ const LENS_OPTIONS: {
   },
 ];
 
-const PULL_STEPS = [
-  "Preparing company context",
-  "Preparing audience options",
-  "Opening analysis setup",
-];
-
 const MODE_LABEL: Record<SimulationMode, string> = {
   dual: "Investors vs. Consumers",
   customer: "Consumer Demand",
@@ -88,6 +83,7 @@ export function DashboardScreen() {
   const runId = useMarketMirrorStore((s) => s.runId);
   const companyName = useMarketMirrorStore((s) => s.companyName);
   const ticker = useMarketMirrorStore((s) => s.ticker);
+  const logoUrl = useMarketMirrorStore((s) => s.logoUrl);
   const mode = useMarketMirrorStore((s) => s.mode);
   const status = useMarketMirrorStore((s) => s.status);
   const wakeupSeconds = useMarketMirrorStore((s) => s.wakeupSeconds);
@@ -112,31 +108,50 @@ export function DashboardScreen() {
   const setActiveTab = useMarketMirrorStore((s) => s.setActiveTab);
   const setDraftForm = useMarketMirrorStore((s) => s.setDraftForm);
   const setSelectingLens = useMarketMirrorStore((s) => s.setSelectingLens);
+  const beginDataPull = useMarketMirrorStore((s) => s.beginDataPull);
   const setBackendStatus = useMarketMirrorStore((s) => s.setBackendStatus);
   const editAndRerun = useMarketMirrorStore((s) => s.editAndRerun);
 
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState(false);
-  const [pullTick, setPullTick] = useState(0);
+  const [researchPreview, setResearchPreview] = useState<DecisionResearchPreview | null>(null);
+  const [researchError, setResearchError] = useState("");
+  const [researchElapsed, setResearchElapsed] = useState(0);
   const [selectedObjective, setSelectedObjective] = useState<OptimizeFor>(draftOptimizeFor || "balanced");
 
   useEffect(() => {
     if (status !== "pulling") return;
-    setPullTick(0);
-    if (isBackendConfiguredForHost()) {
-      checkBackendHealth(apiBaseUrl).then((res) => {
-        if (res.ok) setBackendStatus("connected");
+    let active = true;
+    const controller = new AbortController();
+    const started = Date.now();
+    setResearchPreview(null);
+    setResearchError("");
+    setResearchElapsed(0);
+    const clock = window.setInterval(() => setResearchElapsed(Math.floor((Date.now() - started) / 1000)), 1000);
+    const timeout = window.setTimeout(() => controller.abort(), 75_000);
+    Promise.resolve()
+      .then(() => active ? fetchDecisionResearch({ company_name: companyName, ticker, scenario_text: scenarioText }, controller.signal) : null)
+      .then((preview) => {
+        if (!active || !preview) return;
+        setResearchPreview(preview);
+        setBackendStatus("connected");
+      })
+      .catch(() => {
+        if (!active) return;
+        setResearchError(controller.signal.aborted
+          ? "Research timed out. Retry to fetch the sources, or continue without a preview."
+          : "Research could not be loaded. Retry to fetch the sources, or continue without a preview.");
+      })
+      .finally(() => {
+        if (active) setSelectingLens();
       });
-    }
-    const t1 = window.setTimeout(() => setPullTick(1), 400);
-    const t2 = window.setTimeout(() => setPullTick(2), 850);
-    const t3 = window.setTimeout(() => setSelectingLens(), 1350);
     return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-      window.clearTimeout(t3);
+      active = false;
+      controller.abort();
+      window.clearInterval(clock);
+      window.clearTimeout(timeout);
     };
-  }, [status, apiBaseUrl, setBackendStatus, setSelectingLens]);
+  }, [status, apiBaseUrl, companyName, ticker, scenarioText, setBackendStatus, setSelectingLens]);
 
   const displayWinner =
     winner || variants.find((v) => v.is_winner) || variants[variants.length - 1] || null;
@@ -199,45 +214,24 @@ export function DashboardScreen() {
           <div className="relative mx-auto flex h-20 w-20 items-center justify-center">
             <span className="animate-orbit-slow absolute inset-0 rounded-full border border-dashed border-white/25" />
             <span className="absolute inset-2 rounded-full border border-emerald-400/30 animate-pulse" />
-            <Building2 aria-hidden="true" className="h-7 w-7 text-zinc-300" />
+            <CompanyLogo companyName={companyName} ticker={ticker} logoUrl={logoUrl} size="lg" />
           </div>
 
           <h2 className="font-editorial mt-6 text-2xl tracking-tight text-white">
-            Preparing your analysis
+            Fetching decision data
           </h2>
           <p className="mt-1.5 text-xs text-zinc-400">
             {companyName} {ticker ? `(${ticker})` : ""}
           </p>
 
-          <div className="mt-6 h-1 w-full overflow-hidden rounded-full bg-zinc-900">
+          <div role="progressbar" aria-label="Fetching public sources" className="mt-6 h-1 w-full overflow-hidden rounded-full bg-zinc-900">
             <div className="animate-progress-slide h-full w-1/2 rounded-full bg-gradient-to-r from-transparent via-white to-transparent" />
           </div>
 
-          <div className="mt-6 space-y-2.5 text-left">
-            {PULL_STEPS.map((step, i) => {
-              const done = pullTick > i;
-              const active = pullTick === i;
-              return (
-                <div
-                  key={step}
-                  className={`flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-xs transition ${
-                    done
-                      ? "border-emerald-500/30 bg-emerald-500/5 text-zinc-100"
-                      : active
-                        ? "border-white/20 bg-white/5 text-white"
-                        : "border-white/5 bg-black/50 text-zinc-500"
-                  }`}
-                >
-                  {done ? (
-                    <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                  ) : (
-                    <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${active ? "animate-spin text-white" : "text-zinc-600"}`} />
-                  )}
-                  <span>{step}</span>
-                </div>
-              );
-            })}
-          </div>
+          <p role="status" className="mt-5 text-sm text-zinc-300">
+            Checking product listings, sales disclosures, and available market figures.
+          </p>
+          <p className="mt-2 text-xs text-zinc-500">{researchElapsed}s elapsed</p>
         </div>
       </div>
     );
@@ -263,6 +257,12 @@ export function DashboardScreen() {
             Edit
           </button>
         </div>
+
+        <ResearchPreview
+          preview={researchPreview}
+          error={researchError}
+          onRetry={() => beginDataPull({ companyName, ticker, logoUrl, scenarioText })}
+        />
 
         <div className="text-center">
           <h2 className="font-editorial text-3xl tracking-tight text-white">

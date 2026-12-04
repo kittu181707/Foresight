@@ -21,8 +21,11 @@ from app.config import get_settings
 from app.db import get_db
 from app.providers.llm import BYOKKeys
 from app.report_evidence import suggested_pilot
-from app.schemas import CreateRunRequest, CreateRunResponse, Persona, PersonaReaction, RunSummary
+from app.schemas import (
+    CreateRunRequest, CreateRunResponse, DecisionResearchPreview, DecisionResearchRequest, Persona, PersonaReaction, RunSummary,
+)
 from app.telemetry import setup_telemetry
+from app.tools.decision_research import PREVIEW_TTL_SECONDS, fetch_decision_research, preview_key
 from app.tools.market import search_market_symbols
 from app.verdict_reliability import RUN_VARIANCE_REFERENCE, assess_verdict_reliability
 
@@ -40,6 +43,7 @@ _IP_RUN_TIMESTAMPS: dict[str, list[float]] = defaultdict(list)
 MAX_CONCURRENT_RUNS = 3
 MAX_SERVER_RUNS_PER_IP_HOUR = 10
 MAX_BYOK_RUNS_PER_IP_HOUR = 30
+_RESEARCH_SLOTS = asyncio.Semaphore(3)
 
 settings = get_settings()
 origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip() and o.strip() != "*"]
@@ -74,6 +78,21 @@ async def search_symbols(
     if matches:
         await db.set_cache(cache_key, matches, ttl_seconds=3600)
     return matches
+
+
+@app.post("/api/research-preview", response_model=DecisionResearchPreview)
+async def research_preview(req: DecisionResearchRequest) -> DecisionResearchPreview:
+    """Fetch decision-specific public evidence before starting any model calls."""
+    if not req.company_name.strip() or len(req.scenario_text.strip()) < 5:
+        raise HTTPException(status_code=422, detail="A company and a decision are required.")
+    if _RESEARCH_SLOTS.locked():
+        raise HTTPException(status_code=503, detail="Research is busy. Try again shortly.")
+    async with _RESEARCH_SLOTS:
+        preview = await fetch_decision_research(req)
+        if preview.product_sources or preview.sales_sources or preview.financial_baseline is not None:
+            db = get_db()
+            await db.set_cache(preview_key(req), preview.model_dump(mode="json"), ttl_seconds=PREVIEW_TTL_SECONDS)
+        return preview
 
 
 _DUMMY_KEY_TOKENS = {"dummy", "test", "changeme", "none", "null", "placeholder", "fake", "xxx"}
