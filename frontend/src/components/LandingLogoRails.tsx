@@ -1,9 +1,43 @@
 import { featuredCompanies } from "../../shared/companySymbols.js";
 
-const logos = [
-  ...featuredCompanies.filter(({ exchange }) => exchange === "NASDAQ" || exchange === "NYSE").slice(0, 12),
-  ...featuredCompanies.filter(({ exchange }) => exchange === "NSE"),
-];
+// Decorative brands only; additional logos do not affect autocomplete ranking.
+const additionalLogos = [
+  ["AVGO", "broadcom"],
+  ["ORCL", "oracle"],
+  ["V", "visa"],
+  ["MA", "mastercard"],
+  ["KO", "coca-cola"],
+  ["PEP", "pepsico"],
+  ["MCD", "mcdonalds"],
+  ["WMT", "walmart"],
+  ["COST", "costco-wholesale"],
+  ["SBUX", "starbucks"],
+  ["NKE", "nike"],
+  ["IBM", "international-bus-mach"],
+  ["AXP", "american-express"],
+  ["AMGN", "amgen"],
+  ["PLTR", "palantir"],
+  ["SBIN", "state-bank"],
+  ["ITC", "itc"],
+  ["ICICIBANK", "icici-bank"],
+  ["BHARTIARTL", "airtel"],
+  ["HINDUNILVR", "unilever"],
+  ["MARUTI", "maruti-suzuki-india"],
+  ["M&M", "mahindra"],
+  ["ASIANPAINT", "asian-paints"],
+  ["ULTRACEMCO", "ultratech-cement"],
+  ["BAJFINANCE", "bajaj-finance"],
+  ["SUNPHARMA", "sun-pharmaceutical"],
+  ["TITAN", "titan-company"],
+  ["KOTAKBANK", "kotak-mahindra-ast"],
+  ["DMART", "avenue-supermarts"],
+  ["ETERNAL", "zomato"],
+].map(([symbol, logo]) => ({
+  symbol,
+  logo_url: `https://s3-symbol-logo.tradingview.com/${logo}--big.svg`,
+}));
+
+const logos = [...featuredCompanies.filter(({ exchange }) => exchange !== "BSE"), ...additionalLogos];
 const rails = [logos.filter((_, index) => index % 2 === 0), logos.filter((_, index) => index % 2 !== 0)];
 
 export function LandingLogoRails() {
@@ -19,6 +53,7 @@ export function LandingLogoRails() {
                     <img
                       src={logo_url}
                       alt=""
+                      loading="lazy"
                       decoding="async"
                       onError={(event) => { event.currentTarget.hidden = true; }}
                     />

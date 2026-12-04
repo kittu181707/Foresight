@@ -401,7 +401,8 @@ describe("Market Mirror Live-Only Frontend", () => {
   it("keeps the home branding inline and preserves the selected Indian exchange", () => {
     render(<App />);
     expect(screen.queryByRole("banner")).not.toBeInTheDocument();
-    expect(screen.getByTestId("landing-brand")).toHaveTextContent("Market Mirror");
+    expect(screen.getByTestId("landing-brand")).toHaveAccessibleName("Market Mirror");
+    expect(screen.getByTestId("landing-brand").textContent).toBe("");
 
     const company = screen.getByRole("combobox", { name: "Company" });
     fireEvent.focus(company);
@@ -413,6 +414,18 @@ describe("Market Mirror Live-Only Frontend", () => {
     fireEvent.change(screen.getByLabelText("Decision"), { target: { value: "Offer an annual plan" } });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(useMarketMirrorStore.getState().ticker).toBe("BSE:RELIANCE");
+  });
+
+  it("uses 25 different company logos on each side of the home page", () => {
+    const { container } = render(<App />);
+    const readRail = (side: string) =>
+      Array.from(container.querySelectorAll(`.landing-rail--${side} .landing-rail-group:first-child img`),
+        (image) => image.getAttribute("src"));
+    const left = readRail("left");
+    const right = readRail("right");
+    expect(left).toHaveLength(25);
+    expect(right).toHaveLength(25);
+    expect(new Set([...left, ...right]).size).toBe(50);
   });
 
   it("renders minimal 2-field Home without Settings/Saved Reports, blinks placeholder only on click in empty field, and flows to perspective selection", async () => {

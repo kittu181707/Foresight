@@ -60,17 +60,26 @@
 
 .landing-brand {
   display: inline-flex;
-  align-items: center;
-  gap: 0.65rem;
-  color: #fafafa;
-  font-size: clamp(1rem, 2.5dvh, 1.25rem);
-  font-weight: 700;
-  letter-spacing: -0.035em;
 }
 
 .landing-brand-mark {
-  width: clamp(1.9rem, 5.2dvh, 2.65rem);
+  width: clamp(5.4rem, 17dvh, 8.5rem);
   height: auto;
+}
+
+.market-candle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: market-candle-range 2.15s ease-in-out infinite alternate;
+}
+
+.market-candle--blue {
+  animation-direction: alternate-reverse;
+}
+
+@keyframes market-candle-range {
+  from { transform: scaleY(0.75); }
+  to { transform: scaleY(1.16); }
 }
 
 .landing-title {
@@ -202,13 +211,14 @@
 }
 
 .landing-rail-track {
-  animation: landing-logo-scroll 36s linear infinite;
+  /* Preserve distance-based speed as the loop grows from 8 to 25 tiles, then add 15%. */
+  animation: landing-logo-scroll calc(36s * 25 / 8 / 1.15) linear infinite;
 }
 
 .landing-rail--right .landing-rail-track {
-  animation-duration: 42s;
+  animation-duration: calc(42s * 25 / 8 / 1.15);
   animation-direction: reverse;
-  animation-delay: -19s;
+  animation-delay: -52s;
 }
 
 .landing-rail-group {
@@ -285,7 +295,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .landing-rail-track, .landing-app .animate-caret-blink { animation: none; }
+  .landing-rail-track, .market-candle, .landing-app .animate-caret-blink { animation: none; }
 }
 
 @keyframes caretBlink {
