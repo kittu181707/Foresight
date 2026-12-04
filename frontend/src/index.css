@@ -99,16 +99,6 @@
   height: auto;
 }
 
-.market-mirror-candle {
-  color: #68ffad;
-  animation: market-mirror-candle-color 6s ease-in-out infinite;
-}
-
-@keyframes market-mirror-candle-color {
-  0%, 100% { color: #68ffad; }
-  50% { color: #ff4e67; }
-}
-
 .landing-wordmark {
   color: #f4f2f1;
   font-size: clamp(0.72rem, 1.7dvh, 0.88rem);
@@ -327,7 +317,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .market-mirror-candle, .landing-rail-track, .landing-app .animate-caret-blink { animation: none; }
+  .landing-rail-track, .landing-app .animate-caret-blink { animation: none; }
 }
 
 @keyframes caretBlink {
