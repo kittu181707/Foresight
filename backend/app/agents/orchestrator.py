@@ -206,12 +206,18 @@ async def execute_run(
         phase_timings_sec: dict[str, float] = {}
         run_t0 = time.perf_counter()
 
+        def begin_phase(name: str) -> float:
+            if isinstance(llm, LLMRouter):
+                llm.stage = name
+            return time.perf_counter()
+
         def run_summary() -> dict[str, Any]:
             phase_timings_sec["total_wall_clock_sec"] = round(time.perf_counter() - run_t0, 2)
             summary = {**llm.budget.summary(), "phase_timings_sec": phase_timings_sec}
             if isinstance(llm, LLMRouter):
                 summary.update(
                     calls_per_provider=dict(llm.provider_calls),
+                    request_attempts_by_stage={name: dict(counts) for name, counts in llm.request_attempts_by_stage.items()},
                     failover_count=llm.failover_count,
                     rate_limit_hits=llm.rate_limit_hits,
                 )
@@ -222,7 +228,7 @@ async def execute_run(
             if not llm.budget.has_budget(min_calls=1, min_seconds=3.0):
                 raise BudgetExceeded("Time or call budget exhausted before Researcher.")
             await emit("agent_started", {"agent": "Researcher", "round": 0, "trace_id": trace_id})
-            t0 = time.perf_counter()
+            t0 = begin_phase("researcher")
             company_profile, baseline = await run_researcher(
                 run_id=run_id,
                 company_name=req.company_name,
@@ -270,7 +276,7 @@ async def execute_run(
                 "agent_started",
                 {"agent": "PersonaArchitect", "round": 0, "blind_personas": req.blind_personas},
             )
-            t0 = time.perf_counter()
+            t0 = begin_phase("persona_architect")
             archetypes, personas = await run_persona_architect(
                 company_profile=company_profile,
                 mode=req.mode,
@@ -320,12 +326,12 @@ async def execute_run(
                 strategy_text=req.scenario_text,
                 rationale="Baseline decision submitted by user.",
             )
+            r0_t0 = begin_phase("round_0")
             round0_variant = await verify_constraint_satisfaction(
                 variant=round0_variant,
                 user_constraint=req.user_constraint,
                 llm=llm if llm.budget.has_budget(min_calls=1, min_seconds=3.0) else None,
             )
-            r0_t0 = time.perf_counter()
             round0_variant, r0_rx = await _evaluate_variant(
                 run_id=run_id,
                 variant=round0_variant,
@@ -381,7 +387,7 @@ async def execute_run(
                     break
 
                 await emit("agent_started", {"agent": "Strategist", "round": round_num})
-                t0 = time.perf_counter()
+                t0 = begin_phase(f"strategist_r{round_num}")
                 proposed = await propose_strategy_variants(
                     round_num=round_num,
                     company_profile=company_profile,
@@ -413,7 +419,7 @@ async def execute_run(
                 )
 
                 round_evaluated: list[StrategyVariant] = []
-                r_eval_t0 = time.perf_counter()
+                r_eval_t0 = begin_phase(f"round_{round_num}_panels")
                 for variant in proposed:
                     if not llm.budget.has_budget(min_calls=confirm_reserve + calls_per_eval, min_seconds=12.0):
                         await emit(
@@ -494,7 +500,7 @@ async def execute_run(
             eval_count = 2 if winner.id != round0_variant.id else 1
             needed_calls = calls_per_eval * eval_count
             if confirm_winner and llm.budget.has_budget(min_calls=needed_calls, min_seconds=12.0):
-                conf_t0 = time.perf_counter()
+                conf_t0 = begin_phase("confirmation_pass")
                 try:
                     await emit("agent_started", {"agent": "ConfirmationPass", "round": winner.round_num})
                     r0_score_1 = round0_variant.alignment.combined_alignment_score if round0_variant.alignment else 0.0
@@ -725,23 +731,30 @@ async def _run_panels_only(
 ) -> list[PersonaReaction]:
     panels_to_run = ["customer", "investor"] if mode == "dual" else [mode]
     panel_tasks = [
-        simulate_panel_batches(
-            run_id=run_id,
-            round_num=round_num,
-            panel_type=p_type,  # type: ignore[arg-type]
-            personas=personas,
-            company_profile=company_profile,
-            baseline=baseline,
-            strategy_text=strategy_text,
-            llm=llm,
-            tools=tools,
-            emit_event=emit,
-            persist_step=persist_step,
-            shuffle_seed=shuffle_seed,
+        asyncio.create_task(
+            simulate_panel_batches(
+                run_id=run_id,
+                round_num=round_num,
+                panel_type=p_type,  # type: ignore[arg-type]
+                personas=personas,
+                company_profile=company_profile,
+                baseline=baseline,
+                strategy_text=strategy_text,
+                llm=llm,
+                tools=tools,
+                emit_event=emit,
+                persist_step=persist_step,
+                shuffle_seed=shuffle_seed,
+            )
         )
         for p_type in panels_to_run
     ]
-    panel_results = await asyncio.gather(*panel_tasks)
+    try:
+        panel_results = await asyncio.gather(*panel_tasks)
+    finally:
+        for task in panel_tasks:
+            task.cancel()
+        await asyncio.gather(*panel_tasks, return_exceptions=True)
     return [r for batch in panel_results for r in batch]
 
 

@@ -7,7 +7,8 @@ import json
 import logging
 import re
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any, TypeVar
 
 from google import genai
@@ -20,6 +21,7 @@ from app.providers.budget import BudgetExceeded, BudgetManager
 from app.providers.circuit_breaker import ProviderCircuit
 from app.providers.rate_limiter import (
     AsyncTokenBucket,
+    NonRetryableLLMError,
     classify_llm_error,
     is_rate_limit_error,
     retry_with_backoff,
@@ -32,15 +34,21 @@ _SERVER_CIRCUITS = {provider: ProviderCircuit() for provider in ("gemini", "groq
 QUOTA_MESSAGE = "Daily free quota reached. Add your own key under Backend & Keys or try again tomorrow."
 
 
-class DailyQuotaReached(RuntimeError):
+@lru_cache(maxsize=16)
+def _gemini_gate(_loop: asyncio.AbstractEventLoop, rpm: int, in_flight: int) -> tuple[AsyncTokenBucket, asyncio.Semaphore]:
+    """Share a one-token bucket and concurrency limit across all runs in this worker."""
+    return AsyncTokenBucket(rate_per_minute=rpm, capacity=1), asyncio.Semaphore(in_flight)
+
+
+class DailyQuotaReached(NonRetryableLLMError):
     def __init__(self) -> None:
         super().__init__(QUOTA_MESSAGE)
 
 
-class _ProviderCoolingDown(RuntimeError):
-    def __init__(self, provider: str, quota_limited: bool) -> None:
+class _ProviderCoolingDown(NonRetryableLLMError):
+    def __init__(self, provider: str, daily_quota: bool) -> None:
         super().__init__(f"{provider} is temporarily cooling down after provider failures.")
-        self.quota_limited = quota_limited
+        self.daily_quota = daily_quota
 
 
 @dataclass
@@ -68,10 +76,7 @@ class LLMRouter:
         settings = get_settings()
         self._keys = keys or BYOKKeys()
         self.budget = budget or BudgetManager()
-        self._limiters = {
-            "gemini": AsyncTokenBucket(settings.gemini_rpm_limit),
-            "groq": AsyncTokenBucket(settings.groq_rpm_limit),
-        }
+        self._groq_limiter = AsyncTokenBucket(settings.groq_rpm_limit)
         # A caller's invalid BYOK credentials must not open the shared server circuit.
         self._circuits = {
             "gemini": ProviderCircuit() if self._keys.gemini_api_key else _SERVER_CIRCUITS["gemini"],
@@ -82,6 +87,12 @@ class LLMRouter:
         self.rate_limit_hits: int = 0
         self.failover_count: int = 0
         self.call_logs: list[dict[str, Any]] = []
+        self.stage = "unattributed"
+        self.request_attempts_by_stage: dict[str, dict[str, int]] = {}
+
+    def _record_request(self, stage: str, provider: str) -> None:
+        counts = self.request_attempts_by_stage.setdefault(stage, {})
+        counts[provider] = counts.get(provider, 0) + 1
 
     def _record_call_log(
         self,
@@ -119,7 +130,8 @@ class LLMRouter:
     def _resolve_key(self, provider: str) -> str:
         settings = get_settings()
         if provider == "gemini":
-            return (self._keys.gemini_api_key or settings.gemini_api_key).strip()
+            server_key = settings.gemini_api_key if settings.app_environment == "production" else settings.gemini_dev_api_key
+            return (self._keys.gemini_api_key or server_key).strip()
         if provider == "groq":
             return (self._keys.groq_api_key or settings.groq_api_key).strip()
         return ""
@@ -153,6 +165,7 @@ class LLMRouter:
                 f"Budget exhausted (calls={self.budget.calls_used}/{self.budget.max_calls}, "
                 f"remaining_sec={self.budget.remaining_seconds:.1f}s)."
             )
+        stage = self.stage
 
         async def _invoke_provider(provider: str) -> LLMCallResult:
             if self._quota_exhausted:
@@ -163,44 +176,57 @@ class LLMRouter:
             circuit = self._circuits[provider]
             generation = circuit.acquire()
             if generation is None:
-                raise _ProviderCoolingDown(provider, circuit.quota_limited)
+                raise _ProviderCoolingDown(provider, circuit.daily_quota)
             model = self.budget.select_model(provider, task_tier=task_tier)
-            call_cap = min(25.0, max(0.1, self.budget.remaining_seconds))
+            call_cap = min(75.0 if provider == "gemini" else 25.0, self.budget.remaining_seconds)
             deadline = time.monotonic() + call_cap
             t_attempt = time.perf_counter()
+            kwargs = dict(
+                api_key=self._resolve_key(provider),
+                model=model,
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                response_model=response_model,
+                temperature=temperature,
+            )
+
+            def check_circuit() -> None:
+                if self._quota_exhausted:
+                    raise DailyQuotaReached()
+                if generation != circuit.generation:
+                    raise _ProviderCoolingDown(provider, circuit.daily_quota)
+
+            async def attempt() -> LLMCallResult:
+                check_circuit()
+                try:
+                    if provider == "gemini":
+                        settings = get_settings()
+                        limiter, slots = _gemini_gate(
+                            asyncio.get_running_loop(), settings.gemini_rpm_limit, settings.gemini_max_in_flight,
+                        )
+                        async with slots:
+                            check_circuit()
+                            await limiter.acquire(max_wait_sec=self.budget.remaining_seconds)
+                            check_circuit()
+                            self._record_request(stage, provider)
+                            return await self._call_gemini(**kwargs)
+                    await self._groq_limiter.acquire(max_wait_sec=self.budget.remaining_seconds)
+                    check_circuit()
+                    self._record_request(stage, provider)
+                    return await self._call_groq(**kwargs)
+                except Exception as exc:
+                    if is_rate_limit_error(exc):
+                        self.rate_limit_hits += 1
+                    raise
+
             with traced_span(
                 f"llm.{provider}.generate_structured",
                 {"llm.provider": provider, "llm.model": model, "llm.schema": response_model.__name__},
             ) as span:
                 try:
-                    await self._limiters[provider].acquire(max_wait_sec=self.budget.remaining_seconds)
-                    rem_after_limiter = max(0.05, deadline - time.monotonic())
-                    if provider == "gemini":
-                        result = await retry_with_backoff(
-                            lambda: self._call_gemini(
-                                api_key=self._resolve_key("gemini"),
-                                model=model,
-                                system_prompt=system_prompt,
-                                user_prompt=user_prompt,
-                                response_model=response_model,
-                                temperature=temperature,
-                            ),
-                            timeout_sec=rem_after_limiter,
-                            deadline=deadline,
-                        )
-                    else:
-                        result = await retry_with_backoff(
-                            lambda: self._call_groq(
-                                api_key=self._resolve_key("groq"),
-                                model=model,
-                                system_prompt=system_prompt,
-                                user_prompt=user_prompt,
-                                response_model=response_model,
-                                temperature=temperature,
-                            ),
-                            timeout_sec=rem_after_limiter,
-                            deadline=deadline,
-                        )
+                    result = await retry_with_backoff(
+                        attempt, timeout_sec=call_cap, deadline=deadline, retry_minute_limits=provider == "gemini",
+                    )
                     elapsed_ms = (time.perf_counter() - t_attempt) * 1000.0
                     span.set_attribute("llm.outcome", "success")
                     span.set_attribute("llm.latency_ms", round(elapsed_ms, 2))
@@ -215,13 +241,13 @@ class LLMRouter:
                     self.budget.record(result.tokens_used, model=result.model)
                     circuit.succeeded(generation)
                     return result
-                except (BudgetExceeded, asyncio.CancelledError):
+                except (BudgetExceeded, DailyQuotaReached, _ProviderCoolingDown, asyncio.CancelledError):
                     circuit.release(generation)
                     raise
                 except Exception as exc:
-                    circuit.failed(generation, quota_limited=is_rate_limit_error(exc))
                     elapsed_ms = (time.perf_counter() - t_attempt) * 1000.0
                     f_class = classify_llm_error(exc)
+                    circuit.failed(generation, daily_quota=f_class == "daily_quota")
                     span.set_attribute("llm.outcome", "failed")
                     span.set_attribute("llm.failure_class", f_class)
                     span.set_attribute("llm.latency_ms", round(elapsed_ms, 2))
@@ -237,7 +263,7 @@ class LLMRouter:
                     raise
 
         last_error: Exception | None = None
-        quota_limited = 0
+        daily_exhausted = 0
 
         for idx, provider in enumerate(providers):
             try:
@@ -249,11 +275,8 @@ class LLMRouter:
                 raise
             except Exception as exc:
                 last_error = exc
-                if is_rate_limit_error(exc):
-                    self.rate_limit_hits += 1
-                    quota_limited += 1
-                elif isinstance(exc, _ProviderCoolingDown) and exc.quota_limited:
-                    quota_limited += 1
+                if classify_llm_error(exc) == "daily_quota" or (isinstance(exc, _ProviderCoolingDown) and exc.daily_quota):
+                    daily_exhausted += 1
                 if idx + 1 < len(providers):
                     self.failover_count += 1
                 if idx + 1 < len(providers) and not self.budget.has_budget(min_calls=1, min_seconds=0.5):
@@ -261,7 +284,7 @@ class LLMRouter:
                     raise BudgetExceeded("Budget exhausted during provider failover.") from exc
                 continue
 
-        if quota_limited == len(providers):
+        if daily_exhausted == len(providers):
             self._quota_exhausted = True
             raise DailyQuotaReached() from None
 
@@ -278,10 +301,8 @@ class LLMRouter:
         response_model: type[T],
         temperature: float,
     ) -> LLMCallResult:
-        def _sync_call() -> LLMCallResult:
-            client = genai.Client(api_key=api_key, http_options={"timeout": 20000, "retry_options": {"attempts": 1}})
-
-            resp = client.models.generate_content(
+        async with genai.Client(api_key=api_key, http_options={"timeout": 20000, "retry_options": {"attempts": 1}}).aio as client:
+            resp = await client.models.generate_content(
                 model=model,
                 contents=user_prompt,
                 config=genai_types.GenerateContentConfig(
@@ -290,13 +311,11 @@ class LLMRouter:
                 ),
             )
 
-            raw_text = _extract_json_text(resp.text or "")
-            parsed = response_model.model_validate_json(raw_text)
-            usage = getattr(resp, "usage_metadata", None)
-            total_tokens = int(getattr(usage, "total_token_count", 0) or 0)
-            return LLMCallResult(data=parsed, provider="gemini", model=model, tokens_used=total_tokens)
-
-        return await asyncio.to_thread(_sync_call)
+        raw_text = _extract_json_text(resp.text or "")
+        parsed = response_model.model_validate_json(raw_text)
+        usage = getattr(resp, "usage_metadata", None)
+        total_tokens = int(getattr(usage, "total_token_count", 0) or 0)
+        return LLMCallResult(data=parsed, provider="gemini", model=model, tokens_used=total_tokens)
 
     async def _call_groq(
         self,
@@ -332,26 +351,32 @@ class LLMRouter:
     async def embed_texts(self, texts: list[str]) -> list[list[float]] | None:
         """Compute text embeddings using Gemini when available, else return None for TF-IDF fallback."""
         api_key = self._resolve_key("gemini")
-        if not api_key or not texts or not self._circuits["gemini"].ready():
+        if not api_key or not texts or self._quota_exhausted or not self._circuits["gemini"].ready():
             return None
         settings = get_settings()
-        try:
-            await self._limiters["gemini"].acquire()
+        limiter, slots = _gemini_gate(
+            asyncio.get_running_loop(), settings.gemini_rpm_limit, settings.gemini_max_in_flight,
+        )
+        stage = self.stage
+        deadline = time.monotonic() + min(25.0, self.budget.remaining_seconds)
 
-            def _sync_embed() -> list[list[float]]:
-                client = genai.Client(api_key=api_key, http_options={"timeout": 20000, "retry_options": {"attempts": 1}})
-                resp = client.models.embed_content(
-                    model=settings.gemini_embed_model,
-                    contents=texts,
-                )
+        async def embed() -> list[list[float]]:
+            async with slots:
+                await limiter.acquire(max_wait_sec=max(0, deadline - time.monotonic()))
+                if self._quota_exhausted or not self._circuits["gemini"].ready():
+                    raise NonRetryableLLMError("Gemini embeddings unavailable during provider cooldown.")
+                self._record_request(stage, "gemini_embedding")
+                try:
+                    async with genai.Client(api_key=api_key, http_options={"timeout": 20000, "retry_options": {"attempts": 1}}).aio as client:
+                        resp = await client.models.embed_content(model=settings.gemini_embed_model, contents=texts)
+                except Exception as exc:
+                    if is_rate_limit_error(exc):
+                        self.rate_limit_hits += 1
+                    raise
                 return [list(emb.values) for emb in resp.embeddings]
 
-            vectors = await retry_with_backoff(
-                lambda: asyncio.to_thread(_sync_embed),
-                max_retries=2,
-                timeout_sec=25.0,
-            )
-            return vectors
+        try:
+            return await retry_with_backoff(embed, deadline=deadline, retry_minute_limits=True)
         except Exception:
             return None
 

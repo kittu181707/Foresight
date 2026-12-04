@@ -7,6 +7,12 @@ services:
     plan: free
     healthCheckPath: /api/health
     envVars:
+      - key: APP_ENVIRONMENT
+        value: production
+      - key: GEMINI_RPM_LIMIT
+        value: '8'
+      - key: GEMINI_MAX_IN_FLIGHT
+        value: '3'
       - key: PRIMARY_PROVIDER
         value: gemini
       - key: FALLBACK_PROVIDER

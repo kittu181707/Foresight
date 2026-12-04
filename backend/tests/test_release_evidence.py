@@ -35,7 +35,7 @@ def test_provider_circuit_trips_and_probes_once(monkeypatch) -> None:
 
 @pytest.mark.asyncio
 async def test_routers_share_server_cooldown_without_inheriting_it_for_byok(monkeypatch) -> None:
-    settings = Settings(gemini_api_key="fixture", groq_api_key="fixture")
+    settings = Settings(gemini_dev_api_key="fixture", groq_api_key="fixture", gemini_rpm_limit=60_000)
     monkeypatch.setattr(llm, "get_settings", lambda: settings)
     monkeypatch.setattr(llm, "_SERVER_CIRCUITS", {name: circuit_breaker.ProviderCircuit() for name in llm._SERVER_CIRCUITS})
     calls = []
@@ -71,6 +71,7 @@ async def test_quota_exhaustion_fails_and_streams_the_exact_run_message(tmp_path
 
     class RateLimited(RuntimeError):
         status_code = 429
+        body = {"details": [{"violations": [{"quotaMetric": "requests_per_day"}]}]}
 
     async def fail_provider(**kwargs):
         raise RateLimited("Quota exceeded")

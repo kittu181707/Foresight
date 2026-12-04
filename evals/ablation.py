@@ -202,13 +202,14 @@ async def _main() -> int:
     parser.add_argument("--out-dir", default=str(REPO_ROOT / "evals" / "results"))
     args = parser.parse_args()
 
+    os.environ["APP_ENVIRONMENT"] = "development"
     load_dotenv(BACKEND_DIR / ".env")
     keys = BYOKKeys(
-        gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
+        gemini_api_key=os.getenv("GEMINI_DEV_API_KEY", "").strip(),
         groq_api_key=os.getenv("GROQ_API_KEY", "").strip(),
     )
     if not keys.gemini_api_key and not keys.groq_api_key:
-        print("ERROR: Set GEMINI_API_KEY or GROQ_API_KEY to run live ablation.", file=sys.stderr)
+        print("ERROR: Set GEMINI_DEV_API_KEY or GROQ_API_KEY to run live ablation.", file=sys.stderr)
         return 1
 
     out_dir = Path(args.out_dir)

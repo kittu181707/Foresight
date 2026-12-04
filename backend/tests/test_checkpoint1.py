@@ -116,6 +116,7 @@ async def test_all_configured_providers_at_quota_fail_without_retry(monkeypatch)
 
     class Fake429Error(RuntimeError):
         status_code = 429
+        body = {"error": {"details": [{"violations": [{"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]}]}}
 
     async def fail_gemini(*args, **kwargs):
         calls.append("gemini")
@@ -123,9 +124,7 @@ async def test_all_configured_providers_at_quota_fail_without_retry(monkeypatch)
 
     async def fail_groq(*args, **kwargs):
         calls.append("groq")
-        err = RuntimeError("upstream rejected the call")
-        err.body = {"error": {"code": "quota-exhausted"}}
-        raise err
+        raise Fake429Error("Groq daily quota exhausted")
 
     monkeypatch.setattr(router, "_call_gemini", fail_gemini)
     monkeypatch.setattr(router, "_call_groq", fail_groq)
