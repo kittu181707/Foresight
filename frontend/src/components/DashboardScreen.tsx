@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import {
   Activity,
   AlertTriangle,
-  ArrowRight,
   BarChart3,
   Building2,
   Compass,
@@ -13,15 +12,14 @@ import {
   PencilLine,
   RefreshCw,
   Sparkles,
-  TrendingUp,
   Users,
 } from "lucide-react";
 import { downloadRunExport, fetchDecisionResearch } from "../api/client";
 import { cancelActiveRunConnection, runLiveSimulation } from "../api/liveRunner";
 import { useMarketMirrorStore, type DashboardTab } from "../store/useMarketMirrorStore";
-import type { DecisionResearchPreview, OptimizeFor, SimulationMode } from "../types/api";
+import type { DecisionResearchPreview, SimulationMode } from "../types/api";
 import { CompanyLogo } from "./CompanyLogo";
-import { ResearchPreview } from "./ResearchPreview";
+import { DecisionSetup, PERSPECTIVES } from "./DecisionSetup";
 import { VerdictPanel } from "./VerdictPanel";
 import { PilotPlan } from "./PilotPlan";
 import { TabAgentTrace } from "./tabs/TabAgentTrace";
@@ -45,40 +43,6 @@ const TABS: { id: DashboardTab; label: string; icon: typeof Building2 }[] = [
   { id: "metrics", label: "Metrics", icon: BarChart3 },
 ];
 
-const LENS_OPTIONS: {
-  id: SimulationMode;
-  title: string;
-  badge?: string;
-  description: string;
-  icon: typeof Layers;
-}[] = [
-  {
-    id: "dual",
-    title: "Investors vs. Consumers",
-    badge: "Recommended",
-    description: "Evaluate customer retention and willingness to pay alongside public-market margin expectations.",
-    icon: Layers,
-  },
-  {
-    id: "customer",
-    title: "Consumer Demand",
-    description: "Focus on buyer adoption triggers, price elasticity, and retention risk across customer segments.",
-    icon: Users,
-  },
-  {
-    id: "investor",
-    title: "Investor Sentiment",
-    description: "Focus on institutional expectations, gross margin expansion, and valuation multiple durability.",
-    icon: TrendingUp,
-  },
-];
-
-const MODE_LABEL: Record<SimulationMode, string> = {
-  dual: "Investors vs. Consumers",
-  customer: "Consumer Demand",
-  investor: "Investor Sentiment",
-};
-
 export function DashboardScreen() {
   const runId = useMarketMirrorStore((s) => s.runId);
   const companyName = useMarketMirrorStore((s) => s.companyName);
@@ -97,7 +61,6 @@ export function DashboardScreen() {
   const activeTab = useMarketMirrorStore((s) => s.activeTab);
   const errorMessage = useMarketMirrorStore((s) => s.errorMessage);
   const apiBaseUrl = useMarketMirrorStore((s) => s.apiBaseUrl);
-  const draftOptimizeFor = useMarketMirrorStore((s) => s.draftOptimizeFor);
   const draftPopulationSize = useMarketMirrorStore((s) => s.draftPopulationSize);
   const draftMaxRounds = useMarketMirrorStore((s) => s.draftMaxRounds);
   const draftUseSkeptic = useMarketMirrorStore((s) => s.draftUseSkeptic);
@@ -110,14 +73,17 @@ export function DashboardScreen() {
   const setSelectingLens = useMarketMirrorStore((s) => s.setSelectingLens);
   const beginDataPull = useMarketMirrorStore((s) => s.beginDataPull);
   const setBackendStatus = useMarketMirrorStore((s) => s.setBackendStatus);
+  const setSettingsModalOpen = useMarketMirrorStore((s) => s.setSettingsModalOpen);
   const editAndRerun = useMarketMirrorStore((s) => s.editAndRerun);
+  const resetToSetup = useMarketMirrorStore((s) => s.resetToSetup);
 
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState(false);
   const [researchPreview, setResearchPreview] = useState<DecisionResearchPreview | null>(null);
   const [researchError, setResearchError] = useState("");
   const [researchElapsed, setResearchElapsed] = useState(0);
-  const [selectedObjective, setSelectedObjective] = useState<OptimizeFor>(draftOptimizeFor || "balanced");
+  const perspective = PERSPECTIVES[mode];
+  const PerspectiveIcon = perspective.icon;
 
   useEffect(() => {
     if (status !== "pulling") return;
@@ -156,8 +122,8 @@ export function DashboardScreen() {
   const displayWinner =
     winner || variants.find((v) => v.is_winner) || variants[variants.length - 1] || null;
 
-  const handleSelectLens = async (chosenMode: SimulationMode) => {
-    setDraftForm({ draftMode: chosenMode, draftOptimizeFor: selectedObjective });
+  const handleStart = async (chosenMode: SimulationMode, guardrail: string) => {
+    setDraftForm({ draftMode: chosenMode, draftOptimizeFor: "balanced", draftUserConstraint: guardrail });
     await runLiveSimulation(
       {
         company_name: companyName,
@@ -168,8 +134,8 @@ export function DashboardScreen() {
         max_rounds: draftMaxRounds || 2,
         use_skeptic: draftUseSkeptic,
         blind_personas: draftBlindPersonas,
-        optimize_for: selectedObjective,
-        user_constraint: draftUserConstraint.trim() || null,
+        optimize_for: "balanced",
+        user_constraint: guardrail || null,
       },
       { geminiKey, groqKey }
     );
@@ -206,10 +172,10 @@ export function DashboardScreen() {
   // Stage 1 Animation: Pulling company & market context
   if (status === "pulling") {
     return (
-      <div className="mx-auto flex min-h-[calc(100vh-11rem)] max-w-xl flex-col justify-center">
+      <div className="mx-auto flex h-full w-full max-w-xl flex-col justify-center">
         <div
           data-testid="pulling-data-panel"
-          className="finova-card relative overflow-hidden rounded-3xl p-8 text-center shadow-2xl sm:p-10"
+          className="finova-card relative rounded-3xl p-5 text-center shadow-2xl sm:p-8"
         >
           <div className="relative mx-auto flex h-20 w-20 items-center justify-center">
             <span className="animate-orbit-slow absolute inset-0 rounded-full border border-dashed border-white/25" />
@@ -240,99 +206,9 @@ export function DashboardScreen() {
   // Stage 2: Perspective Selection
   if (status === "selecting_lens") {
     return (
-      <div data-testid="lens-selector-panel" className="mx-auto max-w-4xl space-y-6 py-4">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
-          <div className="min-w-0">
-            <div className="text-sm font-semibold text-white">
-              {companyName} {ticker ? <span className="font-mono text-xs text-zinc-400">({ticker})</span> : ""}
-            </div>
-            <p className="mt-1 text-xs text-zinc-400 [overflow-wrap:anywhere]">{scenarioText}</p>
-          </div>
-          <button
-            type="button"
-            onClick={editAndRerun}
-            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black px-3.5 py-1.5 text-xs text-zinc-300 transition hover:border-white/40 hover:text-white"
-          >
-            <PencilLine className="h-3.5 w-3.5" />
-            Edit
-          </button>
-        </div>
-
-        <ResearchPreview
-          preview={researchPreview}
-          error={researchError}
-          onRetry={() => beginDataPull({ companyName, ticker, logoUrl, scenarioText })}
-        />
-
-        <div className="text-center">
-          <h2 className="font-editorial text-3xl tracking-tight text-white">
-            Choose your analysis perspective
-          </h2>
-          <p className="mt-1.5 text-sm text-zinc-400">
-            Select who you want to evaluate this decision with.
-          </p>
-        </div>
-
-        <div className="grid gap-4 md:grid-cols-3">
-          {LENS_OPTIONS.map((opt) => {
-            const Icon = opt.icon;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => handleSelectLens(opt.id)}
-                className="finova-card group flex flex-col justify-between rounded-2xl p-6 text-left transition hover:border-white/45 hover:bg-zinc-900/60"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-black text-white">
-                      <Icon className="h-4 w-4" />
-                    </div>
-                    {opt.badge && (
-                      <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-300">
-                        {opt.badge}
-                      </span>
-                    )}
-                  </div>
-                  <h3 className="mt-4 text-base font-semibold text-white">{opt.title}</h3>
-                  <p className="mt-2 text-xs leading-relaxed text-zinc-400">{opt.description}</p>
-                </div>
-
-                <div className="mt-6 inline-flex items-center gap-1.5 text-xs font-semibold text-white transition group-hover:translate-x-0.5">
-                  Analyze now
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex flex-wrap items-center justify-center gap-2 pt-1 text-xs">
-          <span className="text-zinc-500">Priority:</span>
-          {(["balanced", "retention", "margin"] as const).map((obj) => (
-            <button
-              key={obj}
-              type="button"
-              onClick={() => setSelectedObjective(obj)}
-              className={`rounded-full border px-3 py-1 capitalize transition ${
-                selectedObjective === obj
-                  ? "border-white bg-white text-black"
-                  : "border-white/15 bg-black text-zinc-400 hover:border-white/40 hover:text-white"
-              }`}
-            >
-              {obj}
-            </button>
-          ))}
-        </div>
-        <details className="finova-card rounded-2xl p-4 text-sm text-zinc-300">
-          <summary className="cursor-pointer font-semibold">Optional guardrail{draftUserConstraint.trim() && <span className="ml-2 text-xs font-normal text-zinc-400">{draftUserConstraint}</span>}</summary>
-          <label className="mt-3 block text-xs text-zinc-400">What must the revised strategy preserve?
-            <input className="mt-2 block w-full rounded-lg border border-white/15 bg-black px-3 py-2 text-sm" maxLength={500}
-              placeholder="e.g. Keep the free tier available" value={draftUserConstraint}
-              onChange={(event) => setDraftForm({ draftUserConstraint: event.target.value })} />
-          </label>
-        </details>
-      </div>
+      <DecisionSetup companyName={companyName} ticker={ticker} logoUrl={logoUrl} scenario={scenarioText}
+        preview={researchPreview} error={researchError} draftGuardrail={draftUserConstraint}
+        onEdit={resetToSetup} onRefresh={() => beginDataPull({ companyName, ticker, logoUrl, scenarioText })} onStart={handleStart} />
     );
   }
 
@@ -342,7 +218,7 @@ export function DashboardScreen() {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full border border-white/15 bg-black px-2.5 py-0.5 text-[10px] font-medium tracking-wider text-zinc-300 uppercase">
-              {MODE_LABEL[mode]}
+              {perspective.title}
             </span>
             {runId && <span className="rounded-full border border-sky-500/40 px-2.5 py-0.5 text-[10px] text-sky-200">
               FastAPI agent review
@@ -391,13 +267,13 @@ export function DashboardScreen() {
           className="finova-card flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/20 p-6"
         >
           <div className="flex items-start gap-3">
-            <RefreshCw className="mt-0.5 h-5 w-5 shrink-0 animate-spin text-zinc-200" />
+            <PerspectiveIcon aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-zinc-200 motion-safe:animate-pulse" />
             <div>
               <h3 className="text-sm font-semibold text-white">
                 Waking up the analysis server… ({wakeupSeconds}s)
               </h3>
               <p className="mt-1 text-xs text-zinc-400">
-                Connecting to compute workspace. Analysis will begin automatically once ready.
+                Preparing {perspective.title.toLowerCase()} for {companyName}. Analysis starts when the server is ready.
               </p>
             </div>
           </div>
@@ -456,6 +332,11 @@ export function DashboardScreen() {
               <PencilLine className="h-3.5 w-3.5" />
               Edit Decision
             </button>
+            {errorMessage && /Backend & Keys|backend is not configured/i.test(errorMessage) && (
+              <button type="button" onClick={() => setSettingsModalOpen(true)} className="review-action">
+                Backend &amp; Keys
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -466,10 +347,10 @@ export function DashboardScreen() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="flex h-9 w-9 items-center justify-center rounded-full border border-emerald-400/40 bg-emerald-500/10">
-                <RefreshCw className="h-4 w-4 animate-spin text-emerald-400" />
+                <PerspectiveIcon aria-hidden="true" className="h-4 w-4 text-emerald-400 motion-safe:animate-pulse" />
               </div>
               <div>
-                <h3 className="text-sm font-semibold text-white">Analyzing {companyName}…</h3>
+                <h3 className="text-sm font-semibold text-white">{perspective.running} for {companyName}…</h3>
                 <p className="text-xs text-zinc-400">
                   {personas.length > 0
                     ? `${personas.length} market profiles modeled · ${reactions.length} responses gathered`
@@ -479,7 +360,7 @@ export function DashboardScreen() {
             </div>
           </div>
 
-          <div className="h-1 w-full overflow-hidden rounded-full bg-zinc-900">
+          <div role="progressbar" aria-label={perspective.running} className="h-1 w-full overflow-hidden rounded-full bg-zinc-900">
             <div className="animate-progress-slide h-full w-1/2 rounded-full bg-gradient-to-r from-transparent via-emerald-400 to-transparent" />
           </div>
 

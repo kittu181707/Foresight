@@ -5,7 +5,7 @@ import pytest
 
 import app.main as api
 from app.db import get_db
-from app.schemas import DecisionResearchRequest, FinancialBaseline
+from app.schemas import Citation, DecisionResearchRequest, FinancialBaseline
 from app.tools import apple, decision_research
 
 
@@ -52,6 +52,33 @@ async def test_apple_preview_reads_store_and_filing_then_caches_for_the_same_dec
     assert await db.get_cache(decision_research.preview_key(request)) == preview
     other_decision = request.model_copy(update={"scenario_text": "Raise MacBook prices"})
     assert await db.get_cache(decision_research.preview_key(other_decision)) is None
+
+
+@pytest.mark.asyncio
+async def test_preview_researches_the_named_plan_and_filters_stock_prices(monkeypatch) -> None:
+    queries = []
+
+    async def search(query: str, limit: int) -> list[Citation]:
+        queries.append(query)
+        return [
+            Citation(title="Spotify stock pricing and outlook", url="https://example.com/stock", snippet="Stock price: $500."),
+            Citation(title="Spotify Premium Family plan price", url="https://example.com/family", snippet="The Family plan costs $18."),
+            Citation(title="Spotify Premium Individual price", url="https://example.com/individual", snippet="The plan costs $12."),
+            Citation(title="Spotify Premium subscriber growth", url="https://example.com/subscribers", snippet="Earnings disclosure: subscriber growth, no plan-level sales."),
+            Citation(title="SoundWave Premium Individual price", url="https://example.com/other", snippet="The plan costs $10."),
+        ]
+
+    async def headlines(client, query):
+        return []
+
+    monkeypatch.setattr(decision_research, "web_search", search)
+    monkeypatch.setattr(decision_research, "_recent_headlines", headlines)
+    preview = await decision_research.fetch_decision_research(DecisionResearchRequest(
+        company_name="Spotify Technology S.A.", scenario_text="Raise the Spotify Premium Individual price to $1,500",
+    ))
+    assert all('"Spotify" Premium' in query and "1,500" not in query for query in queries)
+    assert [citation.url for citation in preview.product_sources] == ["https://example.com/individual"]
+    assert [citation.url for citation in preview.sales_sources] == ["https://example.com/subscribers"]
 
 
 _AsyncClient = httpx.AsyncClient

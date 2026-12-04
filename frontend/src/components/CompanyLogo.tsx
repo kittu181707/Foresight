@@ -8,7 +8,7 @@ interface CompanyLogoProps {
   companyName: string;
   ticker?: string | null;
   logoUrl?: string | null;
-  size?: "xs" | "sm" | "md" | "lg";
+  size?: "xs" | "sm" | "md" | "lg" | "xl";
 }
 
 const SIZE_CLASSES: Record<NonNullable<CompanyLogoProps["size"]>, string> = {
@@ -16,6 +16,7 @@ const SIZE_CLASSES: Record<NonNullable<CompanyLogoProps["size"]>, string> = {
   sm: "h-7 w-7 rounded-lg text-[10px]",
   md: "h-9 w-9 rounded-xl text-xs",
   lg: "h-12 w-12 rounded-2xl text-sm",
+  xl: "h-12 w-12 rounded-full text-sm sm:h-16 sm:w-16 sm:text-lg",
 };
 
 export function CompanyLogo({ companyName, ticker, logoUrl, size = "sm" }: CompanyLogoProps) {

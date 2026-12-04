@@ -40,6 +40,10 @@ export interface FinancialBaseline {
   as_of_date: string | null;
   currency: string;
   current_price: number | null;
+  exchange?: string | null;
+  quote_date?: string | null;
+  prior_close_change?: number | null;
+  prior_close_change_pct?: number | null;
   market_cap: number | null;
   pe_ratio: number | null;
   forward_pe: number | null;
