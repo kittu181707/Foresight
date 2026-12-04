@@ -60,14 +60,16 @@ def test_secret_scrubbing_and_error_classification() -> None:
     aq_fake = "AQ." + "Ab8RN6TestToken1234567890ABCDEFGHIJ"  # gitleaks:allow
     groq_fake = "gsk_" + "1234567890abcdefghijklmnopqrstuv"  # gitleaks:allow
     compat_fake = "sk-proj-" + "1234567890abcdefghijklmnop"  # gitleaks:allow
+    bedrock_fake = "ABSK" + "QmVkcm9ja1Rlc3RUb2tlbjEyMzQ1Njc4OTA="  # gitleaks:allow
     cleaned = scrub_secrets(
         f"Calling with X-Gemini-Key={gemini_fake}, {aq_fake}, {groq_fake}, "
-        f"X-OpenAI-Compat-Key: {compat_fake}, Authorization: Bearer {compat_fake}"
+        f"X-OpenAI-Compat-Key: {compat_fake}, Authorization: Bearer {compat_fake}, {bedrock_fake}"
     )
     assert gemini_fake not in cleaned
     assert aq_fake not in cleaned
     assert groq_fake not in cleaned
     assert compat_fake not in cleaned
+    assert bedrock_fake not in cleaned
     assert "[REDACTED]" in cleaned
 
     from app.providers.rate_limiter import classify_llm_error
@@ -97,13 +99,15 @@ async def test_empty_db_starts_without_hardcoded_demo_runs(tmp_path) -> None:
 def test_byok_router_prefers_request_keys() -> None:
     router = LLMRouter(
         keys=BYOKKeys(
+            bedrock_api_key="ABSK" + "BedrockTestKey1234567890",  # gitleaks:allow
             gemini_api_key="AIza" + "TestKey123456789012345",  # gitleaks:allow
             groq_api_key="gsk_" + "TestKey12345678901234567890",  # gitleaks:allow
             openai_compat_api_key="sk-" + "TestCompatKey12345678901234",  # gitleaks:allow
             openai_compat_base_url="https://api.example.com/v1",
         )
     )
-    assert router.available_providers() == ["gemini", "groq", "compat"]
+    assert router.available_providers() == ["bedrock", "gemini", "groq", "compat"]
+    assert BudgetManager().select_model("bedrock", task_tier="standard") == "us.anthropic.claude-sonnet-4-20250514-v1:0"
     assert BudgetManager().select_model("compat", task_tier="standard") == "gpt-4o-mini"
 
 
@@ -290,6 +294,49 @@ async def test_symbols_search_endpoint_uses_live_lookup_and_caches(tmp_path, mon
             r2 = await client.get("/api/symbols?q=Netflix")
             assert r2.status_code == 200
             assert calls == 1  # Served cleanly from TTL cache on repeat query
+    finally:
+        main_mod.get_db = orig_get_db
+
+
+@pytest.mark.asyncio
+async def test_session_history_isolation_and_health_head(tmp_path, monkeypatch) -> None:
+    import asyncio
+    from httpx import ASGITransport, AsyncClient
+    import app.main as main_mod
+    from app.main import app
+
+    db = get_db(str(tmp_path / "sessions.db"))
+    await db.init()
+
+    async def noop_run(**kwargs):
+        return {"run_id": kwargs["run_id"]}
+
+    monkeypatch.setattr(main_mod, "execute_run", noop_run)
+    orig_get_db = main_mod.get_db
+    main_mod.get_db = lambda: db
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            h_get = await client.get("/api/health")
+            h_head = await client.head("/api/health")
+            assert h_get.status_code == 200 and h_get.json()["status"] == "ok"
+            assert h_head.status_code == 200
+
+            await client.post(
+                "/api/runs",
+                json={"company_name": "AlphaCo", "mode": "dual", "scenario_text": "Raise price 10%"},
+                headers={"X-Session-Id": "sess-alpha"},
+            )
+            await client.post(
+                "/api/runs",
+                json={"company_name": "BetaCo", "mode": "dual", "scenario_text": "Add enterprise tier"},
+                headers={"X-Session-Id": "sess-beta"},
+            )
+            await asyncio.sleep(0.05)
+
+            alpha_runs = (await client.get("/api/runs", headers={"X-Session-Id": "sess-alpha"})).json()
+            beta_runs = (await client.get("/api/runs", headers={"X-Session-Id": "sess-beta"})).json()
+            assert [r["company_name"] for r in alpha_runs] == ["AlphaCo"]
+            assert [r["company_name"] for r in beta_runs] == ["BetaCo"]
     finally:
         main_mod.get_db = orig_get_db
 

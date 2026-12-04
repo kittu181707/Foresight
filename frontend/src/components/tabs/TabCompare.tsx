@@ -14,7 +14,6 @@ import { downloadRunExport } from "../../api/client";
 import { runLiveSimulation } from "../../api/liveRunner";
 import { useMarketMirrorStore } from "../../store/useMarketMirrorStore";
 import { assessVerdictReliability, RELIABILITY_LABEL } from "../../utils/verdictReliability";
-import { VerdictPanel } from "../VerdictPanel";
 
 export function TabCompare() {
   const runId = useMarketMirrorStore((s) => s.runId);
@@ -113,8 +112,6 @@ export function TabCompare() {
 
   return (
     <div className="space-y-6">
-      <VerdictPanel />
-
       {constraintWarning && (
         <div className="flex items-start gap-2.5 rounded-2xl border border-rose-500/40 bg-rose-500/10 p-4 text-xs text-rose-200">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />

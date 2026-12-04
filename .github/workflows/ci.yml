@@ -38,6 +38,12 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm test -- --run
       - run: npm run build
+      - name: Verify production bundle excludes canned fixtures
+        run: |
+          if grep -Eqi "sandboxSimulator|Zero-Token Sandbox|prebaked|SAMPLE DATA" dist/assets/*.js; then
+            echo "ERROR: Prohibited canned/offline fixture string detected in production bundle"
+            exit 1
+          fi
 
   secrets-scan:
     runs-on: ubuntu-latest

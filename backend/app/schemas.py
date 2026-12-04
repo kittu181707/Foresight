@@ -288,7 +288,7 @@ class CreateRunResponse(BaseModel):
 
 
 class RunSummary(BaseModel):
-    """Lightweight run summary for History & Demo list."""
+    """Lightweight run summary for My Analyses history list."""
 
     id: str
     created_at: str
@@ -297,6 +297,5 @@ class RunSummary(BaseModel):
     mode: SimulationMode
     scenario_text: str
     status: str
-    is_prebaked: bool = False
     winning_alignment_score: float | None = None
     verdict: str | None = None

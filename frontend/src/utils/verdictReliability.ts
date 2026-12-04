@@ -1,6 +1,6 @@
 import type { CompareResponse, ConfirmationResult, ReliabilityStatus, VerdictReliability } from "../types/api";
 
-/** Client-side mirror of backend/app/verdict_reliability.py (used only when the API did not supply it, e.g. sandbox data). */
+/** Client-side mirror of backend/app/verdict_reliability.py (used only when compare.verdict_reliability is omitted). */
 export function assessVerdictReliability(compare: CompareResponse | null, confirmation: ConfirmationResult | null): VerdictReliability {
   if (compare?.verdict_reliability) return compare.verdict_reliability;
 

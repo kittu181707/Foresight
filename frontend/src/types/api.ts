@@ -227,7 +227,6 @@ export interface RunSummary {
   mode: SimulationMode;
   scenario_text: string;
   status: string;
-  is_prebaked: boolean;
   winning_alignment_score: number | null;
   verdict: string | null;
 }

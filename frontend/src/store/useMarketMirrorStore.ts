@@ -6,6 +6,7 @@ import type {
   CompareResponse,
   CompanyProfile,
   ConfirmationResult,
+  CreateRunRequest,
   FinancialBaseline,
   OptimizeFor,
   Persona,
@@ -16,7 +17,7 @@ import type {
   StrategyVariant,
 } from "../types/api";
 
-export type AppScreen = "landing" | "setup" | "dashboard";
+export type AppScreen = "home" | "analysis" | "analyses" | "methodology";
 export type DashboardTab = "intel" | "landscape" | "panels" | "metrics" | "analysis" | "compare";
 
 interface MarketMirrorState {
@@ -25,12 +26,21 @@ interface MarketMirrorState {
 
   // Live backend URL & health status (initialized from VITE_API_BASE_URL if provided)
   apiBaseUrl: string;
-  backendStatus: "unknown" | "connected" | "unreachable";
+  backendStatus: "unknown" | "connected" | "waking" | "unreachable";
   settingsModalOpen: boolean;
 
-  // Draft values handed from Screen 1 Landing -> Screen 2 Setup (never hardcoded)
+  // Form / Edit-and-rerun draft fields (never hardcoded)
   draftCompanyName: string;
   draftTicker: string;
+  draftMode: SimulationMode;
+  draftOptimizeFor: OptimizeFor;
+  draftScenarioText: string;
+  draftUserConstraint: string;
+  draftPastedContext: string;
+  draftPopulationSize: number;
+  draftMaxRounds: number;
+  draftUseSkeptic: boolean;
+  draftBlindPersonas: boolean;
 
   // BYOK kept strictly in memory (never localStorage)
   geminiKey: string;
@@ -38,9 +48,11 @@ interface MarketMirrorState {
   compatKey: string;
 
   // Active run state
+  lastRequest: CreateRunRequest | null;
   runId: string | null;
   runCreatedAt: string | null;
-  status: "idle" | "running" | "completed" | "failed";
+  status: "idle" | "waking" | "running" | "completed" | "failed";
+  wakeupSeconds: number;
   mode: SimulationMode;
   optimizeFor: OptimizeFor;
   companyName: string;
@@ -70,12 +82,27 @@ interface MarketMirrorState {
   setScreen: (screen: AppScreen) => void;
   setActiveTab: (tab: DashboardTab) => void;
   setApiBaseUrl: (url: string) => void;
-  setBackendStatus: (status: "unknown" | "connected" | "unreachable") => void;
+  setBackendStatus: (status: "unknown" | "connected" | "waking" | "unreachable") => void;
   setSettingsModalOpen: (open: boolean) => void;
   setDraftTarget: (companyName: string, ticker: string) => void;
+  setDraftForm: (patch: Partial<{
+    draftCompanyName: string;
+    draftTicker: string;
+    draftMode: SimulationMode;
+    draftOptimizeFor: OptimizeFor;
+    draftScenarioText: string;
+    draftUserConstraint: string;
+    draftPastedContext: string;
+    draftPopulationSize: number;
+    draftMaxRounds: number;
+    draftUseSkeptic: boolean;
+    draftBlindPersonas: boolean;
+  }>) => void;
   setBYOKKeys: (geminiKey: string, groqKey: string, compatKey?: string) => void;
+  setWaking: (seconds: number, req: CreateRunRequest) => void;
   startNewRunState: (params: {
     runId: string;
+    req?: CreateRunRequest;
     mode: SimulationMode;
     optimizeFor?: OptimizeFor;
     companyName: string;
@@ -104,12 +131,13 @@ interface MarketMirrorState {
   pushWarning: (msg: string) => void;
   setHistory: (runs: RunSummary[]) => void;
   hydrateLoadedRun: (detail: Record<string, unknown>, compare: CompareResponse | null) => void;
+  editAndRerun: () => void;
   resetToSetup: () => void;
   resetToLanding: () => void;
 }
 
 export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
-  screen: "landing",
+  screen: "home",
   activeTab: "intel",
 
   apiBaseUrl: ENV_API_BASE,
@@ -118,14 +146,25 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
 
   draftCompanyName: "",
   draftTicker: "",
+  draftMode: "dual",
+  draftOptimizeFor: "balanced",
+  draftScenarioText: "",
+  draftUserConstraint: "",
+  draftPastedContext: "",
+  draftPopulationSize: 16,
+  draftMaxRounds: 2,
+  draftUseSkeptic: true,
+  draftBlindPersonas: true,
 
   geminiKey: "",
   groqKey: "",
   compatKey: "",
 
+  lastRequest: null,
   runId: null,
   runCreatedAt: null,
   status: "idle",
+  wakeupSeconds: 0,
   mode: "dual",
   optimizeFor: "balanced",
   companyName: "",
@@ -161,15 +200,46 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
   setBackendStatus: (backendStatus) => set({ backendStatus }),
   setSettingsModalOpen: (settingsModalOpen) => set({ settingsModalOpen }),
   setDraftTarget: (draftCompanyName, draftTicker) => set({ draftCompanyName, draftTicker }),
+  setDraftForm: (patch) => set((s) => ({ ...s, ...patch })),
   setBYOKKeys: (geminiKey, groqKey, compatKey = "") => set({ geminiKey, groqKey, compatKey }),
 
-  startNewRunState: ({ runId, mode, optimizeFor = "balanced", companyName, ticker, scenarioText, userConstraint }) =>
+  setWaking: (wakeupSeconds, lastRequest) =>
     set({
-      screen: "dashboard",
+      screen: "analysis",
+      backendStatus: "waking",
+      status: "waking",
+      wakeupSeconds,
+      lastRequest,
+      companyName: lastRequest.company_name,
+      ticker: lastRequest.ticker ?? null,
+      mode: lastRequest.mode,
+      optimizeFor: lastRequest.optimize_for || "balanced",
+      scenarioText: lastRequest.scenario_text,
+      userConstraint: lastRequest.user_constraint || "",
+      errorMessage: null,
+    }),
+
+  startNewRunState: ({ runId, req, mode, optimizeFor = "balanced", companyName, ticker, scenarioText, userConstraint }) =>
+    set({
+      screen: "analysis",
       activeTab: "intel",
+      backendStatus: "connected",
       runId,
+      lastRequest: req ?? {
+        company_name: companyName,
+        ticker,
+        mode,
+        scenario_text: scenarioText,
+        user_constraint: userConstraint || null,
+        population_size: 16,
+        max_rounds: 2,
+        use_skeptic: true,
+        blind_personas: true,
+        optimize_for: optimizeFor,
+      },
       runCreatedAt: new Date().toISOString(),
       status: "running",
+      wakeupSeconds: 0,
       mode,
       optimizeFor,
       companyName,
@@ -273,7 +343,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
     }));
 
     set({
-      screen: "dashboard",
+      screen: "analysis",
       activeTab: "compare",
       runId: String(run.id),
       runCreatedAt: run.created_at ? String(run.created_at) : null,
@@ -283,6 +353,18 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       companyName: String(run.company_name || ""),
       ticker: (run.ticker as string | null) || null,
       scenarioText: String(run.scenario_text || ""),
+      lastRequest: {
+        company_name: String(run.company_name || ""),
+        ticker: (run.ticker as string | null) || null,
+        mode: (run.mode as SimulationMode) || "dual",
+        scenario_text: String(run.scenario_text || ""),
+        user_constraint: null,
+        population_size: 16,
+        max_rounds: Math.max(1, strategies.length > 1 ? 2 : 1),
+        use_skeptic: true,
+        blind_personas: true,
+        optimize_for: (run.optimize_for as OptimizeFor) || "balanced",
+      },
       traceId: String(run.trace_id || ""),
       constraintWarning: String(run.constraint_warning || ""),
       errorMessage: (run.error_message as string | null) || null,
@@ -300,16 +382,34 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
     });
   },
 
+  editAndRerun: () =>
+    set((s) => ({
+      screen: "home",
+      status: "idle",
+      errorMessage: null,
+      draftCompanyName: s.lastRequest?.company_name || s.companyName || s.draftCompanyName,
+      draftTicker: (s.lastRequest?.ticker ?? s.ticker ?? s.draftTicker) || "",
+      draftMode: s.lastRequest?.mode || s.mode || s.draftMode,
+      draftOptimizeFor: s.lastRequest?.optimize_for || s.optimizeFor || s.draftOptimizeFor,
+      draftScenarioText: s.lastRequest?.scenario_text || s.scenarioText || s.draftScenarioText,
+      draftUserConstraint: (s.lastRequest?.user_constraint ?? s.userConstraint) || s.draftUserConstraint,
+      draftPastedContext: s.lastRequest?.pasted_context ?? s.draftPastedContext,
+      draftPopulationSize: s.lastRequest?.population_size ?? s.draftPopulationSize,
+      draftMaxRounds: s.lastRequest?.max_rounds ?? s.draftMaxRounds,
+      draftUseSkeptic: s.lastRequest?.use_skeptic ?? s.draftUseSkeptic,
+      draftBlindPersonas: s.lastRequest?.blind_personas ?? s.draftBlindPersonas,
+    })),
+
   resetToSetup: () =>
     set({
-      screen: "setup",
+      screen: "home",
       status: "idle",
       errorMessage: null,
     }),
 
   resetToLanding: () =>
     set({
-      screen: "landing",
+      screen: "home",
       status: "idle",
       errorMessage: null,
     }),

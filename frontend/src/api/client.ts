@@ -28,6 +28,31 @@ export function isBackendConfiguredForHost(): boolean {
   return host === "localhost" || host === "127.0.0.1";
 }
 
+const SESSION_STORAGE_KEY = "market_mirror_session_id";
+let memorySessionId = "";
+
+/** Anonymous per-browser session UUID (not an account, zero API keys stored). */
+export function getOrCreateSessionId(): string {
+  if (typeof window !== "undefined") {
+    try {
+      const existing = window.localStorage.getItem(SESSION_STORAGE_KEY);
+      if (existing && existing.trim().length >= 8) return existing.trim();
+      const created =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `sess-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      window.localStorage.setItem(SESSION_STORAGE_KEY, created);
+      return created;
+    } catch {
+      // Fall through to in-memory ID if localStorage is restricted
+    }
+  }
+  if (!memorySessionId) {
+    memorySessionId = `sess-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+  return memorySessionId;
+}
+
 export interface BYOKHeaders {
   geminiKey?: string;
   groqKey?: string;
@@ -37,6 +62,7 @@ export interface BYOKHeaders {
 function buildHeaders(byok?: BYOKHeaders): Record<string, string> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
+    "X-Session-Id": getOrCreateSessionId(),
   };
   if (byok?.geminiKey?.trim()) {
     headers["X-Gemini-Key"] = byok.geminiKey.trim();
@@ -53,7 +79,7 @@ function buildHeaders(byok?: BYOKHeaders): Record<string, string> {
 function assertBackendAvailable(): string {
   if (!isBackendConfiguredForHost()) {
     throw new Error(
-      "Live backend API URL is not configured for this deployment. Open 'Backend & Keys' to set your backend URL (e.g. AWS or Render API) or configure VITE_API_BASE_URL."
+      "Live backend API URL is not configured for this host. Open 'Backend & Keys' to set your API URL or configure VITE_API_BASE_URL."
     );
   }
   return runtimeApiBase;
@@ -69,18 +95,63 @@ async function parseJsonSafe<T>(resp: Response): Promise<T> {
   return (await resp.json()) as T;
 }
 
-export async function checkBackendHealth(baseOverride?: string): Promise<{ ok: boolean; error?: string }> {
+export async function checkBackendHealth(
+  baseOverride?: string,
+  timeoutMs = 6000
+): Promise<{ ok: boolean; statusCode?: number; error?: string }> {
   const base = (baseOverride !== undefined ? baseOverride : runtimeApiBase).trim().replace(/\/+$/, "");
   if (!base && !isBackendConfiguredForHost()) {
     return { ok: false, error: "Backend API URL not configured" };
   }
+  const ctrl = new AbortController();
+  const timer = globalThis.setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const resp = await fetch(`${base}/api/health`);
-    if (!resp.ok) return { ok: false, error: `HTTP ${resp.status}` };
+    const resp = await fetch(`${base}/api/health`, { signal: ctrl.signal });
+    if (!resp.ok) return { ok: false, statusCode: resp.status, error: `HTTP ${resp.status}` };
     const data = await parseJsonSafe<{ status?: string }>(resp);
-    return data.status === "ok" ? { ok: true } : { ok: false, error: "Unexpected health payload" };
+    return data.status === "ok"
+      ? { ok: true, statusCode: resp.status }
+      : { ok: false, statusCode: resp.status, error: "Unexpected health payload" };
   } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      return { ok: false, error: "Health check timed out (server may be waking up)" };
+    }
     return { ok: false, error: err instanceof Error ? err.message : "Connection failed" };
+  } finally {
+    globalThis.clearTimeout(timer);
+  }
+}
+
+export async function waitForServerWakeup(opts: {
+  baseOverride?: string;
+  maxWaitMs?: number;
+  pollIntervalMs?: number;
+  onTick?: (elapsedSec: number) => void;
+  signal?: AbortSignal;
+}): Promise<{ ready: boolean; reason?: string }> {
+  const maxWaitMs = opts.maxWaitMs ?? 60_000;
+  const pollIntervalMs = opts.pollIntervalMs ?? 2_500;
+  const started = Date.now();
+  let lastError = "Server did not respond";
+
+  while (true) {
+    if (opts.signal?.aborted) {
+      return { ready: false, reason: "Server wakeup canceled." };
+    }
+    const elapsedSec = Math.floor((Date.now() - started) / 1000);
+    opts.onTick?.(elapsedSec);
+    const health = await checkBackendHealth(opts.baseOverride, 5000);
+    if (health.ok) {
+      return { ready: true };
+    }
+    lastError = health.error || "Unreachable";
+    if (Date.now() - started >= maxWaitMs) {
+      return {
+        ready: false,
+        reason: `Waking up the server timed out after ${Math.round(maxWaitMs / 1000)}s (${lastError}).`,
+      };
+    }
+    await new Promise<void>((resolve) => globalThis.setTimeout(resolve, pollIntervalMs));
   }
 }
 
@@ -107,7 +178,9 @@ export function getStreamUrl(runId: string): string {
 
 export async function listLiveRuns(): Promise<RunSummary[]> {
   const base = assertBackendAvailable();
-  const resp = await fetch(`${base}/api/runs`);
+  const resp = await fetch(`${base}/api/runs`, {
+    headers: { "X-Session-Id": getOrCreateSessionId() },
+  });
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   return parseJsonSafe(resp);
 }

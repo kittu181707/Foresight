@@ -5,10 +5,10 @@ import { setApiBase } from "../api/client";
 import { useMarketMirrorStore } from "../store/useMarketMirrorStore";
 import type { CompareResponse, StrategyVariant } from "../types/api";
 
-function makeFixtureStrategies(): StrategyVariant[] {
+function makeTestStrategies(): StrategyVariant[] {
   return [
     {
-      id: "var-r0",
+      id: "t-r0",
       round_num: 0,
       label: "Original Strategy (Round 0)",
       strategy_text: "Raise subscription tier by 30% immediately.",
@@ -62,14 +62,14 @@ function makeFixtureStrategies(): StrategyVariant[] {
           label: "Price Shock",
           share_pct: 100,
           avg_sentiment: -0.45,
-          representative_quote: "Sudden jump without transition hurts retention.",
+          representative_quote: "Sudden jump hurts retention.",
           keywords: ["price", "retention"],
         },
       ],
       is_winner: false,
     },
     {
-      id: "var-ret",
+      id: "t-ret",
       round_num: 1,
       label: "Grandfathered Loyalty Tier",
       strategy_text: "Keep existing users on legacy rate for 12 months.",
@@ -120,7 +120,7 @@ function makeFixtureStrategies(): StrategyVariant[] {
       is_winner: true,
     },
     {
-      id: "var-mar",
+      id: "t-mar",
       round_num: 1,
       label: "Enterprise Usage Add-On",
       strategy_text: "Charge higher seat minimum plus metered add-ons.",
@@ -130,32 +130,8 @@ function makeFixtureStrategies(): StrategyVariant[] {
       covered_persona_ids: ["c1", "i1"],
       coverage_pct: 100,
       audit_unresolved: false,
-      customer_metrics: {
-        panel_type: "customer",
-        sample_size: 1,
-        nps_style_score: 52,
-        churn_or_sell_risk_pct: 5,
-        adopt_or_buy_pct: 80,
-        indifferent_pct: 15,
-        avg_sentiment: 0.55,
-        weighted_sentiment: 0.55,
-        polarization_index: 0.15,
-        avg_wtp_delta_pct: 5,
-        segment_breakdown: { Starter: { count: 1, avg_sentiment: 0.55, churn_or_sell_pct: 5, adopt_or_buy_pct: 80 } },
-      },
-      investor_metrics: {
-        panel_type: "investor",
-        sample_size: 1,
-        nps_style_score: 24,
-        churn_or_sell_risk_pct: 0,
-        adopt_or_buy_pct: 70,
-        indifferent_pct: 30,
-        avg_sentiment: 0.4,
-        weighted_sentiment: 0.4,
-        polarization_index: 0.18,
-        avg_wtp_delta_pct: 0,
-        segment_breakdown: { "Growth Fund": { count: 1, avg_sentiment: 0.4, churn_or_sell_pct: 0, adopt_or_buy_pct: 70 } },
-      },
+      customer_metrics: null,
+      investor_metrics: null,
       alignment: {
         customer_score: 18,
         investor_score: 68,
@@ -173,35 +149,35 @@ function makeFixtureStrategies(): StrategyVariant[] {
   ];
 }
 
-function makeFixturePayload() {
-  const strategies = makeFixtureStrategies();
+function makeTestReportPayload() {
+  const strategies = makeTestStrategies();
   const detail: Record<string, unknown> = {
     run: {
-      id: "live-run-001",
-      created_at: "2026-12-03T10:00:00Z",
+      id: "test-run-001",
+      created_at: "2026-12-04T09:00:00Z",
       status: "completed",
       mode: "dual",
       optimize_for: "balanced",
-      company_name: "Acme Cloud",
-      ticker: "ACME",
-      scenario_text: "Test enterprise seat repricing",
-      trace_id: "trace-abc",
+      company_name: "TestCo",
+      ticker: "TEST",
+      scenario_text: "Test subscription pricing update",
+      trace_id: "trace-test",
       constraint_warning: "",
       error_message: null,
       company_profile: {
-        company_name: "Acme Cloud",
-        ticker: "ACME",
+        company_name: "TestCo",
+        ticker: "TEST",
         is_public: true,
         sector: "Software",
-        business_model: "B2B SaaS",
-        pricing_summary: "Per-seat tiers",
-        core_products: ["Core Platform"],
+        business_model: "SaaS",
+        pricing_summary: "Per-seat",
+        core_products: ["Core"],
         target_segments: ["SMB", "Enterprise"],
-        competitors: ["PeerCo"],
+        competitors: ["OtherCo"],
         citations: [],
       },
       financial_baseline: {
-        ticker: "ACME",
+        ticker: "TEST",
         current_price: 42.5,
         history_days: 252,
         is_short_history: false,
@@ -292,7 +268,7 @@ function makeFixturePayload() {
         tool_name: "company_intel_ready",
         round_num: 0,
         output_summary: "Fetched market baseline",
-        created_at: "2026-12-03T10:00:05Z",
+        created_at: "2026-12-04T09:00:05Z",
       },
     ],
   };
@@ -334,16 +310,24 @@ function makeFixturePayload() {
   return { detail, compare };
 }
 
-describe("Market Mirror Live Frontend", () => {
+describe("Market Mirror Live-Only Frontend", () => {
   beforeEach(() => {
+    window.localStorage.clear();
     setApiBase("");
     useMarketMirrorStore.getState().setApiBaseUrl("");
     useMarketMirrorStore.getState().setBackendStatus("connected");
-    useMarketMirrorStore.getState().setDraftTarget("", "");
+    useMarketMirrorStore.getState().setDraftForm({
+      draftCompanyName: "",
+      draftTicker: "",
+      draftScenarioText: "",
+      draftUserConstraint: "",
+      draftOptimizeFor: "balanced",
+    });
     useMarketMirrorStore.getState().resetToLanding();
     useMarketMirrorStore.getState().setBYOKKeys("", "", "");
     vi.stubGlobal("fetch", async (url: string) => {
-      if (String(url).endsWith("/api/health")) {
+      const u = String(url);
+      if (u.endsWith("/api/health")) {
         return {
           ok: true,
           status: 200,
@@ -351,21 +335,33 @@ describe("Market Mirror Live Frontend", () => {
           json: async () => ({ status: "ok" }),
         } as Response;
       }
-      if (String(url).endsWith("/api/runs")) {
-        return {
-          ok: true,
-          status: 200,
-          headers: new Headers({ "content-type": "application/json" }),
-          json: async () => [],
-        } as Response;
-      }
-      if (String(url).includes("/api/symbols")) {
+      if (u.includes("/api/symbols")) {
         return {
           ok: true,
           status: 200,
           headers: new Headers({ "content-type": "application/json" }),
           json: async () => [
-            { symbol: "ACME", name: "Acme Cloud Corp.", exchange: "NASDAQ", type: "EQUITY" },
+            { symbol: "TEST", name: "TestCo Corp.", exchange: "NASDAQ", type: "EQUITY" },
+          ],
+        } as Response;
+      }
+      if (u.endsWith("/api/runs")) {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({ "content-type": "application/json" }),
+          json: async () => [
+            {
+              id: "run-sess-1",
+              created_at: "2026-12-04T09:00:00Z",
+              company_name: "TestCo Corp.",
+              ticker: "TEST",
+              mode: "dual",
+              scenario_text: "Increase core subscription price by 15%.",
+              status: "completed",
+              winning_alignment_score: 32.4,
+              verdict: "Proceed",
+            },
           ],
         } as Response;
       }
@@ -377,84 +373,123 @@ describe("Market Mirror Live Frontend", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders Screen 1 Landing with TradingView-style symbol autocomplete and zero optional ticker input", async () => {
+  it("renders unified Home form with blank-company templates, symbol search, how-it-works strip, and exact trust line", async () => {
     render(<App />);
-    expect(screen.getByText(/Step 01 of 03/i)).toBeInTheDocument();
-    expect(screen.queryByText(/Zero-Token Sandbox/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Quick-Load Scenarios/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/Synthetic simulation — hypothesis, not a forecast/i)).toBeInTheDocument();
+    expect(screen.getByText(/How It Works/i)).toBeInTheDocument();
     expect(screen.queryByLabelText(/Ticker \(Optional\)/i)).not.toBeInTheDocument();
 
     const companyInput = screen.getByLabelText(/Company \/ Product Name/i) as HTMLInputElement;
+    const decisionBox = screen.getByLabelText(/Proposed Pricing \/ Strategy Decision/i) as HTMLTextAreaElement;
     expect(companyInput.value).toBe("");
+    expect(decisionBox.value).toBe("");
+
+    // Clicking a blank-company decision template populates decision text while keeping company blank
+    fireEvent.click(screen.getByRole("button", { name: /^Price Increase$/i }));
+    expect(companyInput.value).toBe("");
+    expect(decisionBox.value).toMatch(/Increase core subscription price/i);
 
     fireEvent.focus(companyInput);
-    fireEvent.change(companyInput, { target: { value: "Acme" } });
-
-    const option = await screen.findByRole("option", { name: /Acme Cloud Corp\./i });
+    fireEvent.change(companyInput, { target: { value: "TestCo" } });
+    const option = await screen.findByRole("option", { name: /TestCo Corp\./i });
     fireEvent.click(option);
-
-    expect(screen.getByTestId("selected-symbol-badge")).toHaveTextContent("ACME");
-    fireEvent.click(screen.getByRole("button", { name: /Configure Decision & Strategy/i }));
-
-    expect(screen.getByText(/Step 02 of 03/i)).toBeInTheDocument();
-    expect(screen.getByDisplayValue("Acme Cloud Corp.")).toBeInTheDocument();
-    expect(screen.getByTestId("selected-symbol-badge")).toHaveTextContent("ACME");
+    expect(screen.getByTestId("selected-symbol-badge")).toHaveTextContent("TEST");
   });
 
-  it("navigates all 6 tabs cleanly for a live hydrated run without any sandbox banner", () => {
-    const { detail, compare } = makeFixturePayload();
+  it("shows Live Analysis stream while running and VerdictPanel first + Winning Strategy + Edit and re-run when completed", () => {
+    const store = useMarketMirrorStore.getState();
+    store.startNewRunState({
+      runId: "live-stream-1",
+      mode: "dual",
+      optimizeFor: "retention",
+      companyName: "TestCo",
+      ticker: "TEST",
+      scenarioText: "Test pricing live run",
+      userConstraint: "keep free tier",
+    });
+    store.pushEvent({
+      id: "ev-1",
+      timestamp: "2026-12-04T09:00:05Z",
+      type: "agent_started",
+      agent: "Researcher",
+      title: "Researcher started",
+      detail: "Gathering filings and market data",
+    });
+
+    const { rerender } = render(<App />);
+    expect(screen.getByTestId("live-activity-stream")).toBeInTheDocument();
+    expect(screen.getByText(/Researcher started/i)).toBeInTheDocument();
+
+    // Transition to completed Report View -> VerdictPanel + Winning Strategy appear FIRST above tabs
+    const { detail, compare } = makeTestReportPayload();
     useMarketMirrorStore.getState().hydrateLoadedRun(detail, compare);
-    useMarketMirrorStore.getState().setActiveTab("intel");
+    rerender(<App />);
 
-    render(<App />);
-    expect(screen.queryByText(/SAMPLE DATA/i)).not.toBeInTheDocument();
-    expect(screen.getByText(/TradingView Symbol Identity & Logo/i)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: /^Market Landscape$/i }));
-    expect(screen.getByText(/Blind Persona Landscape/i)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: /^Focus Group$/i }));
-    expect(screen.getAllByText(/gross_margin=0\.72/i).length).toBeGreaterThan(0);
-
-    fireEvent.click(screen.getByRole("button", { name: /^Simulation Results$/i }));
-    expect(screen.getByText(/Segment-by-Segment Breakdown/i)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: /^Deep Analysis$/i }));
-    expect(screen.getByText(/K-Means Theme Clusters & Representative Voices/i)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: /^Strategic Playbook$/i }));
     expect(screen.getByTestId("verdict-panel")).toBeInTheDocument();
-    expect(screen.getByText(/Paired Alignment Delta/i)).toBeInTheDocument();
+    expect(screen.getByTestId("winning-strategy-card")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /Export Markdown/i }).length).toBeGreaterThanOrEqual(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /Edit and re-run/i }));
+    expect(screen.getByLabelText(/Company \/ Product Name/i)).toHaveValue("TestCo");
+    expect(screen.getByLabelText(/Proposed Pricing \/ Strategy Decision/i)).toHaveValue("Test subscription pricing update");
   });
 
-  it("keeps Backend URL & 3 BYOK keys in session memory only and loads History from live API", async () => {
+  it("shows Waking server state and clear failure UI (Retry + BYOK, zero stored fallback)", () => {
+    useMarketMirrorStore.getState().setWaking(12, {
+      company_name: "TestCo",
+      ticker: "TEST",
+      mode: "dual",
+      scenario_text: "Test price change",
+      population_size: 16,
+      max_rounds: 2,
+      use_skeptic: true,
+      blind_personas: true,
+    });
+    const { rerender } = render(<App />);
+    expect(screen.getByTestId("waking-server-panel")).toBeInTheDocument();
+    expect(screen.getByText(/Waking up the server… \(12s \/ 60s\)/i)).toBeInTheDocument();
+
+    useMarketMirrorStore.getState().setFailed("429 quota exceeded on provider");
+    rerender(<App />);
+    expect(screen.getByTestId("run-failure-panel")).toBeInTheDocument();
+    expect(screen.getByText(/429 quota exceeded on provider/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Retry Analysis/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Bring your own key/i })).toBeInTheDocument();
+    expect(screen.queryByTestId("verdict-panel")).not.toBeInTheDocument();
+  });
+
+  it("renders My Analyses with anonymous session ID, Methodology & Evidence real numbers, and memory-only BYOK keys", async () => {
     render(<App />);
 
+    // 1. BYOK keys stay in memory only (localStorage only stores anonymous session ID)
     fireEvent.click(screen.getByRole("button", { name: /BYOK/i }));
-    const urlInput = screen.getByLabelText(/Backend API Base URL/i);
-    const geminiInput = screen.getByPlaceholderText("AIza...");
-    const groqInput = screen.getByPlaceholderText("gsk_...");
-    const compatInput = screen.getByPlaceholderText("sk-...");
-    fireEvent.change(urlInput, { target: { value: "https://api.example.com" } });
-    fireEvent.change(geminiInput, { target: { value: "AIzaSessionOnlyKey123" } });
-    fireEvent.change(groqInput, { target: { value: "gsk_SessionOnlyKey123" } });
-    fireEvent.change(compatInput, { target: { value: "sk-SessionOnlyCompatKey123" } });
+    fireEvent.change(screen.getByPlaceholderText("AIza..."), { target: { value: "AIzaSessionOnlyKey123" } });
+    fireEvent.change(screen.getByPlaceholderText("gsk_..."), { target: { value: "gsk_SessionOnlyKey123" } });
+    fireEvent.change(screen.getByPlaceholderText("sk-..."), { target: { value: "sk-SessionOnlyCompatKey123" } });
     fireEvent.click(screen.getByRole("button", { name: /Save to Memory/i }));
 
     await waitFor(() => {
       expect(screen.getByRole("button", { name: /BYOK \(3\/3\)/i })).toBeInTheDocument();
     });
-    expect(window.localStorage.length).toBe(0);
+    const storedValues = Object.values(window.localStorage);
+    expect(storedValues.some((v) => String(v).includes("AIza") || String(v).includes("gsk_") || String(v).includes("sk-"))).toBe(false);
 
-    fireEvent.click(screen.getByRole("button", { name: /^History$/i }));
+    // 2. My Analyses screen
+    fireEvent.click(screen.getByRole("button", { name: /My Analyses/i }));
     await waitFor(() => {
-      expect(screen.getByText(/No saved live simulations yet/i)).toBeInTheDocument();
+      expect(screen.getByText(/TestCo Corp\./i)).toBeInTheDocument();
     });
-    expect(screen.queryByText(/Quick Sandbox Samples/i)).not.toBeInTheDocument();
+
+    // 3. Methodology & Evidence page displays committed report figures
+    fireEvent.click(screen.getByRole("button", { name: /Methodology & Evidence/i }));
+    expect(screen.getByText(/Committed Benchmark Reports/i)).toBeInTheDocument();
+    expect(screen.getByText(/ablation_spotify\.json/i)).toBeInTheDocument();
+    expect(screen.getByText(/33\.3%/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/60\.0%/i).length).toBeGreaterThanOrEqual(1);
   });
 
-  it("shows Inconclusive when confirmation fails and re-ranks candidates by objective", () => {
-    const { detail, compare } = makeFixturePayload();
+  it("shows Inconclusive on confirmation failure and re-ranks candidates by objective", () => {
+    const { detail, compare } = makeTestReportPayload();
     const failed = JSON.parse(JSON.stringify(compare)) as CompareResponse;
     failed.confirmation = { ...failed.confirmation!, confirmed: false };
     failed.verdict_reliability = undefined;

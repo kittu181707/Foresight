@@ -10,7 +10,8 @@ uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --workers 1
 
 ### Render Free-Tier & SQLite Persistence Notes
 - **Cold Start:** On Render's free web-service tier, inactive services spin down after ~15 minutes of idleness and take ~30–50 seconds to wake on the next request.
-- **Ephemeral Disk:** Render free-tier containers use an ephemeral filesystem—runtime SQLite runs stored on local disk are cleared on container restarts or redeploys unless backed by a persistent volume. On initialization, [`app/db.py`](../app/db.py) enables `PRAGMA journal_mode=WAL;` and starts with a clean empty database (no hardcoded demo seeds).
+- **Ephemeral Disk:** Render free-tier containers use an ephemeral filesystem—runtime SQLite runs stored on local disk are cleared on container restarts or redeploys unless backed by a persistent volume. On initialization, [`app/db.py`](../app/db.py) enables `PRAGMA journal_mode=WAL;` and starts with a clean empty database.
+- **Uptime Health Probe:** `GET` and `HEAD` `/api/health` return `200 OK` without touching external APIs, suitable for free uptime monitors (e.g., UptimeRobot, BetterStack).
 - **Strict CORS:** Set `CORS_ORIGINS` to explicit origins (e.g., `https://market-mirror-ai.vercel.app,http://localhost:5173`). Wildcard `*` is stripped by default.
 
 ## 2. How `X-Forwarded-For` and `TRUSTED_PROXY_HOPS` Work

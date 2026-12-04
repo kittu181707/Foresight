@@ -55,8 +55,8 @@ Strategy + Ticker + Context + Optional Constraint
 ## Automated Verification & Root-Cause Failover Fixes
 
 ### Automated Test Suites
-- **Backend (`pytest tests/ -v` in `backend/`):** **50 passed** (covers DB schema migrations, `PRAGMA journal_mode=WAL`, clean empty DB startup without hardcoded demo runs, strict CORS defaults, `LLMRouter` 3-provider failover `Gemini -> Groq -> OpenAI-compat`, `sk-` / `Bearer` / `X-OpenAI-Compat-Key` secret scrubbing, objective-aware `select_winning_variant`, `POST /api/runs` `optimize_for` & BYOK header isolation, short-history `yfinance` handling, paired intersection math, and offline eval runners).
-- **Frontend (`npx tsc --noEmit && npm test -- --run && npm run build` in `frontend/`):** TypeScript check clean (`0`), **4 passed** (`Vitest`, asserting live-only UI starts with blank inputs and zero sandbox/demo presets, 6-tab navigation for live runs, memory-only Backend API URL + 3-provider BYOK keys including `X-OpenAI-Compat-Key`, Inconclusive headline on confirmation failure, and objective re-ranking), Vite production build clean.
+- **Backend (`pytest tests/ -v` in `backend/`):** Passes cleanly across DB schema migrations, `PRAGMA journal_mode=WAL`, clean empty DB initialization, strict CORS defaults, `LLMRouter` provider priority (`Bedrock -> Gemini -> Groq -> OpenAI-compat`), secret scrubbing (`AIza`, `AQ.`, `gsk_`, `sk-`, `ABSK`, `Bearer`), objective-aware `select_winning_variant`, `GET`/`HEAD /api/health`, anonymous `X-Session-Id` scoping, live symbol search, short-history `yfinance` handling, paired intersection math, and offline eval checks (including `evals/reports/` <-> frontend mirror parity).
+- **Frontend (`npx tsc --noEmit && npm test -- --run && npm run build` in `frontend/`):** TypeScript check clean, Vitest live UI suite passes, Vite production build clean (plus CI check confirming the production JS bundle contains zero offline/canned fixtures).
 
 ### LLM Failover Diagnosis & Fixes
 Earlier smoke runs experienced multiple failovers without `429` errors (`failover_count=8, rate_limit_429s=0`) and high panel latency (`~197s`). Per-call diagnostics added to `LLMRouter` (`provider`, `model`, `schema`, `latency_ms`, `outcome`, `failure_class`) isolated four concrete root causes and fixed them directly:
@@ -73,8 +73,8 @@ After these fixes, re-running `smoke_live.py` dropped failovers from **8 → 0**
 
 Every figure below comes directly from committed, secret-scrubbed JSON reports under [`evals/reports/`](evals/reports/):
 
-### 1. Live End-to-End Smoke Runs — Anthropic (`ANT`, Short-History Nasdaq IPO) & Provider Failover (`Gemini -> Groq -> Compat`)
-`LLMRouter` routes structured calls in order **`Gemini -> Groq -> OpenAI-Compat`** (env: `OPENAI_COMPAT_BASE_URL`, `OPENAI_COMPAT_API_KEY`, `OPENAI_COMPAT_PRIMARY_MODEL`, `OPENAI_COMPAT_FAST_MODEL`; memory-only BYOK header `X-OpenAI-Compat-Key`). `smoke_live.py --provider {auto,gemini,groq,compat}` isolates each provider to verify behavior directly:
+### 1. Live End-to-End Smoke Runs — Anthropic (`ANT`, Short-History Nasdaq IPO) & Provider Priority (`Bedrock -> Gemini -> Groq -> Compat`)
+`LLMRouter` routes structured calls in order **`Bedrock` (no daily cap, when configured) → `Gemini` → `Groq` → `OpenAI-Compat`** (env: `AWS_BEARER_TOKEN_BEDROCK` / `AWS_REGION`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENAI_COMPAT_BASE_URL` / `OPENAI_COMPAT_API_KEY`; BYOK headers supported per request in memory). Per-IP hourly caps (`10` default / `30` BYOK) and `MAX_CONCURRENT_RUNS=3` apply across all requests. `smoke_live.py --provider {auto,gemini,groq,compat}` isolates providers for direct verification:
 
 - **Default (`auto`) Smoke Run:** [`evals/reports/smoke_ant.json`](evals/reports/smoke_ant.json)  
   Scenario: `"Raise Claude Pro from $20/mo to $35/mo immediately and restrict flagship Opus model access exclusively to Enterprise seat contracts."` (`population_size=16`, `max_rounds=2`)
@@ -179,14 +179,18 @@ cp .env.example .env
 uvicorn app.main:app --reload --port 8000
 ```
 
-- **Clean Database Startup:** `Database.init()` enables `PRAGMA journal_mode=WAL;` and starts cleanly with an empty database (all sandbox simulators, hardcoded presets, and pre-baked demo runs have been removed).
+- **Clean Database Startup:** `Database.init()` enables `PRAGMA journal_mode=WAL;` and initializes an empty SQLite database with anonymous per-browser `session_id` isolation (`X-Session-Id`) for **My Analyses**.
+- **Uptime Monitor Support:** `GET` and `HEAD /api/health` return `200 OK` without calling LLMs; the frontend automatically shows **"Waking up the server…"** (`60s` timeout + Retry) when cold-starting free containers.
 - **Render / Cloud Container Deployment Notes (`render.yaml` + `backend/Dockerfile`):**
   - Free-tier Render instances spin down after ~15 minutes of inactivity and experience a **~30–50 second cold start** on wake-up.
   - Ephemeral container disks clear local SQLite runs on container restarts/redeploys unless mounted to persistent storage.
   - Default `CORS_ORIGINS` is restricted to explicit origins (`https://market-mirror-ai.vercel.app,http://localhost:5173,http://127.0.0.1:5173` — wildcard `*` is excluded).
   - Run behind a reverse proxy with `--proxy-headers --workers 1` (`TRUST_PROXY_HEADERS=true`, `TRUSTED_PROXY_HOPS=1`).
 
-### Frontend (`React + Vite`)
+### Frontend (`React + Vite` — Live-Only UI)
+- **Home:** Unified single-form entry with TradingView-style live `/api/symbols` search, 5 blank-company decision templates (`Price Increase`, `New Tier`, `Usage Limits`, `Bundling`, `Free-Tier Change`), optional constraint, objective selector, and `"Synthetic simulation — hypothesis, not a forecast"`.
+- **Live Analysis & Report Views:** Live SSE Agent Activity Stream + partial tabs while running; Report View shows `VerdictPanel` first, winning strategy summary, **Export Markdown**, **Edit and re-run**, and details tabs — plus clear failure diagnostics with **Retry** and **Bring your own key** (no fabricated fallback).
+- **My Analyses & Methodology:** Anonymous browser `X-Session-Id` run history and dedicated **Methodology & Evidence** page displaying committed `evals/reports/` numbers.
 ```bash
 cd frontend
 npm install

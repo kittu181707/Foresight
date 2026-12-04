@@ -35,6 +35,7 @@ T = TypeVar("T", bound=BaseModel)
 class BYOKKeys:
     """Request-scoped API keys; never written to SQLite or logs."""
 
+    bedrock_api_key: str = ""
     gemini_api_key: str = ""
     groq_api_key: str = ""
     openai_compat_api_key: str = ""
@@ -59,11 +60,12 @@ class LLMRouter:
         self._keys = keys or BYOKKeys()
         self.budget = budget or BudgetManager()
         self._limiters = {
+            "bedrock": AsyncTokenBucket(settings.bedrock_rpm_limit),
             "gemini": AsyncTokenBucket(settings.gemini_rpm_limit),
             "groq": AsyncTokenBucket(settings.groq_rpm_limit),
             "compat": AsyncTokenBucket(settings.openai_compat_rpm_limit),
         }
-        self.provider_calls: dict[str, int] = {"gemini": 0, "groq": 0, "compat": 0}
+        self.provider_calls: dict[str, int] = {"bedrock": 0, "gemini": 0, "groq": 0, "compat": 0}
         self.rate_limit_hits: int = 0
         self.failover_count: int = 0
         self.call_logs: list[dict[str, Any]] = []
@@ -103,6 +105,8 @@ class LLMRouter:
 
     def _resolve_key(self, provider: str) -> str:
         settings = get_settings()
+        if provider == "bedrock":
+            return (self._keys.bedrock_api_key or settings.aws_bearer_token_bedrock).strip()
         if provider == "gemini":
             return (self._keys.gemini_api_key or settings.gemini_api_key).strip()
         if provider == "groq":
@@ -116,10 +120,10 @@ class LLMRouter:
         return (self._keys.openai_compat_base_url or settings.openai_compat_base_url).strip().rstrip("/")
 
     def available_providers(self, preferred: str | None = None) -> list[str]:
-        """Return ordered providers that currently have valid configuration (failover: Gemini -> Groq -> compat)."""
+        """Return ordered providers (Bedrock first when configured -> Gemini -> Groq -> compat)."""
         settings = get_settings()
         order: list[str] = []
-        for candidate in [preferred, settings.primary_provider, settings.fallback_provider, "gemini", "groq", "compat"]:
+        for candidate in [preferred, "bedrock", settings.primary_provider, settings.fallback_provider, "gemini", "groq", "compat"]:
             if not candidate or candidate in order:
                 continue
             if candidate == "compat":
@@ -144,7 +148,7 @@ class LLMRouter:
         providers = self.available_providers(preferred_provider)
         if not providers:
             raise RuntimeError(
-                "No AI API key configured. Provide GEMINI_API_KEY / GROQ_API_KEY in .env or via BYOK headers."
+                "No AI API key configured. Provide AWS_BEARER_TOKEN_BEDROCK, GEMINI_API_KEY, GROQ_API_KEY, or OPENAI_COMPAT_* via .env or BYOK headers."
             )
 
         if not self.budget.has_budget(min_calls=1, min_seconds=1.0):
@@ -169,7 +173,21 @@ class LLMRouter:
                 try:
                     await self._limiters[provider].acquire(max_wait_sec=self.budget.remaining_seconds)
                     rem_after_limiter = max(0.05, deadline - time.monotonic())
-                    if provider == "gemini":
+                    if provider == "bedrock":
+                        result = await retry_with_backoff(
+                            lambda: self._call_bedrock(
+                                api_key=self._resolve_key("bedrock"),
+                                region=get_settings().aws_region,
+                                model=model,
+                                system_prompt=system_prompt,
+                                user_prompt=user_prompt,
+                                response_model=response_model,
+                                temperature=temperature,
+                            ),
+                            timeout_sec=rem_after_limiter,
+                            deadline=deadline,
+                        )
+                    elif provider == "gemini":
                         result = await retry_with_backoff(
                             lambda: self._call_gemini(
                                 api_key=self._resolve_key("gemini"),
@@ -279,6 +297,44 @@ class LLMRouter:
 
         assert last_error is not None
         raise last_error
+
+    async def _call_bedrock(
+        self,
+        *,
+        api_key: str,
+        region: str,
+        model: str,
+        system_prompt: str,
+        user_prompt: str,
+        response_model: type[T],
+        temperature: float,
+    ) -> LLMCallResult:
+        schema_str = json.dumps(response_model.model_json_schema(), separators=(",", ":"))
+        full_system = (
+            f"{system_prompt}\n\n"
+            f"You MUST respond with valid JSON ONLY (no markdown fences) matching this JSON schema:\n{schema_str}"
+        )
+        endpoint = f"https://bedrock-runtime.{region}.amazonaws.com/model/{model}/converse"
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        }
+        payload = {
+            "system": [{"text": full_system}],
+            "messages": [{"role": "user", "content": [{"text": user_prompt}]}],
+            "inferenceConfig": {"temperature": temperature, "maxTokens": 4096},
+        }
+        async with httpx.AsyncClient(timeout=25.0) as client:
+            resp = await client.post(endpoint, headers=headers, json=payload)
+            resp.raise_for_status()
+            body = resp.json()
+
+        content_blocks = (((body.get("output") or {}).get("message") or {}).get("content")) or []
+        raw_text = "".join(str(b.get("text") or "") for b in content_blocks if isinstance(b, dict))
+        parsed = response_model.model_validate_json(_extract_json_text(raw_text or "{}"))
+        usage = body.get("usage") or {}
+        total_tokens = int(usage.get("totalTokens") or 0)
+        return LLMCallResult(data=parsed, provider="bedrock", model=model, tokens_used=total_tokens)
 
     async def _call_gemini(
         self,

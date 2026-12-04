@@ -51,9 +51,10 @@ app.add_middleware(
 )
 
 
-@app.get("/api/health")
-async def health() -> dict[str, str]:
-    return {"status": "ok", "service": "market-mirror"}
+@app.api_route("/api/health", methods=["GET", "HEAD"])
+async def health() -> dict[str, Any]:
+    """Lightweight health probe suitable for uptime monitors (supports GET and HEAD)."""
+    return {"status": "ok", "service": "market-mirror", "version": "0.2.0"}
 
 
 @app.get("/api/symbols")
@@ -122,6 +123,7 @@ async def create_run(
     x_gemini_key: str | None = Header(default=None),
     x_groq_key: str | None = Header(default=None),
     x_openai_compat_key: str | None = Header(default=None),
+    x_session_id: str | None = Header(default=None),
 ) -> CreateRunResponse:
     """Create a new simulation run with proxy-aware per-IP rate limiting and concurrency caps."""
     if len(_ACTIVE_TASKS) >= MAX_CONCURRENT_RUNS:
@@ -149,11 +151,12 @@ async def create_run(
 
     run_id = str(uuid.uuid4())
     created_at = datetime.now(timezone.utc).isoformat()
+    session_id = (x_session_id or "").strip()[:64]
     await db.execute(
         """
         INSERT INTO runs
             (id, created_at, company_name, ticker, mode, scenario_text, pasted_context,
-             status, is_prebaked, use_skeptic, blind_personas, as_of_date, optimize_for)
+             status, session_id, use_skeptic, blind_personas, as_of_date, optimize_for)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
@@ -165,7 +168,7 @@ async def create_run(
             req.scenario_text,
             req.pasted_context,
             "running",
-            0,
+            session_id,
             1 if req.use_skeptic else 0,
             1 if req.blind_personas else 0,
             req.as_of_date,
@@ -225,11 +228,21 @@ async def stream_run(run_id: str) -> StreamingResponse:
 
 
 @app.get("/api/runs", response_model=list[RunSummary])
-async def list_runs() -> list[RunSummary]:
-    """List saved live runs ordered newest first."""
+async def list_runs(
+    x_session_id: str | None = Header(default=None),
+    session_id: str | None = Query(default=None),
+) -> list[RunSummary]:
+    """List saved live runs ordered newest first (scoped to session_id when provided)."""
     db = get_db()
     await db.init()
-    rows = await db.fetchall("SELECT * FROM runs ORDER BY created_at DESC LIMIT 50")
+    sid = (session_id or x_session_id or "").strip()[:64]
+    if sid:
+        rows = await db.fetchall(
+            "SELECT * FROM runs WHERE session_id = ? ORDER BY created_at DESC LIMIT 50",
+            (sid,),
+        )
+    else:
+        rows = await db.fetchall("SELECT * FROM runs ORDER BY created_at DESC LIMIT 50")
     summaries: list[RunSummary] = []
     for r in rows:
         winner = await db.fetchone(
@@ -252,7 +265,6 @@ async def list_runs() -> list[RunSummary]:
                 mode=r["mode"],
                 scenario_text=r["scenario_text"],
                 status=r["status"],
-                is_prebaked=bool(r["is_prebaked"]),
                 winning_alignment_score=score,
                 verdict=verdict,
             )
@@ -280,7 +292,7 @@ async def get_run_detail(run_id: str) -> dict[str, Any]:
     )
 
     return {
-        "disclaimer": "Synthetic simulation only. Not investment advice — outputs are AI-generated behavioral estimates.",
+        "disclaimer": "Synthetic simulation — hypothesis, not a forecast. Not investment advice.",
         "run": {
             "id": run["id"],
             "created_at": run["created_at"],
@@ -289,7 +301,6 @@ async def get_run_detail(run_id: str) -> dict[str, Any]:
             "mode": run["mode"],
             "scenario_text": run["scenario_text"],
             "status": run["status"],
-            "is_prebaked": bool(run["is_prebaked"]),
             "trace_id": run["trace_id"],
             "company_profile": json.loads(run["company_profile_json"]) if run["company_profile_json"] else None,
             "financial_baseline": json.loads(run["financial_baseline_json"]) if run["financial_baseline_json"] else None,
@@ -437,7 +448,7 @@ async def export_markdown_brief(run_id: str) -> PlainTextResponse:
     md = [
         f"# Market Mirror Strategy Brief — {run['company_name']}",
         "",
-        "> **Disclaimer:** Synthetic behavioral simulation only. Not investment advice.",
+        "> **Disclaimer:** Synthetic simulation — hypothesis, not a forecast. Not investment advice.",
         "",
     ]
     md.extend([

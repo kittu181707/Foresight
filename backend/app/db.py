@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS runs (
     scenario_text TEXT NOT NULL,
     pasted_context TEXT DEFAULT '',
     status TEXT NOT NULL,
-    is_prebaked INTEGER DEFAULT 0,
+    session_id TEXT DEFAULT '',
     use_skeptic INTEGER DEFAULT 1,
     blind_personas INTEGER DEFAULT 1,
     as_of_date TEXT,
@@ -111,12 +111,12 @@ CREATE INDEX IF NOT EXISTS idx_steps_run ON agent_steps(run_id);
 """
 
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 EXPECTED_COLUMNS: dict[str, dict[str, str]] = {
     "runs": {
         "pasted_context": "TEXT DEFAULT ''",
-        "is_prebaked": "INTEGER DEFAULT 0",
+        "session_id": "TEXT DEFAULT ''",
         "use_skeptic": "INTEGER DEFAULT 1",
         "blind_personas": "INTEGER DEFAULT 1",
         "as_of_date": "TEXT",
@@ -192,6 +192,7 @@ class Database:
 
         if current_version < SCHEMA_VERSION:
             await conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION};")
+        await conn.execute("CREATE INDEX IF NOT EXISTS idx_runs_session ON runs(session_id);")
 
     async def execute(self, query: str, params: tuple[Any, ...] = ()) -> None:
         async with aiosqlite.connect(self.db_path) as conn:

@@ -1,7 +1,11 @@
 import {
+  checkBackendHealth,
   createLiveRun,
   fetchRunCompare,
+  getApiBase,
   getStreamUrl,
+  isBackendConfiguredForHost,
+  waitForServerWakeup,
   type BYOKHeaders,
 } from "./client";
 import { useMarketMirrorStore } from "../store/useMarketMirrorStore";
@@ -17,6 +21,16 @@ import type {
   PersonaReaction,
   StrategyVariant,
 } from "../types/api";
+
+let activeWakeController: AbortController | null = null;
+let activeEventSource: EventSource | null = null;
+
+export function cancelActiveRunConnection(): void {
+  activeWakeController?.abort();
+  activeWakeController = null;
+  activeEventSource?.close();
+  activeEventSource = null;
+}
 
 function mkEvent(
   type: ActivityEvent["type"],
@@ -43,10 +57,54 @@ export async function runLiveSimulation(
   byok?: BYOKHeaders
 ): Promise<void> {
   const store = useMarketMirrorStore.getState();
-  const created = await createLiveRun(req, byok);
+  cancelActiveRunConnection();
+
+  if (!isBackendConfiguredForHost()) {
+    store.setWaking(0, req);
+    store.setFailed(
+      "Live backend API URL is not configured for this host. Configure your backend API URL in Settings before launching a run."
+    );
+    return;
+  }
+
+  // Wake up sleeping/cold-starting server (free-tier Render containers take ~30-50s)
+  const quickHealth = await checkBackendHealth(getApiBase(), 3500);
+  if (!quickHealth.ok) {
+    activeWakeController = new AbortController();
+    store.setWaking(0, req);
+    const wake = await waitForServerWakeup({
+      baseOverride: getApiBase(),
+      maxWaitMs: 60_000,
+      pollIntervalMs: 2_500,
+      onTick: (sec) => {
+        if (useMarketMirrorStore.getState().status === "waking") {
+          useMarketMirrorStore.getState().setWaking(sec, req);
+        }
+      },
+      signal: activeWakeController.signal,
+    });
+    activeWakeController = null;
+    if (!wake.ready) {
+      store.setBackendStatus("unreachable");
+      store.setFailed(wake.reason || "Server failed to wake up within timeout.");
+      return;
+    }
+    store.setBackendStatus("connected");
+  }
+
+  let created: { run_id: string; status: string; stream_url: string };
+  try {
+    created = await createLiveRun(req, byok);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Failed to start live analysis";
+    store.setWaking(0, req);
+    store.setFailed(msg);
+    return;
+  }
 
   store.startNewRunState({
     runId: created.run_id,
+    req,
     mode: req.mode,
     optimizeFor: req.optimize_for,
     companyName: req.company_name,
@@ -56,6 +114,7 @@ export async function runLiveSimulation(
   });
 
   const es = new EventSource(getStreamUrl(created.run_id));
+  activeEventSource = es;
 
   const safeParse = (ev: MessageEvent): Record<string, unknown> => {
     try {
@@ -218,7 +277,12 @@ export async function runLiveSimulation(
       const msg = String(d.message || "Simulation failed");
       store.setFailed(msg);
       store.pushEvent(mkEvent("error", "Run Failed", msg, "Orchestrator"));
+    } else if (useMarketMirrorStore.getState().status === "running") {
+      const msg = "Live SSE connection interrupted before completion. Check server health or retry.";
+      store.setFailed(msg);
+      store.pushEvent(mkEvent("error", "Connection Lost", msg, "Orchestrator"));
     }
+    if (activeEventSource === es) activeEventSource = null;
     es.close();
   });
 }

@@ -1,0 +1,42 @@
+{
+  "eval_type": "consistency",
+  "generated_at": "2026-12-03T01:02:50.080488+00:00",
+  "company": "Netflix",
+  "n_runs": 3,
+  "mean_alignment_score": 11.5,
+  "std_alignment_score": 11.06,
+  "min_alignment_score": -4.05,
+  "max_alignment_score": 20.73,
+  "verdict_counts": {
+    "Best Trade-Off": 1,
+    "Proceed": 1,
+    "Pivot": 1
+  },
+  "verdict_stability_pct": 33.3,
+  "runs": [
+    {
+      "repeat": 1,
+      "run_id": "7158d27f-f48e-4956-a112-0165dd988e7b",
+      "winner_label": "Value-Bundled Extra Member Access",
+      "alignment_score": 17.82,
+      "verdict": "Best Trade-Off",
+      "quadrant": "Win-Win"
+    },
+    {
+      "repeat": 2,
+      "run_id": "5b992fae-8829-4536-965a-2e03522ac45a",
+      "winner_label": "Ad-Supported Household Expansion",
+      "alignment_score": 20.73,
+      "verdict": "Proceed",
+      "quadrant": "Win-Win"
+    },
+    {
+      "repeat": 3,
+      "run_id": "00a35498-e038-43bb-bd88-ada9a9edaca5",
+      "winner_label": "Value-Tier Flex Add-On",
+      "alignment_score": -4.05,
+      "verdict": "Pivot",
+      "quadrant": "Customer Friendly / Margin Risky"
+    }
+  ]
+}
