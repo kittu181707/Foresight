@@ -119,7 +119,7 @@ Source report: [`evals/reports/consistency_netflix.json`](evals/reports/consiste
 
 ### Failure handling, limits, evals, and honesty
 
-- **Failures and limits:** Gemini → optional Groq; neither is called without a key. After three consecutive failed structured calls, the circuit skips that provider for 60 seconds, then allows one probe. If all configured providers are quota-limited, the run fails without retrying quota failures and opens **Backend & Keys**. SQLite, circuits and run caps are single-worker. The API allows three concurrent simulations, 10 starts per IP/hour by default and 30 with both usable BYOK keys.
+- **Failures and limits:** Gemini → optional Groq. Gemini defaults to 8 requests/minute and 3 in flight per worker. Per-minute limits honor Google's retry delay; HTTP 500/503 use bounded backoff. Only explicit per-day quota exhaustion can open **Backend & Keys** with the daily-quota message. After three consecutive failed provider calls, its circuit cools down for 60 seconds. See the [Gemini quota and pacing details](backend/docs/DEPLOYMENT.md#gemini-pacing-and-quotas).
 - **Evidence:** The Evidence Trail links a revision to an actual synthetic objection only if the Strategist cited a valid reaction ID. Nonselected options are not labeled as repeated. The Pilot Plan is a suggested hypothesis, with a proposed cohort, 3–4 measurements and a stop rule; none of those is presented as measured data.
 - **Evals:** The reports below are frozen observations, not live health checks or predictive validation. The Netflix run-to-run SD and a single run's paired bootstrap describe different kinds of uncertainty.
 - **Third parties and licensing:** See the [credits](#third-party-components-and-ai-disclosure) and [MIT license](LICENSE). Provider keys, databases, and generated TypeScript state are excluded from version control.
@@ -185,7 +185,8 @@ python -m venv .venv
 # Windows: .venv\Scripts\activate  |  macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
-# Add GEMINI_API_KEY and optionally GROQ_API_KEY to backend/.env (gitignored)
+# Add GEMINI_DEV_API_KEY from a separate project and optionally GROQ_API_KEY to backend/.env (gitignored).
+# Reserve GEMINI_API_KEY for Render in production.
 uvicorn app.main:app --reload --port 8000
 ```
 
