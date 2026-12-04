@@ -1,14 +1,11 @@
 import { useEffect, useState } from "react";
 import {
-  Activity,
   AlertTriangle,
   BarChart3,
-  Building2,
   Compass,
   Download,
   GitCompare,
   Layers,
-  ListTree,
   PencilLine,
   RefreshCw,
   Sparkles,
@@ -23,22 +20,16 @@ import { AnalysisLoading } from "./AnalysisLoading";
 import { DecisionSetup, PERSPECTIVES } from "./DecisionSetup";
 import { VerdictPanel } from "./VerdictPanel";
 import { PilotPlan } from "./PilotPlan";
-import { TabAgentTrace } from "./tabs/TabAgentTrace";
 import { TabCompare } from "./tabs/TabCompare";
 import { TabDeepAnalysis } from "./tabs/TabDeepAnalysis";
-import { TabEvidenceTrail } from "./tabs/TabEvidenceTrail";
-import { TabIntel } from "./tabs/TabIntel";
 import { TabLandscape } from "./tabs/TabLandscape";
 import { TabMetrics } from "./tabs/TabMetrics";
 import { TabPanels } from "./tabs/TabPanels";
 
-const TABS: { id: DashboardTab; label: string; icon: typeof Building2 }[] = [
+const TABS: { id: DashboardTab; label: string; icon: typeof Layers }[] = [
   { id: "overview", label: "Decision Brief", icon: Layers },
   { id: "compare", label: "Strategy Comparison", icon: GitCompare },
-  { id: "evidence", label: "Evidence Trail", icon: ListTree },
   { id: "analysis", label: "Segment Brief", icon: Sparkles },
-  { id: "trace", label: "Agent Trace", icon: Activity },
-  { id: "intel", label: "Market Intel", icon: Building2 },
   { id: "landscape", label: "Segments", icon: Compass },
   { id: "panels", label: "Reactions", icon: Users },
   { id: "metrics", label: "Metrics", icon: BarChart3 },
@@ -301,7 +292,6 @@ export function DashboardScreen() {
         </div>
       )}
 
-      {status === "failed" && runId && <TabAgentTrace />}
 
       {/* Result Tabs */}
       {status === "completed" && (
@@ -342,15 +332,12 @@ export function DashboardScreen() {
                 </section>
               </div>
             )}
-            {activeTab === "intel" && <TabIntel />}
             {activeTab === "landscape" && <TabLandscape />}
             {activeTab === "panels" && <TabPanels />}
             {activeTab === "metrics" && <TabMetrics />}
             {activeTab === "analysis" && <TabDeepAnalysis />}
             {activeTab === "compare" && <TabCompare />}
-            {activeTab === "evidence" && <TabEvidenceTrail />}
-            {activeTab === "trace" && <TabAgentTrace />}
-            {activeTab === "overview" && !displayWinner && <p className="finova-card rounded-2xl p-6 text-sm text-zinc-400">The run ended before scoring a strategy. Review the Agent Trace or try again.</p>}
+            {activeTab === "overview" && !displayWinner && <p className="finova-card rounded-2xl p-6 text-sm text-zinc-400">The run ended before scoring a strategy. Try the analysis again.</p>}
           </div>
           {displayWinner && <PilotPlan plan={compare?.pilot_plan} />}
         </>

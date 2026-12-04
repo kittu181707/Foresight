@@ -88,7 +88,7 @@ async def test_preview_researches_the_named_plan_and_filters_stock_prices(monkey
     async def company_profile(client, company):
         return None
 
-    async def recent_news(client, company, subject, focus):
+    async def recent_news(client, company, subject, focus, *, decision):
         return []
 
     monkeypatch.setattr(decision_research, "web_search", search)
@@ -142,7 +142,7 @@ async def test_publisher_finding_uses_matching_article_text() -> None:
 
 
 @pytest.mark.asyncio
-async def test_company_news_prioritizes_decision_and_publisher_text_and_filters_stale_duplicate_items() -> None:
+async def test_company_news_keeps_only_matches_for_the_company_and_pricing_decision() -> None:
     now = datetime.now(timezone.utc)
 
     def item(title: str, path: str, days_ago: int, description: str = "") -> str:
@@ -152,24 +152,30 @@ async def test_company_news_prioritizes_decision_and_publisher_text_and_filters_
 
     def feed(req: httpx.Request) -> httpx.Response:
         if req.url.host == "newsroom.spotify.com":
-            entries = item("Spotify expands audiobook access", "newsroom", 2, "<p>The service added thousands of titles.</p>")
+            entries = (item("Spotify changes Premium Family pricing", "newsroom", 2, "<p>The monthly Family rate changes next quarter.</p>")
+                       + item("Bad Bunny Is Spotify’s Global Top Artist", "artist", 1, "<p>Spotify Wrapped streams hit a record.</p>"))
         else:
-            assert "when:30d" in req.url.params["q"]
+            assert '"Spotify" "Premium" "family"' in req.url.params["q"]
+            assert "when:30d" in req.url.params["q"] and "price OR pricing" in req.url.params["q"]
             entries = (
                 item("Spotify introduces a Premium family discount - Tech Press", "premium", 3)
                 + item("Spotify introduces a Premium family discount - Tech Press", "duplicate", 3)
                 + item("Spotify expands artist tools", "tools", 1)
-                + item("Spotify announces a different Premium plan", "stale", 50)
+                + item("Spotify announces new Premium Family pricing", "stale", 50)
                 + item("Another company announces a new Premium plan", "unrelated", 1)
+                + item("Dodgers fans going wild for Spotify Wrapped", "wrapped", 1)
+                + item("9 Ways to Get Spotify Premium for Free", "workaround", 1)
+                + item("Spotify Premium price target raised by analysts", "stock", 1)
+                + item("Spotify Premium Individual pricing changes", "different-plan", 1)
             )
         return httpx.Response(200, text=f"<rss><channel>{entries}</channel></rss>")
 
     async with _AsyncClient(transport=httpx.MockTransport(feed)) as client:
-        news = await company_news.recent_company_news(client, "Spotify", "Premium family", {"premium", "family"})
+        news = await company_news.recent_company_news(client, "Spotify", "Premium family", {"premium", "family"}, decision="Raise Spotify Premium Family price")
 
-    assert [article.url for article in news] == ["https://example.com/premium", "https://example.com/newsroom", "https://example.com/tools"]
-    assert news[0].publisher == "Tech Press" and not news[0].description
-    assert news[1].publisher == "Spotify Newsroom" and news[1].description == "The service added thousands of titles."
+    assert [article.url for article in news] == ["https://example.com/newsroom", "https://example.com/premium"]
+    assert news[0].publisher == "Spotify Newsroom" and news[0].description == "The monthly Family rate changes next quarter."
+    assert news[1].publisher == "Tech Press" and not news[1].description
 
 
 _AsyncClient = httpx.AsyncClient

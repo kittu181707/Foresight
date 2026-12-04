@@ -16,6 +16,11 @@ _COMPANY_FEEDS = {
     "apple": ("Apple Newsroom", "https://www.apple.com/newsroom/rss-feed.rss"),
     "spotify": ("Spotify Newsroom", "https://newsroom.spotify.com/feed/"),
 }
+_PRICING_DECISION = re.compile(r"\b(?:pric(?:e|es|ing)|rates?|subscriptions?|plans?|tiers?|fees?|costs?)\b", re.I)
+_PRICING_NEWS = re.compile(r"\b(?:pric(?:e|es|ing)|rates?|discounts?|fees?|costs?|revenue|monetization|ARPU|subscribers?)\b", re.I)
+_OFF_TOPIC_HEADLINE = re.compile(r"\b(?:price targets?|stock ratings?|stock valuation|how to get|ways to get|workarounds?)\b|^opinion\s*[|:]", re.I)
+_GENERIC_TOPIC_WORDS = frozenset("rate rates price prices pricing monthly month annually year plan plans subscription subscriptions tier tiers".split())
+_PLAN_VARIANTS = frozenset("individual student family duo basic standard plus enterprise ultra max".split())
 
 
 def _date(value: str) -> datetime | None:
@@ -56,7 +61,14 @@ def _items(xml: bytes, official_publisher: str | None = None) -> list[ResearchNe
     return items
 
 
-async def recent_company_news(client: httpx.AsyncClient, company: str, subject: str, focus: set[str]) -> list[ResearchNewsItem]:
+async def recent_company_news(
+    client: httpx.AsyncClient, company: str, subject: str, focus: set[str], *, decision: str,
+) -> list[ResearchNewsItem]:
+    pricing = bool(_PRICING_DECISION.search(decision))
+    topic_words = focus - _GENERIC_TOPIC_WORDS
+    if not topic_words and not pricing:
+        return []
+
     async def read_feed(url: str, *, publisher: str | None = None, query: str | None = None) -> list[ResearchNewsItem]:
         params = {"q": f"{query} when:30d", "hl": "en-US", "gl": "US", "ceid": "US:en"} if query else None
         response = await client.get(url, params=params)
@@ -65,9 +77,11 @@ async def recent_company_news(client: httpx.AsyncClient, company: str, subject: 
 
     quoted_company = company.replace('"', "")
     company_query = f'"{quoted_company}"'
-    feeds = [read_feed(GOOGLE_NEWS, query=company_query)]
-    if subject:
-        feeds.append(read_feed(GOOGLE_NEWS, query=f"{company_query} {subject}"))
+    topic_query = " ".join(f'"{word}"' for word in subject.split() if word.casefold() in topic_words)
+    query = f"{company_query} {topic_query}"
+    if pricing:
+        query += " (price OR pricing OR subscription OR subscribers OR revenue)"
+    feeds = [read_feed(GOOGLE_NEWS, query=query)]
     if (official := _COMPANY_FEEDS.get(company.casefold())):
         publisher, url = official
         feeds.append(read_feed(url, publisher=publisher))
@@ -76,25 +90,29 @@ async def recent_company_news(client: httpx.AsyncClient, company: str, subject: 
     now = datetime.now(timezone.utc)
     cutoff = now - timedelta(days=30)
     company_words = set(re.findall(r"[^\W_]+", company.casefold()))
+    plan_variants = topic_words & _PLAN_VARIANTS
+    model_words = {word for word in topic_words if any(char.isdecimal() for char in word)}
     ranked = []
     for result in results:
         if not isinstance(result, list):
             continue
         for article in result:
-            words = set(re.findall(r"[^\W_]+", f"{article.title} {article.description}".casefold()))
+            text = f"{article.title} {article.description}"
+            words = set(re.findall(r"[^\W_]+", text.casefold()))
             if not cutoff <= article.published_at <= now or (not article.description and not company_words <= words):
                 continue
-            topic_score = len(words & focus)
-            ranked.append((topic_score, article))
+            if _OFF_TOPIC_HEADLINE.search(article.title) or (topic_words and not words & topic_words) or not model_words <= words:
+                continue
+            if pricing and not _PRICING_NEWS.search(text):
+                continue
+            if plan_variants and words & (_PLAN_VARIANTS - plan_variants) and not words & plan_variants:
+                continue
+            ranked.append((len(words & topic_words), article))
 
     selected: list[ResearchNewsItem] = []
     seen_titles: list[set[str]] = []
-    # Lead with a decision match and the latest publisher description, then distinct current stories.
-    by_date = sorted(ranked, key=lambda row: (row[1].published_at.date(), bool(row[1].description), row[1].published_at), reverse=True)
-    lead = max(by_date, key=lambda row: row[0], default=None)
-    described = next((row for row in by_date if row[1].description), None)
-    ordered = ([lead] if lead and lead[0] else []) + ([described] if described else []) + by_date
-    for _, article in ordered:
+    ranked.sort(key=lambda row: (row[0], row[1].published_at, bool(row[1].description)), reverse=True)
+    for _, article in ranked:
         title_words = set(re.findall(r"[^\W_]+", article.title.casefold())) - company_words
         duplicate = any(title_words and len(title_words & old) >= min(len(title_words), len(old)) * 0.68 for old in seen_titles)
         if duplicate or any(existing.url == article.url for existing in selected):

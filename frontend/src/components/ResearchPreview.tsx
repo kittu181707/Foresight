@@ -41,7 +41,7 @@ export function ResearchPreview({ preview, error, onRetry }: {
             {sales && <Finding citation={sales} category="Sales and demand" />}
             {news.length > 0 && (
               <section aria-labelledby="recent-news-heading" className="mt-3 border-t border-white/10 pt-3">
-                <h4 id="recent-news-heading" className="mb-2 text-sm font-semibold text-white">Recent news</h4>
+                <h4 id="recent-news-heading" className="mb-2 text-sm font-semibold text-white">Recent news about this decision</h4>
                 <ul className="space-y-3">
                   {news.map((item) => (
                     <li key={item.url}>
@@ -57,6 +57,7 @@ export function ResearchPreview({ preview, error, onRetry }: {
                 </ul>
               </section>
             )}
+            {preview && !news.length && <p className="mt-2 text-xs text-zinc-400">No recent news matched this decision.</p>}
             {!hasFindings && <p className="setup-finding">No detailed public pricing or sales figures were available for this decision.</p>}
           </>
         )}

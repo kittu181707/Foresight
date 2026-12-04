@@ -175,7 +175,7 @@ async def fetch_decision_research(request: DecisionResearchRequest) -> DecisionR
             _bounded("sales and earnings", sales_task),
             _bounded("market figures", financials()),
             _bounded("company overview", profile()),
-            _bounded("recent company news", recent_company_news(client, short_company, subject, focus)),
+            _bounded("recent company news", recent_company_news(client, short_company, subject, focus, decision=request.scenario_text)),
         )
 
     products = _web_citations(products or [], distinct_titles=bool(family or spotify))

@@ -602,20 +602,12 @@ describe("Market Mirror Live-Only Frontend", () => {
     expect(screen.getByTestId("pulling-data-panel")).toBeInTheDocument();
   });
 
-  it("shows saved market figures directly in Market Intel without cards or widgets", () => {
+  it("opens saved reports without the removed tabs or market widgets", () => {
     const { detail, compare } = makeTestReportPayload();
     useMarketMirrorStore.getState().hydrateLoadedRun(detail, compare);
     const { container } = render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "Market Intel" }));
-
-    const baseline = screen.getByRole("region", { name: /Financial Baseline/i });
-    expect(baseline).toHaveTextContent("Last price");
-    expect(baseline).toHaveTextContent("$42.50");
-    expect(baseline).toHaveTextContent("28.0×");
-    expect(baseline).toHaveTextContent("72.0%");
-    expect(baseline).not.toHaveTextContent("Forward P/E");
-    expect(baseline.closest(".finova-card")).toBeNull();
-    expect(baseline.querySelector(".finova-card")).toBeNull();
+    expect(screen.getByRole("button", { name: "Decision Brief" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("button", { name: /Evidence Trail|Agent Trace|Market Intel/ })).not.toBeInTheDocument();
     expect(container.querySelector('iframe, script[src*="external-embedding"], img[src*="tradingview"]')).toBeNull();
   });
 
@@ -648,7 +640,7 @@ describe("Market Mirror Live-Only Frontend", () => {
     expect(screen.getByText(/Starts at \$1,199\.00 USD/)).toBeInTheDocument();
     expect(screen.getByText(/Apple reports category sales/)).toBeInTheDocument();
     expect(screen.getByText("Apple develops smartphones, computers, and related services.")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Recent news" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Recent news about this decision" })).toBeInTheDocument();
     expect(screen.getByText(/Availability starts in the U\.S\. next week/i)).toBeInTheDocument();
     expect(screen.queryByText("Increase iPhone 18 Pro base price to $1500")).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /iPhone category net sales/i })).not.toBeInTheDocument();
@@ -702,12 +694,14 @@ describe("Market Mirror Live-Only Frontend", () => {
     expect(await screen.findByTestId("working-analysis-panel")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: animation })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Apple Inc. logo" })).toHaveAttribute("src", "https://s3-symbol-logo.tradingview.com/apple--big.svg");
-    expect(screen.getByText(/Estimated time:.*Keep this tab open/i)).toBeInTheDocument();
+    expect(screen.getByText("Estimated time: 150–250 seconds. Keep this tab open.")).toBeInTheDocument();
     act(() => { listeners.get("agent_started")?.(new MessageEvent("agent_started", { data: '{"agent":"Researcher","round":0}' })); });
     expect(screen.getByRole("status")).toHaveTextContent("Researcher is running");
     act(() => { listeners.get("agent_finished")?.(new MessageEvent("agent_finished", { data: '{"agent":"Researcher","round":0}' })); });
     act(() => { listeners.get("agent_started")?.(new MessageEvent("agent_started", { data: '{"agent":"PersonaArchitect","round":0}' })); });
     expect(screen.getByRole("status")).toHaveTextContent("Persona Architect is running");
+    act(() => { listeners.get("agent_started")?.(new MessageEvent("agent_started", { data: '{"agent":"Panels","round":0}' })); });
+    expect(screen.getByRole("status")).toHaveTextContent("Panels are running");
     expect(screen.queryByRole("navigation", { name: "Report sections" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit and re-run" })).not.toBeInTheDocument();
     expect(send).toHaveBeenCalledWith("/api/runs", expect.objectContaining({
@@ -773,7 +767,7 @@ describe("Market Mirror Live-Only Frontend", () => {
     }
   });
 
-  it("shows the saved pilot and reports repeat evidence only for the repeated strategy", () => {
+  it("shows the saved pilot plan", () => {
     const { detail, compare } = makeTestReportPayload();
     compare.pilot_plan = {
       strategy_label: compare.winner.label, cohort: "Existing customers on the Starter plan",
@@ -785,8 +779,5 @@ describe("Market Mirror Live-Only Frontend", () => {
     expect(screen.getByRole("heading", { name: "Pilot Plan" })).toBeInTheDocument();
     expect(screen.getByText("Suggested pilot — hypothesis.")).toBeInTheDocument();
     expect(screen.getByText(/Pause if retention falls/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Evidence Trail" }));
-    expect(screen.getByText(/Passed against the original/)).toBeInTheDocument();
-    expect(screen.getByText(/Not repeated/)).toBeInTheDocument();
   });
 });
