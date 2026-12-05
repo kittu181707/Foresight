@@ -2,24 +2,7 @@ import { useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { runLiveSimulation } from "../../api/liveRunner";
 import { useMarketMirrorStore } from "../../store/useMarketMirrorStore";
-
-function signed(value: number) {
-  return `${value > 0 ? "+" : ""}${value.toFixed(2)}`;
-}
-
-function ScoreBar({ label, value, color }: { label: string; value: number; color: string }) {
-  const halfWidth = Math.min(Math.abs(value), 100) / 2;
-  return (
-    <div className="grid grid-cols-[4.5rem_1fr_3.5rem] items-center gap-2 text-xs">
-      <span className="text-zinc-400">{label}</span>
-      <div aria-hidden="true" className="relative h-2 rounded-full bg-white/5">
-        <div className="absolute left-1/2 h-full border-l border-zinc-500" />
-        <div className={`absolute h-full rounded-full ${color}`} style={{ left: `${value >= 0 ? 50 : 50 - halfWidth}%`, width: `${halfWidth}%` }} />
-      </div>
-      <span className="text-right font-mono text-zinc-100">{signed(value)}</span>
-    </div>
-  );
-}
+import { DecisionScoreBar, signedScore as signed } from "../DecisionScoreBar";
 
 export function TabCompare() {
   const { variants, winner, compareData, confirmation, lastRequest, constraintWarning, geminiKey, groqKey } = useMarketMirrorStore();
@@ -68,8 +51,8 @@ export function TabCompare() {
                 </details>
                 </div>
                 <div className="space-y-2 pt-1">
-                {alignment.customer_score != null && <ScoreBar label="Customer" value={alignment.customer_score} color="bg-emerald-300" />}
-                {alignment.investor_score != null && <ScoreBar label="Investor" value={alignment.investor_score} color="bg-sky-300" />}
+                {alignment.customer_score != null && <DecisionScoreBar label="Customer" value={alignment.customer_score} color="bg-emerald-300" />}
+                {alignment.investor_score != null && <DecisionScoreBar label="Investor" value={alignment.investor_score} color="bg-sky-300" />}
                 </div>
                 <div className="md:text-right">
                   <p className="font-editorial text-lg font-semibold tabular-nums">{signed(alignment.combined_alignment_score)}</p>

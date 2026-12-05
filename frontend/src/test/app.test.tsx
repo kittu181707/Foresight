@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import { setApiBase, waitForServerWakeup } from "../api/client";
@@ -511,13 +511,21 @@ describe("Market Mirror Live-Only Frontend", () => {
     const { rerender } = render(<App />);
     expect(screen.getByTestId("working-analysis-panel")).toBeInTheDocument();
 
-    // Transition to completed Report View -> VerdictPanel + Winning Strategy appear FIRST above tabs
+    // Transition from the loading screen to the two strategies on the report overview.
     const { detail, compare } = makeTestReportPayload();
     useMarketMirrorStore.getState().hydrateLoadedRun(detail, compare);
     rerender(<App />);
 
     expect(screen.getByTestId("verdict-panel")).toBeInTheDocument();
-    expect(screen.getByTestId("winning-strategy-card")).toBeInTheDocument();
+    const original = within(screen.getByRole("article", { name: "Current decision" }));
+    const preferred = within(screen.getByRole("article", { name: "Preferred decision" }));
+    expect(original.getByText("Raise subscription tier by 30% immediately.")).toBeInTheDocument();
+    expect(original.getByText("-36.0")).toBeInTheDocument();
+    expect(original.getByText(/Sudden jump hurts retention/)).toBeInTheDocument();
+    expect(preferred.getByText("Grandfathered Loyalty Tier")).toBeInTheDocument();
+    expect(preferred.getByText("+32.4")).toBeInTheDocument();
+    expect(preferred.getByText(/80% of simulated customers signaled adoption/)).toBeInTheDocument();
+    expect(preferred.getByText(/5% of simulated customers signaled churn risk/)).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /Export Markdown/i }).length).toBeGreaterThanOrEqual(1);
 
     fireEvent.click(screen.getByRole("button", { name: /Edit and re-run/i }));
@@ -559,7 +567,9 @@ describe("Market Mirror Live-Only Frontend", () => {
     render(<App />);
     expect(screen.getByTestId("headline-verdict")).toHaveTextContent(/Inconclusive/i);
     expect(screen.getByTestId("reliability-chip")).toHaveTextContent(/Inconclusive/i);
+    expect(screen.getByText("Model-selected candidate · not confirmed")).toBeInTheDocument();
 
+    fireEvent.click(screen.getByText("Compare by strategic priority"));
     fireEvent.click(screen.getByRole("button", { name: /Retention \(Customers\)/i }));
     expect(screen.getByTestId("objective-pick")).toHaveTextContent("Grandfathered Loyalty Tier");
 
@@ -573,6 +583,7 @@ describe("Market Mirror Live-Only Frontend", () => {
     useMarketMirrorStore.getState().hydrateLoadedRun(detail, compare);
     render(<App />);
     expect(screen.getByTestId("headline-verdict")).toHaveTextContent("Inconclusive");
+    fireEvent.click(screen.getByText("Hypothesis, not a forecast"));
     expect(screen.getByText(/Netflix run-to-run SD 11.06 points/)).toBeInTheDocument();
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Strategy Comparison" }), { button: 0 });
     expect(screen.getByText("Strategy trade-offs")).toBeInTheDocument();
