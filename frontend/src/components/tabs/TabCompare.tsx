@@ -1,69 +1,72 @@
 import { useMarketMirrorStore } from "../../store/useMarketMirrorStore";
+import type { StrategyVariant } from "../../types/api";
 import { DecisionScoreBar, signedScore as signed } from "../DecisionScoreBar";
 
-export function TabCompare() {
-  const { variants, winner, compareData, confirmation, constraintWarning } = useMarketMirrorStore();
+export function StrategyTradeOffs({ variants, winnerId }: { variants: StrategyVariant[]; winnerId: string }) {
+  return (
+    <section aria-labelledby="strategy-trade-offs-title">
+      <h3 id="strategy-trade-offs-title" className="font-editorial text-lg font-semibold">Strategy trade-offs</h3>
+      <ul aria-label="Scores for each evaluated strategy" className="mt-2 divide-y divide-white/10 border-y border-white/10">
+        {variants.map((variant) => {
+          const alignment = variant.alignment;
+          if (!alignment) return null;
+          return (
+            <li key={variant.id} className="space-y-1.5 py-2.5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold uppercase text-zinc-400">
+                    {variant.round_num === 0 ? "Original" : `Round ${variant.round_num}`}{variant.id === winnerId ? " · Selected" : ""}
+                  </p>
+                  <h4 className="text-sm font-semibold [overflow-wrap:anywhere]">{variant.label}</h4>
+                </div>
+                <div className="shrink-0 text-right">
+                  <p className="font-editorial text-lg font-semibold tabular-nums">{signed(alignment.combined_alignment_score)}</p>
+                  <p className="text-[11px] text-zinc-400">Combined</p>
+                </div>
+              </div>
+              {alignment.customer_score != null && <DecisionScoreBar label="Customer" value={alignment.customer_score} color="bg-emerald-300" />}
+              {alignment.investor_score != null && <DecisionScoreBar label="Investor" value={alignment.investor_score} color="bg-sky-300" />}
+              <details className="text-xs text-zinc-300">
+                <summary>Read strategy</summary>
+                <p className="mt-1 text-sm [overflow-wrap:anywhere]">{variant.strategy_text}</p>
+                <p className="mt-1 text-zinc-400">{variant.coverage_pct}% coverage{variant.constraint_note && ` · ${variant.constraint_note}`}</p>
+              </details>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
 
-  if (!winner) return <p className="text-sm text-zinc-400">Strategy comparison appears after scoring.</p>;
-
-  const deltas = compareData?.deltas;
+export function StrengthOfEvidence({ winner }: { winner: StrategyVariant }) {
+  const compare = useMarketMirrorStore((s) => s.compareData);
+  const confirmation = useMarketMirrorStore((s) => s.confirmation);
+  const constraintWarning = useMarketMirrorStore((s) => s.constraintWarning);
+  const deltas = compare?.deltas;
   const interval = deltas?.paired_ci_low != null && deltas.paired_ci_high != null
     ? `[${signed(deltas.paired_ci_low)}, ${signed(deltas.paired_ci_high)}]` : null;
-  const repeat = compareData?.confirmation ?? confirmation;
+  const repeat = compare?.confirmation ?? confirmation;
 
   return (
-    <div className="space-y-4">
-      <details className="report-disclosure">
-        <summary>Strategy trade-offs</summary>
-        <p className="mt-2 text-sm text-zinc-400">Each bar runs from −100 to +100. The midpoint is zero.</p>
-        <ul aria-label="Scores for each evaluated strategy" className="mt-2 divide-y divide-white/10 border-y border-white/10">
-          {variants.filter((variant) => variant.alignment).map((variant) => {
-            const alignment = variant.alignment!;
-            const selected = variant.id === winner.id;
-            return (
-              <li key={variant.id} className="grid items-start gap-2 py-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] md:gap-5">
-                <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">{[variant.round_num === 0 ? "Original" : `Round ${variant.round_num}`, selected ? "Selected" : "Candidate"].join(" · ")}</p>
-                <h4 className="text-sm font-semibold">{variant.label}</h4>
-                <details className="mt-1 text-xs text-zinc-300">
-                  <summary className="cursor-pointer">Read strategy</summary>
-                  <p className="mt-2 text-sm">{variant.strategy_text}</p>
-                  {variant.constraint_note && <p className="mt-1 text-zinc-400">{variant.constraint_note}</p>}
-                </details>
-                </div>
-                <div className="space-y-2 pt-1">
-                {alignment.customer_score != null && <DecisionScoreBar label="Customer" value={alignment.customer_score} color="bg-emerald-300" />}
-                {alignment.investor_score != null && <DecisionScoreBar label="Investor" value={alignment.investor_score} color="bg-sky-300" />}
-                </div>
-                <div className="md:text-right">
-                  <p className="font-editorial text-lg font-semibold tabular-nums">{signed(alignment.combined_alignment_score)}</p>
-                  <p className="text-xs text-zinc-400">Combined · {variant.coverage_pct}% coverage</p>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      </details>
-
-      <section className="border-t border-white/10 pt-3">
-        <h3 className="font-editorial text-lg font-semibold">Strength of evidence</h3>
-        <dl className="mt-3 grid gap-3 sm:grid-cols-3">
-          <div>
-            <dt className="text-xs text-zinc-400">Paired lift</dt>
-            <dd className="mt-1 font-editorial text-2xl font-semibold tabular-nums">{deltas?.paired_delta == null ? "Not available" : `${signed(deltas.paired_delta)} points`}</dd>
-            <p className="mt-1 text-xs text-zinc-400">{interval ? `95% synthetic interval ${interval} · n=${deltas?.paired_n}` : "No paired bootstrap was reported."}</p>
-          </div>
-          <div>
-            <dt className="text-xs text-zinc-400">Repeat check</dt>
-            <dd className="mt-1 text-sm">{winner.round_num === 0 ? "No revised strategy to confirm" : repeat ? (repeat.confirmed ? "Passed" : "Did not pass") : "Not performed"}</dd>
-            {winner.round_num > 0 && repeat?.repeat_delta != null && <p className="mt-1 text-xs text-zinc-400">Second-pass lift {signed(repeat.repeat_delta)} points</p>}
-          </div>
-          <div>
-            <dt className="text-xs text-zinc-400">Constraint and audit</dt>
-            <dd className="mt-1 text-sm">{constraintWarning || (winner.audit_unresolved ? "Skeptic flags remain open" : `Constraint ${winner.constraint_status}`)}</dd>
-          </div>
-        </dl>
-      </section>
-    </div>
+    <section className="border-t border-white/10 pt-3">
+      <h3 className="font-editorial text-lg font-semibold">Strength of evidence</h3>
+      <dl className="mt-3 grid gap-3 sm:grid-cols-3">
+        <div>
+          <dt className="text-xs text-zinc-400">Paired lift</dt>
+          <dd className="mt-1 font-editorial text-2xl font-semibold tabular-nums">{deltas?.paired_delta == null ? "Not available" : `${signed(deltas.paired_delta)} points`}</dd>
+          <dd className="mt-1 text-xs text-zinc-400">{interval ? `95% synthetic interval ${interval} · n=${deltas?.paired_n}` : "No paired bootstrap was reported."}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-zinc-400">Repeat check</dt>
+          <dd className="mt-1 text-sm">{winner.round_num === 0 ? "No revised strategy to confirm" : repeat ? (repeat.confirmed ? "Passed" : "Did not pass") : "Not performed"}</dd>
+          {winner.round_num > 0 && repeat?.repeat_delta != null && <dd className="mt-1 text-xs text-zinc-400">Second-pass lift {signed(repeat.repeat_delta)} points</dd>}
+        </div>
+        <div>
+          <dt className="text-xs text-zinc-400">Constraint and audit</dt>
+          <dd className="mt-1 text-sm">{constraintWarning || (winner.audit_unresolved ? "Skeptic flags remain open" : `Constraint ${winner.constraint_status}`)}</dd>
+        </div>
+      </dl>
+    </section>
   );
 }

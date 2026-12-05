@@ -1,7 +1,8 @@
 import { TrendingUp, Users } from "lucide-react";
 import { useMarketMirrorStore } from "../../store/useMarketMirrorStore";
-import type { AlignmentScore, PanelMetrics } from "../../types/api";
+import type { AlignmentScore, PanelMetrics, Persona } from "../../types/api";
 import { signedScore } from "../DecisionScoreBar";
+import { StrategyTradeOffs, StrengthOfEvidence } from "./TabCompare";
 
 function AudiencePanel({ metrics }: { metrics: PanelMetrics }) {
   const investor = metrics.panel_type === "investor";
@@ -76,12 +77,30 @@ function ScoreChangeChart({ original, preferred }: { original: AlignmentScore | 
   );
 }
 
+function PersonaRoster({ personas }: { personas: Persona[] }) {
+  if (!personas.length) return null;
+  return (
+    <section aria-labelledby="persona-roster-title" className="border-t border-white/10 pt-3">
+      <h3 id="persona-roster-title" className="font-editorial text-lg font-semibold text-white">Simulated personas <span className="ml-1 text-sm text-zinc-400">· {personas.length}</span></h3>
+      <ul className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3 lg:grid-cols-4">
+        {personas.map((persona) => (
+          <li key={persona.id} className="min-w-0 border-b border-white/10 pb-2">
+            <p className="text-sm font-medium text-zinc-100 [overflow-wrap:anywhere]">{persona.name}</p>
+            <p className="text-xs text-zinc-400 [overflow-wrap:anywhere]">{persona.archetype_name} · {persona.panel_type === "investor" ? "Investor" : "Customer"}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function TabMetrics() {
   const variants = useMarketMirrorStore((s) => s.variants);
+  const personas = useMarketMirrorStore((s) => s.personas);
   const winner = useMarketMirrorStore((s) => s.winner) ?? variants.find((variant) => variant.is_winner) ?? variants[variants.length - 1];
   const compare = useMarketMirrorStore((s) => s.compareData);
   const original = compare?.round_0 ?? variants.find((variant) => variant.round_num === 0);
-  if (!winner) return null;
+  if (!winner) return <p className="text-sm text-zinc-400">Strategy comparison appears after scoring.</p>;
 
   const audiences = [winner.investor_metrics, winner.customer_metrics].filter((metrics): metrics is PanelMetrics => !!metrics && metrics.sample_size > 0);
   return (
@@ -94,12 +113,19 @@ export function TabMetrics() {
           </div>
         </section>
       )}
-      <section aria-labelledby="score-change-title" className="border-t border-white/10 pt-3">
-        <h3 id="score-change-title" className="font-editorial text-lg font-semibold text-white">How the scores changed</h3>
-        {winner.round_num === 0 || winner.id === original?.id ? (
-          <p className="mt-1 text-sm text-zinc-400">The original decision was retained. There is no separate revision to compare.</p>
-        ) : <ScoreChangeChart original={original?.alignment ?? null} preferred={winner.alignment} />}
-      </section>
+      <div className="grid items-start gap-4 border-t border-white/10 pt-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-5">
+        <section aria-labelledby="score-change-title" className="min-w-0">
+          <h3 id="score-change-title" className="font-editorial text-lg font-semibold text-white">How the scores changed</h3>
+          {winner.round_num === 0 || winner.id === original?.id ? (
+            <p className="mt-1 text-sm text-zinc-400">The original decision was retained. There is no separate revision to compare.</p>
+          ) : <ScoreChangeChart original={original?.alignment ?? null} preferred={winner.alignment} />}
+        </section>
+        <div className="min-w-0 border-t border-white/10 pt-3 md:border-t-0 md:border-l md:pt-0 md:pl-5">
+          <StrategyTradeOffs variants={variants} winnerId={winner.id} />
+        </div>
+      </div>
+      <StrengthOfEvidence winner={winner} />
+      <PersonaRoster personas={personas} />
     </div>
   );
 }

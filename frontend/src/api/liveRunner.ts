@@ -394,6 +394,7 @@ export async function runLiveSimulation(
       budget: (d.budget as BudgetSummary | null) || null,
       traceId: d.trace_id ? String(d.trace_id) : undefined,
       compareData,
+      personas: Array.isArray(detail?.personas) ? detail.personas as Persona[] : undefined,
       reactions: savedReactions?.filter((reaction) => reaction.strategy_id === winner?.id),
     });
     store.pushEvent(

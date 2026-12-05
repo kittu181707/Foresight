@@ -126,15 +126,6 @@
   scrollbar-color: #404044 transparent;
 }
 
-.report-disclosure {
-  border-top: 1px solid #ffffff1a;
-  padding-top: 0.65rem;
-  color: #e4e4e7;
-  font-size: 0.875rem;
-}
-
-.report-disclosure summary { cursor: pointer; font-weight: 600; }
-
 .report-audience-panel {
   min-width: 0;
   border: 1px solid #2e3139;

@@ -13,7 +13,6 @@ import { CompanyLogo } from "./CompanyLogo";
 import { AnalysisLoading } from "./AnalysisLoading";
 import { DecisionSetup, PERSPECTIVES } from "./DecisionSetup";
 import { VerdictPanel } from "./VerdictPanel";
-import { TabCompare } from "./tabs/TabCompare";
 import { TabMetrics } from "./tabs/TabMetrics";
 
 export function DashboardScreen() {
@@ -229,7 +228,6 @@ export function DashboardScreen() {
           </Tabs.List>
           <Tabs.Content value="compare" className="report-tab-content space-y-4">
             <TabMetrics />
-            <TabCompare />
           </Tabs.Content>
           <Tabs.Content value="overview" className="report-tab-content space-y-4">
             {displayWinner?.alignment ? <VerdictPanel /> : <p className="text-sm text-zinc-400">The run ended before scoring a strategy. Try the analysis again.</p>}
