@@ -202,7 +202,7 @@ export function DashboardScreen() {
             <h2 className="font-editorial text-2xl tracking-tight text-white sm:text-3xl">
               {companyName} {ticker ? <span className="font-mono text-lg text-zinc-400">({ticker})</span> : ""}
             </h2>
-            <p className="mt-1 max-w-3xl text-sm text-zinc-400 line-clamp-2 [overflow-wrap:anywhere]">{scenarioText}</p>
+            {status !== "completed" && <p className="mt-1 max-w-3xl text-sm text-zinc-400 line-clamp-2 [overflow-wrap:anywhere]">{scenarioText}</p>}
           </div>
         </div>
 
@@ -283,16 +283,7 @@ export function DashboardScreen() {
             <Tabs.Trigger value="compare" className="report-tab-trigger">Strategy Comparison</Tabs.Trigger>
           </Tabs.List>
           <Tabs.Content value="overview" className="report-tab-content space-y-4">
-            {displayWinner ? (
-              <>
-                <VerdictPanel />
-                <section data-testid="winning-strategy-card" className="space-y-1.5 border-t border-white/10 pt-3">
-                  <p className="text-xs font-semibold text-zinc-400">Selected strategy</p>
-                  <h3 className="font-editorial text-xl font-semibold text-white">{displayWinner.label}</h3>
-                  <p className="max-w-4xl text-sm leading-relaxed text-zinc-200">{displayWinner.strategy_text}</p>
-                </section>
-              </>
-            ) : <p className="text-sm text-zinc-400">The run ended before scoring a strategy. Try the analysis again.</p>}
+            {displayWinner?.alignment ? <VerdictPanel /> : <p className="text-sm text-zinc-400">The run ended before scoring a strategy. Try the analysis again.</p>}
           </Tabs.Content>
           <Tabs.Content value="compare" className="report-tab-content space-y-4">
             <TabCompare />
