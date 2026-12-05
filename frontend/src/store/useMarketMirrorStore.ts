@@ -364,7 +364,8 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       traceId: traceId || s.traceId,
       compareData: compareData !== undefined ? compareData : s.compareData,
       personas: personas ?? s.personas,
-      reactions: reactions ?? s.reactions,
+      // Stream batches can include several strategies. Use only saved reactions for the selected decision.
+      reactions: reactions ?? [],
     })),
 
   setCompareData: (compareData) => set({ compareData }),
