@@ -90,21 +90,30 @@ const SENTIMENT = {
 } satisfies Record<SentimentLabel, { label: string; style: string }>;
 
 function PersonaRoster({ personas, reactions, decision }: { personas: Persona[]; reactions: PersonaReaction[]; decision: string }) {
-  if (!personas.length) return null;
   const byPersona = new Map(reactions.map((reaction) => [reaction.persona_id, reaction]));
-  const customers = personas.filter((persona) => persona.panel_type === "customer");
-  const investors = personas.filter((persona) => persona.panel_type === "investor");
+  const cards = personas.flatMap((persona) => {
+    const reaction = byPersona.get(persona.id);
+    return reaction ? [{ persona, reaction }] : [];
+  });
+  if (!cards.length) return null;
+
+  const customers = cards.filter(({ persona }) => persona.panel_type === "customer");
+  const investors = cards.filter(({ persona }) => persona.panel_type === "investor");
   const paired = customers.length > 0 && investors.length > 0;
-  const ordered = paired ? Array.from({ length: Math.max(customers.length, investors.length) }, (_, i) => [customers[i], investors[i]]).flat().filter(Boolean) : personas;
+  const ordered = paired
+    ? Array.from({ length: Math.max(customers.length, investors.length) }, (_, i) => [customers[i], investors[i]]).flat().filter(Boolean)
+    : cards;
+  const count = cards.length === personas.length ? cards.length : `${cards.length} of ${personas.length}`;
+
   return (
     <section aria-labelledby="persona-roster-title" className="border-t border-white/10 pt-3">
-      <h3 id="persona-roster-title" className="font-editorial text-lg font-semibold text-white">Simulated personas <span className="ml-1 text-sm text-zinc-400">· {personas.length}</span></h3>
-      <p className="mt-1 text-xs text-zinc-400">{decision} · {byPersona.size} of {personas.length} reactions available</p>
+      <h3 id="persona-roster-title" className="font-editorial text-lg font-semibold text-white">Simulated personas <span className="ml-1 text-sm text-zinc-400">· {count}</span></h3>
+      <p className="mt-1 text-xs text-zinc-400">{decision} · Sentiment scores on a −1 to +1 scale</p>
       {paired && <div className="mt-3 hidden grid-cols-2 gap-3 text-xs font-medium text-zinc-400 sm:grid"><span>Consumers</span><span>Investors</span></div>}
       <ul className="mt-3 grid gap-3 sm:grid-cols-2">
-        {ordered.map((persona) => {
-          const reaction = byPersona.get(persona.id);
-          const sentiment = reaction && SENTIMENT[reaction.sentiment_label];
+        {ordered.map(({ persona, reaction }) => {
+          const sentiment = SENTIMENT[reaction.sentiment_label];
+          const opinion = reaction.reasoning?.trim();
           return (
             <li key={persona.id} className={`report-persona-card${paired ? persona.panel_type === "investor" ? " sm:col-start-2" : " sm:col-start-1" : ""}`}>
               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -112,10 +121,13 @@ function PersonaRoster({ personas, reactions, decision }: { personas: Persona[];
                   <h4 className="text-sm font-semibold text-zinc-100 [overflow-wrap:anywhere]">{persona.name}</h4>
                   <p className="text-xs text-zinc-400 [overflow-wrap:anywhere]">{persona.archetype_name} · {persona.panel_type === "investor" ? "Investor" : "Consumer"}</p>
                 </div>
-                {sentiment && <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${sentiment.style}`}>{sentiment.label}</span>}
+                <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium ${sentiment.style}`}>
+                  {sentiment.label}
+                  <span aria-hidden="true">·</span>
+                  <span className="font-semibold tabular-nums"><span className="sr-only">Sentiment score: </span>{signedScore(reaction.sentiment_score)}</span>
+                </span>
               </div>
-              {reaction?.reasoning ? <p className="mt-2 border-t border-white/10 pt-2 text-sm leading-relaxed text-zinc-300 [overflow-wrap:anywhere]">“{reaction.reasoning}”</p>
-                : <p className="mt-2 text-xs text-zinc-400">Feedback unavailable for this persona in this run.</p>}
+              {opinion && <p className="mt-2 border-t border-white/10 pt-2 text-sm leading-relaxed text-zinc-300 [overflow-wrap:anywhere]">“{opinion}”</p>}
             </li>
           );
         })}
