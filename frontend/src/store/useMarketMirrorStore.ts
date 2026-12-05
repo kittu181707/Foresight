@@ -349,7 +349,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
   setCompleted: ({ winner, allVariants, confirmation, constraintWarning, budget, traceId, compareData, reactions }) =>
     set((s) => ({
       status: "completed",
-      activeTab: "overview",
+      activeTab: "compare",
       winner,
       variants: allVariants,
       confirmation,
@@ -398,7 +398,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
 
     set({
       screen: "analysis",
-      activeTab: "overview",
+      activeTab: "compare",
       runId: String(run.id),
       runCreatedAt: run.created_at ? String(run.created_at) : null,
       status: (run.status as "completed" | "failed" | "running") || "completed",
