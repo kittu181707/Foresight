@@ -785,8 +785,8 @@ describe("Market Mirror Live-Only Frontend", () => {
     const { detail, compare } = makeTestReportPayload();
     const seeds = detail.personas as Persona[];
     const personas = Array.from({ length: 16 }, (_, index) => ({ ...seeds[index % 2], id: `p${index}`, name: `Persona ${index + 1}` }));
-    const makeReactions = (prefix: string) => personas.map((persona, index) => ({
-      persona_id: persona.id, panel_type: persona.panel_type, sentiment_score: -0.2,
+    const makeReactions = (prefix: string, negativeScore: number) => personas.map((persona, index) => ({
+      persona_id: persona.id, panel_type: persona.panel_type, sentiment_score: [negativeScore, 0, 0.5][index % 3],
       sentiment_label: ["negative", "neutral", "positive"][index % 3], reasoning: `${prefix} opinion ${index + 1}`,
     }));
     const handlers = new Map<string, (event: MessageEvent) => void | Promise<void>>();
@@ -805,14 +805,16 @@ describe("Market Mirror Live-Only Frontend", () => {
     }));
     await act(async () => handlers.get("complete")?.(new MessageEvent("complete", { data: JSON.stringify({
       winner: compare.winner, all_variants: detail.strategies, personas,
-      reactions_by_strategy: { [compare.round_0.id]: makeReactions("Original"), [compare.winner.id]: makeReactions("Revision") },
+      reactions_by_strategy: { [compare.round_0.id]: makeReactions("Original", -0.65), [compare.winner.id]: makeReactions("Revision", -0.25) },
     }) })));
     const roster = screen.getByRole("region", { name: "Simulated personas · 16" });
     expect(within(roster).getAllByRole("listitem")).toHaveLength(16);
-    expect(within(roster).getByText(/Original opinion 16/)).toBeInTheDocument();
-    expect(within(roster).queryByText(/Feedback unavailable/)).not.toBeInTheDocument();
+    expect(within(roster).getByText(/Original opinion 16/).closest("li")).toHaveTextContent("Sentiment score: -0.65");
+    expect(screen.queryByText("Paired lift")).not.toBeInTheDocument();
+    expect(screen.queryByText("Not available")).not.toBeInTheDocument();
+    expect(screen.getByText("Constraint and audit")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Selected revision" }));
-    expect(within(roster).getByText(/Revision opinion 16/)).toBeInTheDocument();
+    expect(within(roster).getByText(/Revision opinion 16/).closest("li")).toHaveTextContent("Sentiment score: -0.25");
     expect(within(roster).queryByText(/Original opinion/)).not.toBeInTheDocument();
   });
 
@@ -893,8 +895,8 @@ describe("Market Mirror Live-Only Frontend", () => {
     personas.push({ ...personas[0], id: "c2", name: "Cust 2" });
     detail.reactions = [
       { ...reactions[0], strategy_id: compare.winner.id },
-      { ...reactions[1], strategy_id: compare.winner.id, sentiment_label: "negative", reasoning: "The revision could compress margins." },
-      { ...reactions[0], strategy_id: compare.winner.id, persona_id: "c2", sentiment_label: "neutral", reasoning: "I would wait for more details." },
+      { ...reactions[1], strategy_id: compare.winner.id, sentiment_label: "negative", sentiment_score: -0.4, reasoning: "The revision could compress margins." },
+      { ...reactions[0], strategy_id: compare.winner.id, persona_id: "c2", sentiment_label: "neutral", sentiment_score: 0, reasoning: "I would wait for more details." },
       { ...reactions[0], strategy_id: compare.round_0.id, reasoning: "Opinion about the original strategy only." },
     ];
     compare.winner.alignment!.investor_score = -24;
@@ -905,19 +907,27 @@ describe("Market Mirror Live-Only Frontend", () => {
     expect(screen.getByRole("img", { name: /score changes from original to selected.*combined: -36\.0 to \+32\.4/i })).toBeInTheDocument();
     const graph = screen.getByRole("region", { name: "How the scores changed" });
     const tradeOffs = screen.getByRole("region", { name: "Strategy trade-offs" });
-    const roster = screen.getByRole("region", { name: "Simulated personas · 3" });
+    const roster = screen.getByRole("region", { name: "Simulated personas · 1 of 3" });
     expect(graph.parentElement).toContainElement(tradeOffs);
     expect(within(roster).getByText("Cust 1")).toBeInTheDocument();
-    expect(within(roster).getByText("Inv 1")).toBeInTheDocument();
+    expect(within(roster).queryByText("Inv 1")).not.toBeInTheDocument();
     expect(within(graph).getByText("+68.4 pts change")).toBeInTheDocument();
     expect(within(graph).getByText("-44.0 pts change")).toBeInTheDocument();
     expect(within(graph).getByText("-24.0")).toHaveStyle({ color: "rgb(253, 164, 175)" });
-    expect(within(roster).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(roster).getAllByRole("listitem")).toHaveLength(1);
     expect(within(roster).getByText(/original strategy only/)).toBeInTheDocument();
+    expect(screen.getByText("Paired lift")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Selected revision" }));
-    expect(within(roster).getByText("Positive").closest("li")).toHaveTextContent("Grandfathering preserves loyalty.");
-    expect(within(roster).getByText("Negative").closest("li")).toHaveTextContent("The revision could compress margins.");
-    expect(within(roster).getByText("Neutral").closest("li")).toHaveTextContent("I would wait for more details.");
+    expect(roster).toHaveAccessibleName("Simulated personas · 3");
+    const positive = within(roster).getByText("Positive").closest("li");
+    expect(positive).toHaveTextContent("Sentiment score: +0.55");
+    expect(positive).toHaveTextContent("Grandfathering preserves loyalty.");
+    const negative = within(roster).getByText("Negative").closest("li");
+    expect(negative).toHaveTextContent("Sentiment score: -0.40");
+    expect(negative).toHaveTextContent("The revision could compress margins.");
+    const neutral = within(roster).getByText("Neutral").closest("li");
+    expect(neutral).toHaveTextContent("Sentiment score: 0.00");
+    expect(neutral).toHaveTextContent("I would wait for more details.");
     expect(within(roster).queryByText(/original strategy only/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Pilot plan|Segments and reactions|Key Reaction Themes/i)).not.toBeInTheDocument();
   });

@@ -44,6 +44,7 @@ export function StrengthOfEvidence({ winner }: { winner: StrategyVariant }) {
   const confirmation = useMarketMirrorStore((s) => s.confirmation);
   const constraintWarning = useMarketMirrorStore((s) => s.constraintWarning);
   const deltas = compare?.deltas;
+  const pairedLift = deltas?.paired_delta;
   const interval = deltas?.paired_ci_low != null && deltas.paired_ci_high != null
     ? `[${signed(deltas.paired_ci_low)}, ${signed(deltas.paired_ci_high)}]` : null;
   const repeat = compare?.confirmation ?? confirmation;
@@ -51,12 +52,14 @@ export function StrengthOfEvidence({ winner }: { winner: StrategyVariant }) {
   return (
     <section className="border-t border-white/10 pt-3">
       <h3 className="font-editorial text-lg font-semibold">Strength of evidence</h3>
-      <dl className="mt-3 grid gap-3 sm:grid-cols-3">
-        <div>
-          <dt className="text-xs text-zinc-400">Paired lift</dt>
-          <dd className="mt-1 font-editorial text-2xl font-semibold tabular-nums">{deltas?.paired_delta == null ? "Not available" : `${signed(deltas.paired_delta)} points`}</dd>
-          <dd className="mt-1 text-xs text-zinc-400">{interval ? `95% synthetic interval ${interval} · n=${deltas?.paired_n}` : "No paired bootstrap was reported."}</dd>
-        </div>
+      <dl className={`mt-3 grid gap-3 ${pairedLift == null ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}>
+        {pairedLift != null && (
+          <div>
+            <dt className="text-xs text-zinc-400">Paired lift</dt>
+            <dd className="mt-1 font-editorial text-2xl font-semibold tabular-nums">{signed(pairedLift)} points</dd>
+            {interval && <dd className="mt-1 text-xs text-zinc-400">95% synthetic interval {interval} · n={deltas?.paired_n}</dd>}
+          </div>
+        )}
         <div>
           <dt className="text-xs text-zinc-400">Repeat check</dt>
           <dd className="mt-1 text-sm">{winner.round_num === 0 ? "No revised strategy to confirm" : repeat ? (repeat.confirmed ? "Passed" : "Did not pass") : "Not performed"}</dd>
