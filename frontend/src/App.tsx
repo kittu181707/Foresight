@@ -1,4 +1,5 @@
-import { cancelActiveRunConnection } from "./api/liveRunner";
+import { useEffect } from "react";
+import { cancelActiveRunConnection, resumePendingAnalysis } from "./api/liveRunner";
 import { BYOKModal } from "./components/BYOKModal";
 import { DashboardScreen } from "./components/DashboardScreen";
 import { LandingScreen } from "./components/LandingScreen";
@@ -13,6 +14,7 @@ export function App() {
   const setSettingsOpen = useMarketMirrorStore((s) => s.setSettingsModalOpen);
   const isHome = screen === "home";
   const isSetup = screen === "analysis" && status !== "failed" && status !== "idle";
+  useEffect(resumePendingAnalysis, []);
   function goHome() {
     cancelActiveRunConnection();
     setSettingsOpen(false);

@@ -314,6 +314,7 @@ function makeTestReportPayload() {
 describe("Market Mirror Live-Only Frontend", () => {
   beforeEach(() => {
     window.localStorage.clear();
+    window.sessionStorage.clear();
     setApiBase("");
     useMarketMirrorStore.getState().setApiBaseUrl("");
     useMarketMirrorStore.getState().setBackendStatus("connected");
@@ -381,6 +382,7 @@ describe("Market Mirror Live-Only Frontend", () => {
   });
 
   afterEach(() => {
+    cancelActiveRunConnection();
     vi.unstubAllGlobals();
   });
 
@@ -738,6 +740,57 @@ describe("Market Mirror Live-Only Frontend", () => {
     expect(screen.getByRole("tab", { name: "Strategy Comparison" })).toHaveAttribute("aria-selected", "true");
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Decision Brief" }), { button: 0 });
     expect(await screen.findByTestId("verdict-panel")).toBeInTheDocument();
+  });
+
+  it("recovers a report after the stream drops without starting a second simulation", async () => {
+    const { detail, compare } = makeTestReportPayload();
+    const { run } = detail as { run: Record<string, unknown> };
+    const post = vi.fn(() => Response.json({ run_id: String(run.id), status: "running" }));
+    const listeners = new Map<string, (event: Event) => void>();
+    const checks = [new Response("Temporary outage", { status: 503 }), Response.json({ ...detail, run: { ...run, status: "running" } }), Response.json(detail)];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, options?: RequestInit) => {
+      if (url.endsWith("/health")) return Response.json({ status: "ok", service: "market-mirror" });
+      if (url.endsWith("/api/runs") && options?.method === "POST") return post();
+      if (url.endsWith("/compare")) return Response.json(compare);
+      if (url.endsWith(`/api/runs/${run.id}`)) return checks.shift() ?? new Response("Unexpected check", { status: 500 });
+      return Response.json([]);
+    }));
+    vi.stubGlobal("EventSource", vi.fn(function () {
+      return { addEventListener: (name: string, listener: (event: Event) => void) => listeners.set(name, listener), close: vi.fn() };
+    }));
+    vi.useFakeTimers();
+    try {
+      render(<App />);
+      await act(async () => runLiveSimulation({
+        company_name: "TestCo", mode: "dual", scenario_text: "Introduce annual billing", population_size: 16,
+        max_rounds: 2, use_skeptic: true, blind_personas: true,
+      }));
+      await act(async () => { listeners.get("error")?.(new Event("error")); });
+      expect(screen.getByRole("status")).toHaveTextContent("Checking your run");
+      expect(screen.queryByTestId("run-failure-panel")).not.toBeInTheDocument();
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(4_000); });
+      expect(screen.getByTestId("working-analysis-panel")).toBeInTheDocument();
+      await act(async () => { await vi.advanceTimersByTimeAsync(4_000); });
+      expect(screen.getByRole("tab", { name: "Strategy Comparison" })).toHaveAttribute("aria-selected", "true");
+      expect(post).toHaveBeenCalledTimes(1);
+      expect(window.sessionStorage.getItem("market_mirror_pending_run")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("restores a pending report on page reload by checking the original run", async () => {
+    const { detail, compare } = makeTestReportPayload();
+    const { run } = detail as { run: Record<string, unknown> };
+    window.sessionStorage.setItem("market_mirror_pending_run", JSON.stringify({ runId: run.id, backend: "" }));
+    const read = vi.fn(async (url: string) => Response.json(url.endsWith("/compare") ? compare : detail));
+    vi.stubGlobal("fetch", read);
+
+    render(<App />);
+    expect(await screen.findByRole("tab", { name: "Strategy Comparison" })).toHaveAttribute("aria-selected", "true");
+    expect(read.mock.calls.map(([url]) => url)).toEqual([`/api/runs/${run.id}`, `/api/runs/${run.id}/compare`]);
+    expect(window.sessionStorage.getItem("market_mirror_pending_run")).toBeNull();
   });
 
   it("shows the wake-up state after a cold response and starts the run once FastAPI is ready", async () => {
