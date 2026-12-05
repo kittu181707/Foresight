@@ -210,13 +210,6 @@ export async function fetchRunCompare(runId: string): Promise<CompareResponse> {
   return parseJsonSafe(resp);
 }
 
-export async function downloadRunExport(runId: string): Promise<string> {
-  const base = assertBackendAvailable();
-  const resp = await fetch(`${base}/api/runs/${runId}/export`);
-  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-  return resp.text();
-}
-
 export async function searchSymbols(query: string, signal?: AbortSignal): Promise<SymbolMatch[]> {
   const clean = normalizeSymbolQuery(query);
   if (clean.length < 1) return [];

@@ -496,7 +496,7 @@ describe("Market Mirror Live-Only Frontend", () => {
     expect(screen.queryByText(/priority:|recommended|optional guardrail/i)).not.toBeInTheDocument();
   });
 
-  it("shows working analysis progress while running and VerdictPanel first + Edit and re-run when completed", () => {
+  it("shows working progress and then the dark decision comparison with graphs", () => {
     const store = useMarketMirrorStore.getState();
     store.startNewRunState({
       runId: "live-stream-1",
@@ -520,17 +520,13 @@ describe("Market Mirror Live-Only Frontend", () => {
     const original = within(screen.getByRole("article", { name: "Current decision" }));
     const preferred = within(screen.getByRole("article", { name: "Preferred decision" }));
     expect(original.getByText("Raise subscription tier by 30% immediately.")).toBeInTheDocument();
-    expect(original.getByText("-36.0")).toBeInTheDocument();
+    expect(original.getByRole("img", { name: /Current decision score graph: Combined -36\.0/ })).toBeInTheDocument();
     expect(original.getByText(/Sudden jump hurts retention/)).toBeInTheDocument();
     expect(preferred.getByText("Grandfathered Loyalty Tier")).toBeInTheDocument();
-    expect(preferred.getByText("+32.4")).toBeInTheDocument();
+    expect(preferred.getByRole("img", { name: /Preferred decision score graph: Combined \+32\.4/ })).toBeInTheDocument();
     expect(preferred.getByText(/80% of simulated customers signaled adoption/)).toBeInTheDocument();
     expect(preferred.getByText(/5% of simulated customers signaled churn risk/)).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: /Export Markdown/i }).length).toBeGreaterThanOrEqual(1);
-
-    fireEvent.click(screen.getByRole("button", { name: /Edit and re-run/i }));
-    expect(screen.getByLabelText(/^Company$/i)).toHaveValue("TestCo");
-    expect(screen.getByLabelText(/^Decision$/i)).toHaveValue("Test subscription pricing update");
+    expect(screen.queryByRole("button", { name: /Edit and re-run|Export Markdown/i })).not.toBeInTheDocument();
   });
 
   it("shows clean failure UI (Try Again + Edit Decision, zero Settings/API Keys clutter)", () => {
@@ -557,7 +553,7 @@ describe("Market Mirror Live-Only Frontend", () => {
     expect(screen.queryByTestId("verdict-panel")).not.toBeInTheDocument();
   });
 
-  it("shows Inconclusive on confirmation failure and re-ranks candidates by objective", () => {
+  it("shows Inconclusive on confirmation failure without the bottom controls", () => {
     const { detail, compare } = makeTestReportPayload();
     const failed = JSON.parse(JSON.stringify(compare)) as CompareResponse;
     failed.confirmation = { ...failed.confirmation!, confirmed: false };
@@ -569,12 +565,8 @@ describe("Market Mirror Live-Only Frontend", () => {
     expect(screen.getByTestId("reliability-chip")).toHaveTextContent(/Inconclusive/i);
     expect(screen.getByText("Model-selected candidate · not confirmed")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("Compare by strategic priority"));
-    fireEvent.click(screen.getByRole("button", { name: /Retention \(Customers\)/i }));
-    expect(screen.getByTestId("objective-pick")).toHaveTextContent("Grandfathered Loyalty Tier");
-
-    fireEvent.click(screen.getByRole("button", { name: /Margin \(Investors\)/i }));
-    expect(screen.getByTestId("objective-pick")).toHaveTextContent("Enterprise Usage Add-On");
+    expect(screen.queryByText("Compare by strategic priority")).not.toBeInTheDocument();
+    expect(screen.queryByText("Hypothesis, not a forecast")).not.toBeInTheDocument();
   });
 
   it("does not headline a recommendation if the displayed interval crosses zero", () => {
@@ -583,8 +575,6 @@ describe("Market Mirror Live-Only Frontend", () => {
     useMarketMirrorStore.getState().hydrateLoadedRun(detail, compare);
     render(<App />);
     expect(screen.getByTestId("headline-verdict")).toHaveTextContent("Inconclusive");
-    fireEvent.click(screen.getByText("Hypothesis, not a forecast"));
-    expect(screen.getByText(/Netflix run-to-run SD 11.06 points/)).toBeInTheDocument();
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Strategy Comparison" }), { button: 0 });
     expect(screen.getByText("Strategy trade-offs")).toBeInTheDocument();
     expect(screen.getByText(/95% synthetic interval \[-1.50, \+91.20\]/)).toBeInTheDocument();
