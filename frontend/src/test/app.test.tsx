@@ -520,10 +520,16 @@ describe("Market Mirror Live-Only Frontend", () => {
     const original = within(screen.getByRole("article", { name: "Current decision" }));
     const preferred = within(screen.getByRole("article", { name: "Preferred decision" }));
     expect(original.getByText("Raise subscription tier by 30% immediately.")).toBeInTheDocument();
-    expect(original.getByRole("img", { name: /Current decision score graph: Combined -36\.0/ })).toBeInTheDocument();
+    const originalGraph = original.getByRole("img", { name: /Current decision score graph: Combined -36\.0/ });
+    expect(originalGraph).toBeInTheDocument();
     expect(original.getByText(/Sudden jump hurts retention/)).toBeInTheDocument();
     expect(preferred.getByText("Grandfathered Loyalty Tier")).toBeInTheDocument();
-    expect(preferred.getByRole("img", { name: /Preferred decision score graph: Combined \+32\.4/ })).toBeInTheDocument();
+    const preferredGraph = preferred.getByRole("img", { name: /Preferred decision score graph: Combined \+32\.4/ });
+    expect(preferredGraph).toBeInTheDocument();
+    const originalBar = within(originalGraph).getByText("Combined: -36.0").closest("rect");
+    const preferredBar = within(preferredGraph).getByText("Combined: +32.4").closest("rect");
+    expect(originalBar).toHaveAttribute("y", "60");
+    expect(Number(preferredBar?.getAttribute("y"))).toBeLessThan(60);
     expect(preferred.getByText(/80% of simulated customers signaled adoption/)).toBeInTheDocument();
     expect(preferred.getByText(/5% of simulated customers signaled churn risk/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Edit and re-run|Export Markdown/i })).not.toBeInTheDocument();
