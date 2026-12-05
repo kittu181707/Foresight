@@ -136,6 +136,7 @@ interface MarketMirrorState {
     budget: BudgetSummary | null;
     traceId?: string;
     compareData?: CompareResponse | null;
+    personas?: Persona[];
     reactions?: PersonaReaction[];
   }) => void;
   setCompareData: (compare: CompareResponse) => void;
@@ -350,7 +351,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       return { variants: Array.from(map.values()).sort((a, b) => a.round_num - b.round_num) };
     }),
 
-  setCompleted: ({ winner, allVariants, confirmation, constraintWarning, budget, traceId, compareData, reactions }) =>
+  setCompleted: ({ winner, allVariants, confirmation, constraintWarning, budget, traceId, compareData, personas, reactions }) =>
     set((s) => ({
       status: "completed",
       runRecovery: null,
@@ -362,6 +363,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       budgetSummary: budget,
       traceId: traceId || s.traceId,
       compareData: compareData !== undefined ? compareData : s.compareData,
+      personas: personas ?? s.personas,
       reactions: reactions ?? s.reactions,
     })),
 

@@ -573,7 +573,8 @@ describe("Market Mirror Live-Only Frontend", () => {
     render(<App />);
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Decision Brief" }), { button: 0 });
     expect(screen.getByTestId("headline-verdict")).toHaveTextContent(/Inconclusive/i);
-    expect(screen.getByTestId("reliability-chip")).toHaveTextContent(/Inconclusive/i);
+    expect(screen.queryByTestId("reliability-chip")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Inconclusive: evidence from this run is mixed/i)).not.toBeInTheDocument();
     expect(screen.getByText("Model-selected candidate · not confirmed")).toBeInTheDocument();
 
     expect(screen.queryByText("Compare by strategic priority")).not.toBeInTheDocument();
@@ -845,7 +846,7 @@ describe("Market Mirror Live-Only Frontend", () => {
     }
   });
 
-  it("shows only the audience metrics and score change graph before the conclusion", () => {
+  it("compares score changes and trade-offs before listing the saved personas", () => {
     const { detail, compare } = makeTestReportPayload();
     compare.pilot_plan = {
       strategy_label: compare.winner.label, cohort: "Existing customers on the Starter plan",
@@ -857,6 +858,13 @@ describe("Market Mirror Live-Only Frontend", () => {
     expect(screen.getByRole("article", { name: "Wall Street" })).toBeInTheDocument();
     expect(screen.getByRole("article", { name: "Main Street" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /score changes from original to selected.*combined: -36\.0 to \+32\.4/i })).toBeInTheDocument();
+    const graph = screen.getByRole("region", { name: "How the scores changed" });
+    const tradeOffs = screen.getByRole("region", { name: "Strategy trade-offs" });
+    const roster = screen.getByRole("region", { name: "Simulated personas · 2" });
+    expect(graph.parentElement).toContainElement(tradeOffs);
+    expect(within(roster).getByText("Cust 1")).toBeInTheDocument();
+    expect(within(roster).getByText("Inv 1")).toBeInTheDocument();
+    expect(within(roster).getAllByRole("listitem")).toHaveLength(2);
     expect(screen.queryByText(/Pilot plan|Segments and reactions|Key Reaction Themes/i)).not.toBeInTheDocument();
   });
 });
