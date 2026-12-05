@@ -134,13 +134,89 @@
   background: linear-gradient(145deg, #15181d, #101115);
 }
 
-.report-score-trend svg {
-  display: block;
-  width: 100%;
-  max-width: 34rem;
-  height: clamp(6.1rem, 18dvh, 8rem);
-  margin-block: 0.2rem;
+.report-analysis-grid {
+  display: grid;
+  gap: 0.8rem;
 }
+
+@media (min-width: 768px) {
+  .report-analysis-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.report-analysis-panel, .report-persona-card {
+  min-width: 0;
+  border: 1px solid #2e3139;
+  border-radius: 0.9rem;
+  padding: clamp(0.75rem, 1.7vw, 1.05rem);
+  background: linear-gradient(145deg, #15181d, #101115);
+}
+
+.report-analysis-panel, .report-score-movement {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.report-score-movement { flex: 1; }
+
+.report-movement-rows {
+  display: grid;
+  flex: 1;
+  grid-auto-rows: 1fr;
+}
+
+.report-movement-row {
+  display: grid;
+  align-content: center;
+  gap: 0.5rem;
+  min-height: 4.5rem;
+  padding-block: 0.65rem;
+  border-top: 1px solid #ffffff14;
+}
+
+.report-movement-track {
+  position: relative;
+  height: 0.42rem;
+  border-radius: 999px;
+  background: #333740;
+}
+
+.report-movement-track::before {
+  position: absolute;
+  inset-block: -0.2rem;
+  left: 50%;
+  width: 1px;
+  background: #798393;
+  content: "";
+}
+
+.report-movement-line { position: absolute; inset-block: 0; background: currentColor; opacity: 0.65; }
+
+.report-movement-dot {
+  position: absolute;
+  top: 50%;
+  width: 0.62rem;
+  height: 0.62rem;
+  transform: translate(-50%, -50%);
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+
+.report-movement-dot--original { background: #15181d; }
+.report-movement-dot--selected { background: currentColor; }
+
+.report-movement-axis {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-top: 1px solid #ffffff14;
+  padding-top: 0.5rem;
+  color: #a5adb9;
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-movement-axis span:nth-child(2) { text-align: center; }
+.report-movement-axis span:last-child { text-align: right; }
 
 .decision-comparison {
   display: grid;

@@ -4,7 +4,7 @@ import App from "../App";
 import { setApiBase, waitForServerWakeup } from "../api/client";
 import { cancelActiveRunConnection, runLiveSimulation } from "../api/liveRunner";
 import { useMarketMirrorStore } from "../store/useMarketMirrorStore";
-import type { CompareResponse, StrategyVariant } from "../types/api";
+import type { CompareResponse, Persona, PersonaReaction, StrategyVariant } from "../types/api";
 
 function makeTestStrategies(): StrategyVariant[] {
   return [
@@ -846,13 +846,23 @@ describe("Market Mirror Live-Only Frontend", () => {
     }
   });
 
-  it("compares score changes and trade-offs before listing the saved personas", () => {
+  it("shows score movement alongside trade-offs and the selected decision's recorded opinions", () => {
     const { detail, compare } = makeTestReportPayload();
     compare.pilot_plan = {
       strategy_label: compare.winner.label, cohort: "Existing customers on the Starter plan",
       metrics: ["14-day retention", "Upgrade rate", "Contribution margin"],
       stop_rule: "Pause if retention falls by 2 percentage points.", basis: null, sample_size: 8,
     };
+    const personas = detail.personas as Persona[];
+    const reactions = detail.reactions as PersonaReaction[];
+    personas.push({ ...personas[0], id: "c2", name: "Cust 2" });
+    detail.reactions = [
+      { ...reactions[0], strategy_id: compare.winner.id },
+      { ...reactions[1], strategy_id: compare.winner.id, sentiment_label: "negative", reasoning: "The revision could compress margins." },
+      { ...reactions[0], strategy_id: compare.winner.id, persona_id: "c2", sentiment_label: "neutral", reasoning: "I would wait for more details." },
+      { ...reactions[0], strategy_id: compare.round_0.id, reasoning: "Opinion about the original strategy only." },
+    ];
+    compare.winner.alignment!.investor_score = -24;
     useMarketMirrorStore.getState().hydrateLoadedRun(detail, compare);
     render(<App />);
     expect(screen.getByRole("article", { name: "Wall Street" })).toBeInTheDocument();
@@ -860,11 +870,17 @@ describe("Market Mirror Live-Only Frontend", () => {
     expect(screen.getByRole("img", { name: /score changes from original to selected.*combined: -36\.0 to \+32\.4/i })).toBeInTheDocument();
     const graph = screen.getByRole("region", { name: "How the scores changed" });
     const tradeOffs = screen.getByRole("region", { name: "Strategy trade-offs" });
-    const roster = screen.getByRole("region", { name: "Simulated personas · 2" });
+    const roster = screen.getByRole("region", { name: "Simulated personas · 3" });
     expect(graph.parentElement).toContainElement(tradeOffs);
     expect(within(roster).getByText("Cust 1")).toBeInTheDocument();
     expect(within(roster).getByText("Inv 1")).toBeInTheDocument();
-    expect(within(roster).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(graph).getByText("+68.4 pts")).toBeInTheDocument();
+    expect(within(graph).getByText("-44.0 pts")).toBeInTheDocument();
+    expect(within(roster).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(roster).getByText("Positive").closest("li")).toHaveTextContent("Grandfathering preserves loyalty.");
+    expect(within(roster).getByText("Negative").closest("li")).toHaveTextContent("The revision could compress margins.");
+    expect(within(roster).getByText("Neutral").closest("li")).toHaveTextContent("I would wait for more details.");
+    expect(within(roster).queryByText(/original strategy only/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Pilot plan|Segments and reactions|Key Reaction Themes/i)).not.toBeInTheDocument();
   });
 });
