@@ -8,7 +8,7 @@ import {
   waitForServerWakeup,
   type BYOKHeaders,
 } from "./client";
-import { useMarketMirrorStore } from "../store/useMarketMirrorStore";
+import { groupSavedReactions, useMarketMirrorStore } from "../store/useMarketMirrorStore";
 import type {
   ActivityEvent,
   BudgetSummary,
@@ -306,7 +306,6 @@ export async function runLiveSimulation(
   es.addEventListener("reaction_batch", (ev) => {
     const d = safeParse(ev as MessageEvent);
     const batch = (d.reactions as PersonaReaction[]) || [];
-    store.appendReactions(batch);
     store.pushEvent(
       mkEvent(
         "reaction_batch",
@@ -385,7 +384,7 @@ export async function runLiveSimulation(
     if (signal.aborted) return;
     rememberRun(null);
     const winner = (d.winner as StrategyVariant | null) || null;
-    const savedReactions = detail?.reactions as (PersonaReaction & { strategy_id: string })[] | undefined;
+    const streamedFeedback = d.reactions_by_strategy as Record<string, PersonaReaction[]> | undefined;
     store.setCompleted({
       winner,
       allVariants: (d.all_variants as StrategyVariant[]) || [],
@@ -394,8 +393,8 @@ export async function runLiveSimulation(
       budget: (d.budget as BudgetSummary | null) || null,
       traceId: d.trace_id ? String(d.trace_id) : undefined,
       compareData,
-      personas: Array.isArray(detail?.personas) ? detail.personas as Persona[] : undefined,
-      reactions: savedReactions?.filter((reaction) => reaction.strategy_id === winner?.id),
+      personas: Array.isArray(d.personas) ? d.personas as Persona[] : Array.isArray(detail?.personas) ? detail.personas as Persona[] : undefined,
+      reactionsByStrategy: { ...groupSavedReactions(detail?.reactions, winner?.id), ...streamedFeedback },
     });
     store.pushEvent(
       mkEvent("complete", "Run finished", compareData ? "The result and evidence are ready." : "A paired comparison was not available.", "Orchestrator")

@@ -70,7 +70,7 @@ interface MarketMirrorState {
   financialBaseline: FinancialBaseline | null;
   archetypes: PersonaArchetype[];
   personas: Persona[];
-  reactions: PersonaReaction[];
+  reactionsByStrategy: Record<string, PersonaReaction[]>;
   variants: StrategyVariant[];
   winner: StrategyVariant | null;
   confirmation: ConfirmationResult | null;
@@ -125,7 +125,6 @@ interface MarketMirrorState {
   setTraceId: (traceId: string) => void;
   setCompanyIntel: (profile: CompanyProfile, baseline: FinancialBaseline) => void;
   setPersonasReady: (archetypes: PersonaArchetype[], personas: Persona[]) => void;
-  appendReactions: (batch: PersonaReaction[]) => void;
   upsertVariant: (variant: StrategyVariant) => void;
   setRoundComplete: (variants: StrategyVariant[]) => void;
   setCompleted: (payload: {
@@ -137,7 +136,7 @@ interface MarketMirrorState {
     traceId?: string;
     compareData?: CompareResponse | null;
     personas?: Persona[];
-    reactions?: PersonaReaction[];
+    reactionsByStrategy?: Record<string, PersonaReaction[]>;
   }) => void;
   setCompareData: (compare: CompareResponse) => void;
   setFailed: (message: string) => void;
@@ -148,6 +147,17 @@ interface MarketMirrorState {
   editAndRerun: () => void;
   resetToSetup: () => void;
   resetToLanding: () => void;
+}
+
+export function groupSavedReactions(records: unknown, legacyStrategyId?: string): Record<string, PersonaReaction[]> {
+  const reactions = Array.isArray(records) ? records as (PersonaReaction & { strategy_id?: string })[] : [];
+  const fallbackId = reactions.some((reaction) => reaction.strategy_id) ? undefined : legacyStrategyId;
+  const groups: Record<string, PersonaReaction[]> = Object.create(null);
+  for (const reaction of reactions) {
+    const strategyId = reaction.strategy_id || fallbackId;
+    if (strategyId) (groups[strategyId] ??= []).push(reaction);
+  }
+  return groups;
 }
 
 export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
@@ -195,7 +205,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
   financialBaseline: null,
   archetypes: [],
   personas: [],
-  reactions: [],
+  reactionsByStrategy: {},
   variants: [],
   winner: null,
   confirmation: null,
@@ -244,7 +254,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       financialBaseline: null,
       archetypes: [],
       personas: [],
-      reactions: [],
+      reactionsByStrategy: {},
     }),
 
   setSelectingLens: () =>
@@ -305,7 +315,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       financialBaseline: null,
       archetypes: [],
       personas: [],
-      reactions: [],
+      reactionsByStrategy: {},
       variants: [],
       winner: null,
       confirmation: null,
@@ -326,15 +336,6 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
 
   setPersonasReady: (archetypes, personas) => set({ archetypes, personas }),
 
-  appendReactions: (batch) =>
-    set((s) => {
-      const byKey = new Map(s.reactions.map((r) => [`${r.persona_id}:${r.panel_type}`, r]));
-      for (const item of batch) {
-        byKey.set(`${item.persona_id}:${item.panel_type}`, item);
-      }
-      return { reactions: Array.from(byKey.values()) };
-    }),
-
   upsertVariant: (variant) =>
     set((s) => {
       const idx = s.variants.findIndex((v) => v.id === variant.id);
@@ -351,7 +352,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       return { variants: Array.from(map.values()).sort((a, b) => a.round_num - b.round_num) };
     }),
 
-  setCompleted: ({ winner, allVariants, confirmation, constraintWarning, budget, traceId, compareData, personas, reactions }) =>
+  setCompleted: ({ winner, allVariants, confirmation, constraintWarning, budget, traceId, compareData, personas, reactionsByStrategy }) =>
     set((s) => ({
       status: "completed",
       runRecovery: null,
@@ -364,8 +365,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       traceId: traceId || s.traceId,
       compareData: compareData !== undefined ? compareData : s.compareData,
       personas: personas ?? s.personas,
-      // Stream batches can include several strategies. Use only saved reactions for the selected decision.
-      reactions: reactions ?? [],
+      reactionsByStrategy: reactionsByStrategy ?? {},
     })),
 
   setCompareData: (compareData) => set({ compareData }),
@@ -440,8 +440,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       budgetSummary: (run.budget_summary as BudgetSummary | null) || null,
       confirmation: (run.confirmation as ConfirmationResult | null) || null,
       personas: (detail.personas as Persona[]) || [],
-      reactions: ((detail.reactions as (PersonaReaction & { strategy_id?: string })[]) || [])
-        .filter((reaction) => !reaction.strategy_id || reaction.strategy_id === winner?.id),
+       reactionsByStrategy: groupSavedReactions(detail.reactions, winner?.id),
       variants: strategies,
       winner,
       compareData: compare,

@@ -203,8 +203,18 @@ async def execute_run(
 
         all_variants: list[StrategyVariant] = []
         variant_reactions: dict[str, list[PersonaReaction]] = {}
+        personas: list[Persona] = []
         phase_timings_sec: dict[str, float] = {}
         run_t0 = time.perf_counter()
+
+        def report_feedback(variants: list[StrategyVariant]) -> dict[str, Any]:
+            return {
+                "personas": [persona.model_dump() for persona in personas],
+                "reactions_by_strategy": {
+                    variant.id: [reaction.model_dump() for reaction in variant_reactions.get(variant.id, [])]
+                    for variant in variants if variant.round_num == 0 or variant.is_winner
+                },
+            }
 
         def begin_phase(name: str) -> float:
             if isinstance(llm, LLMRouter):
@@ -641,6 +651,7 @@ async def execute_run(
                     "constraint_warning": constraint_warning,
                     "budget": budget_summary,
                     "trace_id": trace_id,
+                    **report_feedback(labeled_variants),
                 },
             )
             return {
@@ -694,6 +705,7 @@ async def execute_run(
                     "constraint_warning": constraint_warning,
                     "budget": budget_summary,
                     "trace_id": trace_id,
+                    **report_feedback(labeled_partial),
                 },
             )
             return {

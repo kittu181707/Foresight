@@ -781,6 +781,41 @@ describe("Market Mirror Live-Only Frontend", () => {
     }
   });
 
+  it("renders 16 scoped persona opinions when both follow-up requests fail", async () => {
+    const { detail, compare } = makeTestReportPayload();
+    const seeds = detail.personas as Persona[];
+    const personas = Array.from({ length: 16 }, (_, index) => ({ ...seeds[index % 2], id: `p${index}`, name: `Persona ${index + 1}` }));
+    const makeReactions = (prefix: string) => personas.map((persona, index) => ({
+      persona_id: persona.id, panel_type: persona.panel_type, sentiment_score: -0.2,
+      sentiment_label: ["negative", "neutral", "positive"][index % 3], reasoning: `${prefix} opinion ${index + 1}`,
+    }));
+    const handlers = new Map<string, (event: MessageEvent) => void | Promise<void>>();
+    vi.stubGlobal("fetch", vi.fn(async (url: string, options?: RequestInit) => {
+      if (url.endsWith("/health")) return Response.json({ status: "ok", service: "market-mirror" });
+      if (url.endsWith("/api/runs") && options?.method === "POST") return Response.json({ run_id: "full-stream", status: "running" });
+      return new Response("Temporary outage", { status: 503 });
+    }));
+    vi.stubGlobal("EventSource", vi.fn(function () {
+      return { addEventListener: (name: string, callback: (event: MessageEvent) => void | Promise<void>) => handlers.set(name, callback), close: vi.fn() };
+    }));
+    render(<App />);
+    await act(async () => runLiveSimulation({
+      company_name: "TestCo", mode: "dual", scenario_text: "Raise subscription prices", population_size: 16,
+      max_rounds: 2, use_skeptic: true, blind_personas: true,
+    }));
+    await act(async () => handlers.get("complete")?.(new MessageEvent("complete", { data: JSON.stringify({
+      winner: compare.winner, all_variants: detail.strategies, personas,
+      reactions_by_strategy: { [compare.round_0.id]: makeReactions("Original"), [compare.winner.id]: makeReactions("Revision") },
+    }) })));
+    const roster = screen.getByRole("region", { name: "Simulated personas · 16" });
+    expect(within(roster).getAllByRole("listitem")).toHaveLength(16);
+    expect(within(roster).getByText(/Original opinion 16/)).toBeInTheDocument();
+    expect(within(roster).queryByText(/Feedback unavailable/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Selected revision" }));
+    expect(within(roster).getByText(/Revision opinion 16/)).toBeInTheDocument();
+    expect(within(roster).queryByText(/Original opinion/)).not.toBeInTheDocument();
+  });
+
   it("restores a pending report on page reload by checking the original run", async () => {
     const { detail, compare } = makeTestReportPayload();
     const { run } = detail as { run: Record<string, unknown> };
@@ -874,9 +909,12 @@ describe("Market Mirror Live-Only Frontend", () => {
     expect(graph.parentElement).toContainElement(tradeOffs);
     expect(within(roster).getByText("Cust 1")).toBeInTheDocument();
     expect(within(roster).getByText("Inv 1")).toBeInTheDocument();
-    expect(within(graph).getByText("+68.4 pts")).toBeInTheDocument();
-    expect(within(graph).getByText("-44.0 pts")).toBeInTheDocument();
+    expect(within(graph).getByText("+68.4 pts change")).toBeInTheDocument();
+    expect(within(graph).getByText("-44.0 pts change")).toBeInTheDocument();
+    expect(within(graph).getByText("-24.0")).toHaveStyle({ color: "rgb(253, 164, 175)" });
     expect(within(roster).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(roster).getByText(/original strategy only/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Selected revision" }));
     expect(within(roster).getByText("Positive").closest("li")).toHaveTextContent("Grandfathering preserves loyalty.");
     expect(within(roster).getByText("Negative").closest("li")).toHaveTextContent("The revision could compress margins.");
     expect(within(roster).getByText("Neutral").closest("li")).toHaveTextContent("I would wait for more details.");
