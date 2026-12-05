@@ -2,12 +2,11 @@ import { useEffect, useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
 import {
   AlertTriangle,
-  Download,
   PencilLine,
   RefreshCw,
 } from "lucide-react";
-import { downloadRunExport, fetchDecisionResearch } from "../api/client";
-import { cancelActiveRunConnection, runLiveSimulation } from "../api/liveRunner";
+import { fetchDecisionResearch } from "../api/client";
+import { runLiveSimulation } from "../api/liveRunner";
 import { useMarketMirrorStore } from "../store/useMarketMirrorStore";
 import type { DecisionResearchPreview, SimulationMode } from "../types/api";
 import { CompanyLogo } from "./CompanyLogo";
@@ -22,7 +21,6 @@ import { TabMetrics } from "./tabs/TabMetrics";
 import { TabPanels } from "./tabs/TabPanels";
 
 export function DashboardScreen() {
-  const runId = useMarketMirrorStore((s) => s.runId);
   const companyName = useMarketMirrorStore((s) => s.companyName);
   const ticker = useMarketMirrorStore((s) => s.ticker);
   const logoUrl = useMarketMirrorStore((s) => s.logoUrl);
@@ -50,8 +48,6 @@ export function DashboardScreen() {
   const setSettingsModalOpen = useMarketMirrorStore((s) => s.setSettingsModalOpen);
   const editAndRerun = useMarketMirrorStore((s) => s.editAndRerun);
 
-  const [exporting, setExporting] = useState(false);
-  const [exportError, setExportError] = useState(false);
   const [researchPreview, setResearchPreview] = useState<DecisionResearchPreview | null>(null);
   const [researchError, setResearchError] = useState("");
   const [researchElapsed, setResearchElapsed] = useState(0);
@@ -122,26 +118,6 @@ export function DashboardScreen() {
     await runLiveSimulation(lastRequest, { geminiKey, groqKey });
   };
 
-  const handleExportMarkdown = async () => {
-    if (!runId) return;
-    setExporting(true);
-    setExportError(false);
-    try {
-      const mdText = await downloadRunExport(runId);
-      const blob = new Blob([mdText], { type: "text/markdown" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `market-mirror-${companyName.toLowerCase().replace(/\s+/g, "-") || "report"}.md`;
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch {
-      setExportError(true);
-    } finally {
-      setExporting(false);
-    }
-  };
-
   // Stage 1 Animation: Pulling company & market context
   if (status === "pulling") {
     return (
@@ -206,33 +182,7 @@ export function DashboardScreen() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => {
-              cancelActiveRunConnection();
-              editAndRerun();
-            }}
-            className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-black px-4 py-2 text-xs font-medium text-white transition hover:border-white/50"
-          >
-            <PencilLine className="h-3.5 w-3.5" />
-            Edit and re-run
-          </button>
-
-          {status === "completed" && runId && displayWinner && (
-            <button
-              type="button"
-              disabled={exporting}
-              onClick={handleExportMarkdown}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-black transition hover:bg-zinc-200 disabled:opacity-50"
-            >
-              <Download className="h-3.5 w-3.5" />
-              {exporting ? "Exporting…" : "Export Markdown"}
-            </button>
-          )}
-        </div>
       </div>
-      {exportError && <p role="alert" className="text-xs text-rose-300">The report export was unavailable. Please try again.</p>}
 
       {/* Failure state */}
       {status === "failed" && (

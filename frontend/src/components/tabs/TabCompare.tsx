@@ -1,12 +1,8 @@
-import { useState } from "react";
-import { RotateCcw } from "lucide-react";
-import { runLiveSimulation } from "../../api/liveRunner";
 import { useMarketMirrorStore } from "../../store/useMarketMirrorStore";
 import { DecisionScoreBar, signedScore as signed } from "../DecisionScoreBar";
 
 export function TabCompare() {
-  const { variants, winner, compareData, confirmation, lastRequest, constraintWarning, geminiKey, groqKey } = useMarketMirrorStore();
-  const [resimulating, setResimulating] = useState(false);
+  const { variants, winner, compareData, confirmation, constraintWarning } = useMarketMirrorStore();
 
   if (!winner) return <p className="text-sm text-zinc-400">Strategy comparison appears after scoring.</p>;
 
@@ -15,26 +11,11 @@ export function TabCompare() {
     ? `[${signed(deltas.paired_ci_low)}, ${signed(deltas.paired_ci_high)}]` : null;
   const repeat = compareData?.confirmation ?? confirmation;
 
-  async function resimulate() {
-    if (!lastRequest || !winner) return;
-    setResimulating(true);
-    try {
-      await runLiveSimulation({ ...lastRequest, scenario_text: winner.strategy_text }, { geminiKey, groqKey });
-    } finally {
-      setResimulating(false);
-    }
-  }
-
   return (
     <div className="space-y-4">
       <section>
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h3 className="font-editorial text-xl">Strategy trade-offs</h3>
-            <p className="mt-1 text-sm text-zinc-400">Each bar runs from −100 to +100. The midpoint is zero.</p>
-          </div>
-          {lastRequest && <button type="button" onClick={resimulate} disabled={resimulating} className="inline-flex items-center gap-2 rounded-full border border-white/15 px-3 py-1.5 text-xs hover:border-white/50 disabled:opacity-50"><RotateCcw size={14} /> Run selected strategy again</button>}
-        </div>
+        <h3 className="font-editorial text-xl">Strategy trade-offs</h3>
+        <p className="mt-1 text-sm text-zinc-400">Each bar runs from −100 to +100. The midpoint is zero.</p>
         <ul aria-label="Scores for each evaluated strategy" className="mt-2 divide-y divide-white/10 border-y border-white/10">
           {variants.filter((variant) => variant.alignment).map((variant) => {
             const alignment = variant.alignment!;
