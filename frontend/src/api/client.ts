@@ -196,16 +196,16 @@ export async function listLiveRuns(): Promise<RunSummary[]> {
   return parseJsonSafe(resp);
 }
 
-export async function fetchRunDetail(runId: string): Promise<Record<string, unknown>> {
+export async function fetchRunDetail(runId: string, signal?: AbortSignal): Promise<Record<string, unknown>> {
   const base = assertBackendAvailable();
-  const resp = await fetch(`${base}/api/runs/${runId}`);
+  const resp = await fetch(`${base}/api/runs/${encodeURIComponent(runId)}`, { cache: "no-store", signal });
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   return parseJsonSafe(resp);
 }
 
-export async function fetchRunCompare(runId: string): Promise<CompareResponse> {
+export async function fetchRunCompare(runId: string, signal?: AbortSignal): Promise<CompareResponse> {
   const base = assertBackendAvailable();
-  const resp = await fetch(`${base}/api/runs/${runId}/compare`);
+  const resp = await fetch(`${base}/api/runs/${encodeURIComponent(runId)}/compare`, { cache: "no-store", signal });
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   return parseJsonSafe(resp);
 }

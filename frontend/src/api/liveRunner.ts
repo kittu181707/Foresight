@@ -24,12 +24,109 @@ import type {
 
 let activeRunController: AbortController | null = null;
 let activeEventSource: EventSource | null = null;
+const PENDING_RUN_KEY = "market_mirror_pending_run";
+const RECOVERY_WINDOW_MS = 300_000;
+const RECOVERY_INTERVAL_MS = 4_000;
+const STATUS_REQUEST_MS = 8_000;
+
+function rememberRun(runId: string | null) {
+  try {
+    if (runId) sessionStorage.setItem(PENDING_RUN_KEY, JSON.stringify({ runId, backend: getApiBase() }));
+    else sessionStorage.removeItem(PENDING_RUN_KEY);
+  } catch { /* Same-tab recovery still works when storage is unavailable. */ }
+}
 
 export function cancelActiveRunConnection(): void {
   activeRunController?.abort();
   activeRunController = null;
   activeEventSource?.close();
   activeEventSource = null;
+  rememberRun(null);
+}
+
+function savedStatus(detail: Record<string, unknown> | null): unknown {
+  return (detail?.run as { status?: unknown } | undefined)?.status;
+}
+
+async function readRun(runId: string, signal: AbortSignal) {
+  return fetchRunDetail(runId, AbortSignal.any([signal, AbortSignal.timeout(STATUS_REQUEST_MS)])).catch(() => null);
+}
+
+async function readCompare(runId: string, signal: AbortSignal) {
+  return fetchRunCompare(runId, AbortSignal.any([signal, AbortSignal.timeout(STATUS_REQUEST_MS)])).catch(() => null);
+}
+
+async function finishSavedRun(runId: string, detail: Record<string, unknown>, signal: AbortSignal) {
+  const compare = savedStatus(detail) === "completed" ? await readCompare(runId, signal) : null;
+  if (signal.aborted) return;
+  const store = useMarketMirrorStore.getState();
+  store.hydrateLoadedRun(detail, compare);
+  if (savedStatus(detail) === "failed" && !useMarketMirrorStore.getState().errorMessage) {
+    store.setFailed("The analysis server reported that this run failed.");
+  }
+  rememberRun(null);
+}
+
+function waitForNextCheck(signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve();
+    };
+    const timer = setTimeout(done, RECOVERY_INTERVAL_MS);
+    signal.addEventListener("abort", done, { once: true });
+  });
+}
+
+async function recoverRun(
+  runId: string,
+  signal: AbortSignal,
+  finish: (detail: Record<string, unknown>) => Promise<void>,
+  isSettled: () => boolean = () => false,
+) {
+  useMarketMirrorStore.setState({ runRecovery: "checking" });
+  const until = Date.now() + RECOVERY_WINDOW_MS;
+  while (!signal.aborted && !isSettled() && Date.now() < until) {
+    const detail = await readRun(runId, signal);
+    if (signal.aborted || isSettled()) return;
+    const status = savedStatus(detail);
+    if (detail && (status === "completed" || status === "failed")) {
+      await finish(detail);
+      return;
+    }
+    if (detail && status === "running" && !useMarketMirrorStore.getState().companyName) {
+      useMarketMirrorStore.getState().hydrateLoadedRun(detail, null);
+      useMarketMirrorStore.setState({ runRecovery: "checking" });
+    }
+    await waitForNextCheck(signal);
+  }
+  if (!signal.aborted && !isSettled()) useMarketMirrorStore.setState({ runRecovery: "paused" });
+}
+
+export async function checkExistingAnalysis(runId: string) {
+  if (!isBackendConfiguredForHost()) return;
+  cancelActiveRunConnection();
+  const controller = new AbortController();
+  activeRunController = controller;
+  rememberRun(runId);
+  useMarketMirrorStore.setState({ screen: "analysis", status: "running", runId, runRecovery: "checking" });
+  await recoverRun(runId, controller.signal, (detail) => finishSavedRun(runId, detail, controller.signal));
+}
+
+export function resumePendingAnalysis() {
+  if (useMarketMirrorStore.getState().status !== "idle") return;
+  let saved: { runId?: string; backend?: string } | null;
+  try {
+    saved = JSON.parse(sessionStorage.getItem(PENDING_RUN_KEY) ?? "null");
+  } catch {
+    return;
+  }
+  if (typeof saved?.runId === "string" && saved.runId && saved.backend === getApiBase()) {
+    useMarketMirrorStore.setState({ companyName: "", ticker: null, logoUrl: null, events: [] });
+    void checkExistingAnalysis(saved.runId);
+  }
 }
 
 function mkEvent(
@@ -93,6 +190,7 @@ export async function runLiveSimulation(
   }
   if (signal.aborted) return;
 
+  rememberRun(created.run_id);
   store.startNewRunState({
     runId: created.run_id,
     req,
@@ -106,6 +204,32 @@ export async function runLiveSimulation(
 
   const es = new EventSource(getStreamUrl(created.run_id));
   activeEventSource = es;
+  let settled = false;
+  let checking = false;
+
+  function closeStream() {
+    es.close();
+    if (activeEventSource === es) activeEventSource = null;
+  }
+
+  function claimOutcome() {
+    if (settled || signal.aborted) return false;
+    settled = true;
+    closeStream();
+    return true;
+  }
+
+  function recover() {
+    if (checking || settled || signal.aborted) return;
+    checking = true;
+    void recoverRun(created.run_id, signal, async (detail) => {
+      if (claimOutcome()) await finishSavedRun(created.run_id, detail, signal);
+    }, () => settled).finally(() => { checking = false; });
+  }
+
+  es.addEventListener("open", () => {
+    if (!settled && !signal.aborted) useMarketMirrorStore.setState({ runRecovery: null });
+  });
 
   const safeParse = (ev: MessageEvent): Record<string, unknown> => {
     try {
@@ -249,17 +373,17 @@ export async function runLiveSimulation(
 
   es.addEventListener("complete", async (ev) => {
     const d = safeParse(ev as MessageEvent);
-    es.close();
-    if (activeEventSource === es) activeEventSource = null;
-    if (signal.aborted) return;
-    const [compareData, detail] = await Promise.all([
-      fetchRunCompare(created.run_id).catch(() => null), fetchRunDetail(created.run_id).catch(() => null),
-    ]);
-    if (signal.aborted) return;
-    if (!Array.isArray(d.all_variants) && detail) {
-      store.hydrateLoadedRun(detail, compareData);
+    if (!Array.isArray(d.all_variants)) {
+      closeStream();
+      recover();
       return;
     }
+    if (!claimOutcome()) return;
+    const [compareData, detail] = await Promise.all([
+      readCompare(created.run_id, signal), readRun(created.run_id, signal),
+    ]);
+    if (signal.aborted) return;
+    rememberRun(null);
     const winner = (d.winner as StrategyVariant | null) || null;
     const savedReactions = detail?.reactions as (PersonaReaction & { strategy_id: string })[] | undefined;
     store.setCompleted({
@@ -278,19 +402,16 @@ export async function runLiveSimulation(
   });
 
   es.addEventListener("error", (ev) => {
-    if (signal.aborted) return;
-    const me = ev as MessageEvent;
-    if (me.data) {
-      const d = safeParse(me);
-      const msg = String(d.message || "Simulation failed");
+    if (signal.aborted || settled) return;
+    const data = safeParse(ev as MessageEvent);
+    if (typeof data.message === "string" && data.message.trim()) {
+      if (!claimOutcome()) return;
+      const msg = data.message;
+      rememberRun(null);
       store.setFailed(msg);
       store.pushEvent(mkEvent("error", "Run Failed", msg, "Orchestrator"));
-    } else if (useMarketMirrorStore.getState().status === "running") {
-      const msg = "Live SSE connection interrupted before completion. Check server health or retry.";
-      store.setFailed(msg);
-      store.pushEvent(mkEvent("error", "Connection Lost", msg, "Orchestrator"));
+    } else {
+      recover();
     }
-    if (activeEventSource === es) activeEventSource = null;
-    es.close();
   });
 }

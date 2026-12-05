@@ -52,6 +52,7 @@ interface MarketMirrorState {
   lastRequest: CreateRunRequest | null;
   runId: string | null;
   runCreatedAt: string | null;
+  runRecovery: "checking" | "paused" | null;
   status: "idle" | "pulling" | "selecting_lens" | "waking" | "running" | "completed" | "failed";
   wakeupSeconds: number;
   mode: SimulationMode;
@@ -175,6 +176,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
   lastRequest: null,
   runId: null,
   runCreatedAt: null,
+  runRecovery: null,
   status: "idle",
   wakeupSeconds: 0,
   mode: "dual",
@@ -252,6 +254,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       screen: "analysis",
       backendStatus: "waking",
       status: "waking",
+      runRecovery: null,
       runId: null,
       wakeupSeconds,
       lastRequest,
@@ -285,6 +288,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       },
       runCreatedAt: new Date().toISOString(),
       status: "running",
+      runRecovery: null,
       wakeupSeconds: 0,
       mode,
       optimizeFor,
@@ -349,6 +353,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
   setCompleted: ({ winner, allVariants, confirmation, constraintWarning, budget, traceId, compareData, reactions }) =>
     set((s) => ({
       status: "completed",
+      runRecovery: null,
       activeTab: "compare",
       winner,
       variants: allVariants,
@@ -364,6 +369,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
 
   setFailed: (errorMessage) => set((state) => ({
     status: "failed",
+    runRecovery: null,
     errorMessage,
     settingsModalOpen: state.settingsModalOpen || errorMessage === FREE_QUOTA_MESSAGE,
   })),
@@ -402,6 +408,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       runId: String(run.id),
       runCreatedAt: run.created_at ? String(run.created_at) : null,
       status: (run.status as "completed" | "failed" | "running") || "completed",
+      runRecovery: null,
       mode: (run.mode as SimulationMode) || "dual",
       optimizeFor: (run.optimize_for as OptimizeFor) || "balanced",
       companyName: String(run.company_name || ""),
