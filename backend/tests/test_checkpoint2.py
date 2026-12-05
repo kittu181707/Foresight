@@ -9,7 +9,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.agents.analyst import cluster_themes, compute_alignment_score, compute_panel_metrics
-from app.agents.orchestrator import build_tool_registry, execute_run
+from app.agents.orchestrator import build_tool_registry, event_bus, execute_run
 from app.agents.skeptic import run_python_bias_audit
 from app.db import get_db
 from app.main import app
@@ -364,6 +364,14 @@ async def test_full_closed_loop_orchestrator_and_api_compare(tmp_path, monkeypat
     assert winner.round_num == 1
     assert winner.is_winner is True
     assert out["confirmation"] is not None
+    complete = next(event["data"] for event in event_bus._history[run_id] if event["event"] == "complete")
+    persona_ids = {persona["id"] for persona in complete["personas"]}
+    assert len(persona_ids) == 16
+    feedback = complete["reactions_by_strategy"]
+    assert set(feedback) == {out["variants"][0].id, winner.id}
+    for reactions in feedback.values():
+        assert {reaction["persona_id"] for reaction in reactions} == persona_ids
+        assert all(reaction["reasoning"] and reaction["sentiment_label"] in {"positive", "negative", "neutral"} for reaction in reactions)
     counts = out["budget"]["request_attempts_by_stage"]
     assert counts == {
         "researcher": {"gemini": 1},

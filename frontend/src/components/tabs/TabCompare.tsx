@@ -1,6 +1,6 @@
 import { useMarketMirrorStore } from "../../store/useMarketMirrorStore";
 import type { StrategyVariant } from "../../types/api";
-import { DecisionScoreBar, signedScore as signed } from "../DecisionScoreBar";
+import { DecisionScoreBar, scoreColor, signedScore as signed } from "../DecisionScoreBar";
 
 export function StrategyTradeOffs({ variants, winnerId }: { variants: StrategyVariant[]; winnerId: string }) {
   return (
@@ -20,12 +20,12 @@ export function StrategyTradeOffs({ variants, winnerId }: { variants: StrategyVa
                   <h4 className="text-sm font-semibold [overflow-wrap:anywhere]">{variant.label}</h4>
                 </div>
                 <div className="shrink-0 text-right">
-                  <p className="font-editorial text-lg font-semibold tabular-nums">{signed(alignment.combined_alignment_score)}</p>
+                  <p className="font-editorial text-lg font-semibold tabular-nums" style={{ color: scoreColor(alignment.combined_alignment_score) }}>{signed(alignment.combined_alignment_score)}</p>
                   <p className="text-[11px] text-zinc-400">Combined</p>
                 </div>
               </div>
-              {alignment.customer_score != null && <DecisionScoreBar label="Customer" value={alignment.customer_score} color="bg-emerald-300" />}
-              {alignment.investor_score != null && <DecisionScoreBar label="Investor" value={alignment.investor_score} color="bg-sky-300" />}
+              {alignment.customer_score != null && <DecisionScoreBar label="Customer" value={alignment.customer_score} />}
+              {alignment.investor_score != null && <DecisionScoreBar label="Investor" value={alignment.investor_score} />}
               <details className="text-xs text-zinc-300">
                 <summary>Read strategy</summary>
                 <p className="mt-1 text-sm [overflow-wrap:anywhere]">{variant.strategy_text}</p>
