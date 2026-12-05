@@ -511,11 +511,13 @@ describe("Market Mirror Live-Only Frontend", () => {
     const { rerender } = render(<App />);
     expect(screen.getByTestId("working-analysis-panel")).toBeInTheDocument();
 
-    // Transition from the loading screen to the two strategies on the report overview.
+    // Start on metrics, then view the decision cards on the second tab.
     const { detail, compare } = makeTestReportPayload();
     useMarketMirrorStore.getState().hydrateLoadedRun(detail, compare);
     rerender(<App />);
 
+    expect(screen.getByRole("tab", { name: "Strategy Comparison" })).toHaveAttribute("aria-selected", "true");
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Decision Brief" }), { button: 0 });
     expect(screen.getByTestId("verdict-panel")).toBeInTheDocument();
     const original = within(screen.getByRole("article", { name: "Current decision" }));
     const preferred = within(screen.getByRole("article", { name: "Preferred decision" }));
@@ -567,6 +569,7 @@ describe("Market Mirror Live-Only Frontend", () => {
     useMarketMirrorStore.getState().hydrateLoadedRun(detail, failed);
 
     render(<App />);
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Decision Brief" }), { button: 0 });
     expect(screen.getByTestId("headline-verdict")).toHaveTextContent(/Inconclusive/i);
     expect(screen.getByTestId("reliability-chip")).toHaveTextContent(/Inconclusive/i);
     expect(screen.getByText("Model-selected candidate · not confirmed")).toBeInTheDocument();
@@ -580,10 +583,10 @@ describe("Market Mirror Live-Only Frontend", () => {
     compare.deltas.paired_ci_low = -1.5;
     useMarketMirrorStore.getState().hydrateLoadedRun(detail, compare);
     render(<App />);
-    expect(screen.getByTestId("headline-verdict")).toHaveTextContent("Inconclusive");
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Strategy Comparison" }), { button: 0 });
     expect(screen.getByText("Strategy trade-offs")).toBeInTheDocument();
     expect(screen.getByText(/95% synthetic interval \[-1.50, \+91.20\]/)).toBeInTheDocument();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Decision Brief" }), { button: 0 });
+    expect(screen.getByTestId("headline-verdict")).toHaveTextContent("Inconclusive");
   });
 
   it("blocks meaningless decisions before setup and accepts corrected wording", () => {
@@ -613,7 +616,7 @@ describe("Market Mirror Live-Only Frontend", () => {
     const { detail, compare } = makeTestReportPayload();
     useMarketMirrorStore.getState().hydrateLoadedRun(detail, compare);
     const { container } = render(<App />);
-    expect(screen.getByRole("tab", { name: "Decision Brief" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Strategy Comparison" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getAllByRole("tab")).toHaveLength(2);
     expect(screen.queryByRole("tab", { name: /Evidence Trail|Agent Trace|Market Intel/ })).not.toBeInTheDocument();
     expect(container.querySelector('iframe, script[src*="external-embedding"], img[src*="tradingview"]')).toBeNull();
@@ -732,6 +735,8 @@ describe("Market Mirror Live-Only Frontend", () => {
     expect(JSON.parse(String(runCall?.[1]?.body)).mode).toBe(mode);
 
     await act(async () => listeners.get("complete")?.(new MessageEvent("complete", { data: "{}" })));
+    expect(screen.getByRole("tab", { name: "Strategy Comparison" })).toHaveAttribute("aria-selected", "true");
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Decision Brief" }), { button: 0 });
     expect(await screen.findByTestId("verdict-panel")).toBeInTheDocument();
   });
 
@@ -787,7 +792,7 @@ describe("Market Mirror Live-Only Frontend", () => {
     }
   });
 
-  it("shows the saved pilot plan", () => {
+  it("shows only the audience metrics and score change graph before the conclusion", () => {
     const { detail, compare } = makeTestReportPayload();
     compare.pilot_plan = {
       strategy_label: compare.winner.label, cohort: "Existing customers on the Starter plan",
@@ -796,10 +801,9 @@ describe("Market Mirror Live-Only Frontend", () => {
     };
     useMarketMirrorStore.getState().hydrateLoadedRun(detail, compare);
     render(<App />);
-    fireEvent.mouseDown(screen.getByRole("tab", { name: "Strategy Comparison" }), { button: 0 });
-    fireEvent.click(screen.getByText("Pilot Plan", { selector: "summary" }));
-    expect(screen.getByRole("heading", { name: "Pilot Plan" })).toBeInTheDocument();
-    expect(screen.getByText("Suggested pilot — hypothesis.")).toBeInTheDocument();
-    expect(screen.getByText(/Pause if retention falls/)).toBeInTheDocument();
+    expect(screen.getByRole("article", { name: "Wall Street" })).toBeInTheDocument();
+    expect(screen.getByRole("article", { name: "Main Street" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /score changes from original to selected.*combined: -36\.0 to \+32\.4/i })).toBeInTheDocument();
+    expect(screen.queryByText(/Pilot plan|Segments and reactions|Key Reaction Themes/i)).not.toBeInTheDocument();
   });
 });

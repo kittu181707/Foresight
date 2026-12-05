@@ -13,12 +13,8 @@ import { CompanyLogo } from "./CompanyLogo";
 import { AnalysisLoading } from "./AnalysisLoading";
 import { DecisionSetup, PERSPECTIVES } from "./DecisionSetup";
 import { VerdictPanel } from "./VerdictPanel";
-import { PilotPlan } from "./PilotPlan";
 import { TabCompare } from "./tabs/TabCompare";
-import { TabDeepAnalysis } from "./tabs/TabDeepAnalysis";
-import { TabLandscape } from "./tabs/TabLandscape";
 import { TabMetrics } from "./tabs/TabMetrics";
-import { TabPanels } from "./tabs/TabPanels";
 
 export function DashboardScreen() {
   const companyName = useMarketMirrorStore((s) => s.companyName);
@@ -30,7 +26,6 @@ export function DashboardScreen() {
   const winner = useMarketMirrorStore((s) => s.winner);
   const variants = useMarketMirrorStore((s) => s.variants);
   const scenarioText = useMarketMirrorStore((s) => s.scenarioText);
-  const compare = useMarketMirrorStore((s) => s.compareData);
   const activeTab = useMarketMirrorStore((s) => s.activeTab);
   const errorMessage = useMarketMirrorStore((s) => s.errorMessage);
   const apiBaseUrl = useMarketMirrorStore((s) => s.apiBaseUrl);
@@ -229,21 +224,15 @@ export function DashboardScreen() {
       {status === "completed" && (
         <Tabs.Root className="report-tabs" value={activeTab} onValueChange={(value) => setActiveTab(value === "compare" ? "compare" : "overview")}>
           <Tabs.List aria-label="Report sections" className="flex shrink-0 gap-6 border-b border-white/15">
-            <Tabs.Trigger value="overview" className="report-tab-trigger">Decision Brief</Tabs.Trigger>
             <Tabs.Trigger value="compare" className="report-tab-trigger">Strategy Comparison</Tabs.Trigger>
+            <Tabs.Trigger value="overview" className="report-tab-trigger">Decision Brief</Tabs.Trigger>
           </Tabs.List>
+          <Tabs.Content value="compare" className="report-tab-content space-y-4">
+            <TabMetrics />
+            <TabCompare />
+          </Tabs.Content>
           <Tabs.Content value="overview" className="report-tab-content space-y-4">
             {displayWinner?.alignment ? <VerdictPanel /> : <p className="text-sm text-zinc-400">The run ended before scoring a strategy. Try the analysis again.</p>}
-          </Tabs.Content>
-          <Tabs.Content value="compare" className="report-tab-content space-y-4">
-            <TabCompare />
-            {displayWinner && (
-              <>
-                <details className="report-disclosure"><summary>Pilot Plan</summary><PilotPlan plan={compare?.pilot_plan} /></details>
-                <details className="report-disclosure"><summary>Audience metrics</summary><TabMetrics /></details>
-                <details className="report-disclosure"><summary>Segments and reactions</summary><TabDeepAnalysis /><TabLandscape /><TabPanels /></details>
-              </>
-            )}
           </Tabs.Content>
         </Tabs.Root>
       )}

@@ -1,164 +1,105 @@
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { TrendingUp, Users } from "lucide-react";
 import { useMarketMirrorStore } from "../../store/useMarketMirrorStore";
+import type { AlignmentScore, PanelMetrics } from "../../types/api";
+import { signedScore } from "../DecisionScoreBar";
+
+function AudiencePanel({ metrics }: { metrics: PanelMetrics }) {
+  const investor = metrics.panel_type === "investor";
+  const Icon = investor ? TrendingUp : Users;
+  return (
+    <article className="report-audience-panel" aria-label={investor ? "Wall Street" : "Main Street"}>
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <h4 className="flex items-center gap-2 font-editorial text-base font-semibold text-white sm:text-lg">
+          <Icon aria-hidden="true" size={17} className={investor ? "text-sky-300" : "text-emerald-300"} />
+          {investor ? "Wall Street" : "Main Street"}
+        </h4>
+        <span className="text-xs text-zinc-400">{metrics.sample_size} simulated {investor ? "investors" : "customers"}</span>
+      </div>
+      <dl className="mt-2 grid gap-x-3 gap-y-2 border-t border-white/10 pt-2 sm:grid-cols-3">
+        {[
+          { label: "NPS-style score", value: signedScore(metrics.nps_style_score, 1), color: "text-white" },
+          { label: investor ? "Buying intent" : "Adoption intent", value: `${metrics.adopt_or_buy_pct}%`, color: "text-emerald-300" },
+          { label: investor ? "Selling risk" : "Churn risk", value: `${metrics.churn_or_sell_risk_pct}%`, color: "text-rose-300" },
+        ].map(({ label, value, color }) => (
+          <div key={label}>
+            <dt className="text-xs text-zinc-400">{label}</dt>
+            <dd className={`font-editorial text-xl font-semibold tabular-nums sm:text-2xl ${color}`}>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </article>
+  );
+}
+
+const SERIES = [
+  { key: "combined_alignment_score", name: "Combined", color: "#d4dbe8" },
+  { key: "customer_score", name: "Customers", color: "#63d6b0" },
+  { key: "investor_score", name: "Investors", color: "#76bafa" },
+] as const;
+
+function ScoreChangeChart({ original, preferred }: { original: AlignmentScore | null; preferred: AlignmentScore | null }) {
+  const series = SERIES.flatMap(({ key, name, color }) => {
+    const before = original?.[key];
+    const after = preferred?.[key];
+    return before == null || after == null ? [] : [{ name, color, before, after }];
+  });
+  if (!series.length) return <p className="mt-1 text-sm text-zinc-400">There are no scores available for both decisions.</p>;
+
+  const scale = (value: number) => 48 - Math.max(-100, Math.min(value, 100)) * 0.36;
+  const labels = series.map(({ name, before, after }) => `${name}: ${signedScore(before, 1)} to ${signedScore(after, 1)}`);
+  return (
+    <div className="report-score-trend">
+      <svg viewBox="0 0 440 106" role="img" aria-label={`Score changes from original to selected. ${labels.join("; ")}`}>
+        {[{ y: 12, text: "+100" }, { y: 48, text: "0" }, { y: 84, text: "−100" }].map(({ y, text }) => (
+          <g key={text} aria-hidden="true">
+            <line x1="39" x2="427" y1={y} y2={y} stroke={text === "0" ? "#686d78" : "#32363d"} strokeDasharray={text === "0" ? undefined : "3 4"} />
+            <text x="33" y={y + 3} textAnchor="end" className="decision-chart-tick">{text}</text>
+          </g>
+        ))}
+        {series.map(({ name, color, before, after }) => (
+          <g key={name}>
+            <title>{name}: {signedScore(before, 1)} to {signedScore(after, 1)}</title>
+            <line x1="64" x2="402" y1={scale(before)} y2={scale(after)} stroke={color} strokeWidth="2" />
+            <circle cx="64" cy={scale(before)} r="3.5" fill={color} />
+            <circle cx="402" cy={scale(after)} r="3.5" fill={color} />
+          </g>
+        ))}
+        <text x="64" y="101" textAnchor="middle" className="decision-chart-label" aria-hidden="true">Original</text>
+        <text x="402" y="101" textAnchor="middle" className="decision-chart-label" aria-hidden="true">Selected</text>
+      </svg>
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-300">
+        {series.map(({ name, color }) => (
+          <li key={name} className="flex items-center gap-1.5"><span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: color }} />{name}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 export function TabMetrics() {
   const variants = useMarketMirrorStore((s) => s.variants);
-  const winner = useMarketMirrorStore((s) => s.winner) || variants[variants.length - 1] || null;
-  const round0 = variants[0] || null;
+  const winner = useMarketMirrorStore((s) => s.winner) ?? variants.find((variant) => variant.is_winner) ?? variants[variants.length - 1];
+  const compare = useMarketMirrorStore((s) => s.compareData);
+  const original = compare?.round_0 ?? variants.find((variant) => variant.round_num === 0);
+  if (!winner) return null;
 
-  if (!winner) {
-    return (
-      <div className="finova-card rounded-2xl p-8 text-center text-xs text-zinc-500">
-        Scorecards will appear once initial evaluation completes.
-      </div>
-    );
-  }
-
-  const chartData = [
-    ...(winner.customer_metrics
-      ? [
-          {
-            metric: "Customer NPS-Style",
-            round0: round0?.customer_metrics?.nps_style_score ?? 0,
-            winner: winner.customer_metrics.nps_style_score,
-          },
-          {
-            metric: "Customer Churn %",
-            round0: round0?.customer_metrics?.churn_or_sell_risk_pct ?? 0,
-            winner: winner.customer_metrics.churn_or_sell_risk_pct,
-          },
-          {
-            metric: "Customer Adopt %",
-            round0: round0?.customer_metrics?.adopt_or_buy_pct ?? 0,
-            winner: winner.customer_metrics.adopt_or_buy_pct,
-          },
-        ]
-      : []),
-    ...(winner.investor_metrics
-      ? [
-          {
-            metric: "Investor NPS-Style",
-            round0: round0?.investor_metrics?.nps_style_score ?? 0,
-            winner: winner.investor_metrics.nps_style_score,
-          },
-          {
-            metric: "Investor Buy/Hold %",
-            round0: round0?.investor_metrics?.adopt_or_buy_pct ?? 0,
-            winner: winner.investor_metrics.adopt_or_buy_pct,
-          },
-        ]
-      : []),
-  ];
-
-  const segmentEntries = [
-    ...Object.entries(winner.customer_metrics?.segment_breakdown || {}).map(([name, stats]) => ({
-      panel: "Customer",
-      name,
-      ...stats,
-    })),
-    ...Object.entries(winner.investor_metrics?.segment_breakdown || {}).map(([name, stats]) => ({
-      panel: "Investor",
-      name,
-      ...stats,
-    })),
-  ];
-
+  const audiences = [winner.investor_metrics, winner.customer_metrics].filter((metrics): metrics is PanelMetrics => !!metrics && metrics.sample_size > 0);
   return (
-    <div className="space-y-6">
-      {/* KPI Cards */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {winner.customer_metrics && (
-          <>
-            <div className="metallic-surface rounded-2xl p-4">
-              <div className="text-[11px] tracking-wider text-zinc-400 uppercase">Customer Score (NPS-Style)</div>
-              <div className="mt-1.5 font-mono text-2xl font-bold text-white">{winner.customer_metrics.nps_style_score}</div>
-              <div className="mt-1 font-mono text-[11px] text-zinc-400">
-                Weighted sentiment: {winner.customer_metrics.weighted_sentiment >= 0 ? "+" : ""}
-                {winner.customer_metrics.weighted_sentiment}
-              </div>
-            </div>
-            <div className="finova-card rounded-2xl p-4">
-              <div className="text-[11px] tracking-wider text-zinc-400 uppercase">Customer Churn Risk</div>
-              <div className="mt-1.5 font-mono text-2xl font-bold text-rose-300">
-                {winner.customer_metrics.churn_or_sell_risk_pct}%
-              </div>
-              <div className="mt-1 font-mono text-[11px] text-zinc-400">
-                Neutral: {winner.customer_metrics.indifferent_pct}%
-              </div>
-            </div>
-          </>
-        )}
-        {winner.investor_metrics && (
-          <>
-            <div className="metallic-surface rounded-2xl p-4">
-              <div className="text-[11px] tracking-wider text-zinc-400 uppercase">Investor Sentiment</div>
-              <div className="mt-1.5 font-mono text-2xl font-bold text-emerald-300">
-                {winner.investor_metrics.weighted_sentiment >= 0 ? "+" : ""}
-                {winner.investor_metrics.weighted_sentiment}
-              </div>
-              <div className="mt-1 font-mono text-[11px] text-zinc-400">
-                Positive stance: {winner.investor_metrics.adopt_or_buy_pct}%
-              </div>
-            </div>
-            <div className="finova-card rounded-2xl p-4">
-              <div className="text-[11px] tracking-wider text-zinc-400 uppercase">Panel Coverage</div>
-              <div className="mt-1.5 font-mono text-2xl font-bold text-white">{winner.coverage_pct}%</div>
-              <div className="mt-1 font-mono text-[11px] text-zinc-400">
-                Divergence: {winner.investor_metrics.polarization_index}
-              </div>
-            </div>
-          </>
-        )}
-      </div>
-
-      {/* Bar Chart */}
-      {chartData.length > 0 && (
-        <div className="finova-card rounded-2xl p-5">
-          <h3 className="font-editorial mb-4 text-xl text-white">Round 0 vs. Winner Metrics</h3>
-          <div className="h-72 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#18181b" />
-                <XAxis dataKey="metric" tick={{ fill: "#a1a1aa", fontSize: 11 }} />
-                <YAxis tick={{ fill: "#a1a1aa", fontSize: 11 }} />
-                <Tooltip contentStyle={{ backgroundColor: "#0a0a0d", borderColor: "rgba(255,255,255,0.15)", color: "#fff" }} />
-                <Legend />
-                <Bar dataKey="round0" name="Round 0" fill="#52525b" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="winner" name="Winner" fill="#ffffff" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+    <div className="space-y-4">
+      {audiences.length > 0 && (
+        <section aria-labelledby="audience-response-title">
+          <h3 id="audience-response-title" className="font-editorial text-lg font-semibold text-white">Audience response</h3>
+          <div className={`mt-2 grid gap-3 ${audiences.length > 1 ? "grid-cols-2" : ""}`}>
+            {audiences.map((metrics) => <AudiencePanel key={metrics.panel_type} metrics={metrics} />)}
           </div>
-        </div>
+        </section>
       )}
-
-      {/* Segment-by-Segment Action Breakdown */}
-      {segmentEntries.length > 0 && (
-        <div className="finova-card rounded-2xl p-5">
-          <h3 className="font-editorial mb-3 text-xl text-white">Segment-by-Segment Breakdown</h3>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {segmentEntries.map((seg) => (
-              <div key={`${seg.panel}-${seg.name}`} className="rounded-xl border border-white/10 bg-black p-3.5">
-                <div className="flex items-center justify-between text-[10px] text-zinc-500 uppercase">
-                  <span>{seg.panel}</span>
-                  <span className="font-mono">n={seg.count}</span>
-                </div>
-                <div className="mt-1 text-xs font-semibold text-white">{seg.name}</div>
-                <div className="mt-2 space-y-1 font-mono text-[11px] text-zinc-400">
-                  <div>
-                    Sentiment: <span className="text-zinc-200">{seg.avg_sentiment >= 0 ? "+" : ""}{seg.avg_sentiment}</span>
-                  </div>
-                  <div>
-                    Churn/Sell: <span className="text-rose-300">{seg.churn_or_sell_pct}%</span>
-                  </div>
-                  <div>
-                    Adopt/Buy: <span className="text-emerald-300">{seg.adopt_or_buy_pct}%</span>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      <section aria-labelledby="score-change-title" className="border-t border-white/10 pt-3">
+        <h3 id="score-change-title" className="font-editorial text-lg font-semibold text-white">How the scores changed</h3>
+        {winner.round_num === 0 || winner.id === original?.id ? (
+          <p className="mt-1 text-sm text-zinc-400">The original decision was retained. There is no separate revision to compare.</p>
+        ) : <ScoreChangeChart original={original?.alignment ?? null} preferred={winner.alignment} />}
+      </section>
     </div>
   );
 }

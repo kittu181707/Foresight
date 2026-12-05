@@ -13,9 +13,9 @@ export function TabCompare() {
 
   return (
     <div className="space-y-4">
-      <section>
-        <h3 className="font-editorial text-xl">Strategy trade-offs</h3>
-        <p className="mt-1 text-sm text-zinc-400">Each bar runs from −100 to +100. The midpoint is zero.</p>
+      <details className="report-disclosure">
+        <summary>Strategy trade-offs</summary>
+        <p className="mt-2 text-sm text-zinc-400">Each bar runs from −100 to +100. The midpoint is zero.</p>
         <ul aria-label="Scores for each evaluated strategy" className="mt-2 divide-y divide-white/10 border-y border-white/10">
           {variants.filter((variant) => variant.alignment).map((variant) => {
             const alignment = variant.alignment!;
@@ -43,10 +43,10 @@ export function TabCompare() {
             );
           })}
         </ul>
-      </section>
+      </details>
 
-      <section>
-        <h3 className="font-editorial text-xl">Strength of evidence</h3>
+      <section className="border-t border-white/10 pt-3">
+        <h3 className="font-editorial text-lg font-semibold">Strength of evidence</h3>
         <dl className="mt-3 grid gap-3 sm:grid-cols-3">
           <div>
             <dt className="text-xs text-zinc-400">Paired lift</dt>

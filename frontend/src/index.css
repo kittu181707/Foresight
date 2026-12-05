@@ -8,6 +8,10 @@
     color: #f4f4f5;
   }
 
+  button:not(:disabled):not([aria-disabled="true"]), a[href], summary, [role="button"]:not([aria-disabled="true"]):not(:disabled) {
+    cursor: pointer;
+  }
+
   code, pre, .font-mono {
     font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     font-variant-numeric: tabular-nums;
@@ -102,7 +106,7 @@
   padding: 0.55rem 0.125rem;
   border-bottom: 2px solid transparent;
   color: #a1a1aa;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   font-weight: 600;
   cursor: pointer;
 }
@@ -130,7 +134,22 @@
 }
 
 .report-disclosure summary { cursor: pointer; font-weight: 600; }
-.report-disclosure .finova-card { background: transparent; border: 0; box-shadow: none; }
+
+.report-audience-panel {
+  min-width: 0;
+  border: 1px solid #2e3139;
+  border-radius: 0.9rem;
+  padding: clamp(0.65rem, 1.8vw, 0.95rem);
+  background: linear-gradient(145deg, #15181d, #101115);
+}
+
+.report-score-trend svg {
+  display: block;
+  width: 100%;
+  max-width: 34rem;
+  height: clamp(6.1rem, 18dvh, 8rem);
+  margin-block: 0.2rem;
+}
 
 .decision-comparison {
   display: grid;
@@ -158,6 +177,24 @@
 .decision-panel--preferred {
   border-color: #29433c;
   background: linear-gradient(150deg, #15201d, #101514);
+}
+
+.decision-panel, .report-audience-panel {
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.decision-panel:hover, .decision-panel:focus-within, .report-audience-panel:hover {
+  border-color: #818b9d;
+  box-shadow: inset 0 0 0 1px #818b9d36;
+}
+
+.decision-panel--preferred:hover, .decision-panel--preferred:focus-within {
+  border-color: #61ac98;
+  box-shadow: inset 0 0 0 1px #61ac9840;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .decision-panel, .report-audience-panel { transition: none; }
 }
 
 .decision-panel-header { min-width: 0; }
