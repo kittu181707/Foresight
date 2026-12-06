@@ -1,10 +1,30 @@
 import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
-import type { StrategyVariant } from "../types/api";
+import { useMarketMirrorStore } from "../store/useMarketMirrorStore";
+import type { PanelType, StrategyVariant } from "../types/api";
+import { plainReportText } from "../utils/reportLanguage";
 import { DecisionScoreChart } from "./DecisionScoreChart";
 
+const SIGNAL_TOPICS: [RegExp, string][] = [
+  [/\b(?:return|returns|share price|stock performance)\b/i, "Recent stock performance"],
+  [/\b(?:margin|margins|profit|profitability|costs)\b/i, "Profitability and costs"],
+  [/\b(?:churn|cancel|retention|switch|loyalty)\b/i, "Retention and switching"],
+  [/\b(?:price|pricing|afford|affordable|expensive|budget|fee|fees)\b/i, "Pricing and affordability"],
+  [/\b(?:value|feature|features|quality|service|access)\b/i, "Product value and access"],
+  [/\b(?:growth|revenue|demand|adoption)\b/i, "Demand and growth"],
+];
+
+function signalLabel(quote: string, panel: PanelType) {
+  return SIGNAL_TOPICS.find(([pattern]) => pattern.test(quote))?.[1] ?? (panel === "customer" ? "Customer response" : "Investor response");
+}
+
 function DecisionSignals({ variant, benefit }: { variant: StrategyVariant | null; benefit: boolean }) {
+  const reactions = useMarketMirrorStore((s) => variant ? s.reactionsByStrategy[variant.id] : undefined);
+  const sentiment = benefit ? "positive" : "negative";
   const themes = (variant?.themes ?? [])
-    .filter((theme) => benefit ? theme.avg_sentiment > 0 : theme.avg_sentiment < 0)
+    .filter((theme) => {
+      const matches = reactions?.filter((reaction) => reaction.panel_type === theme.panel_type && reaction.reasoning?.trim() === theme.representative_quote.trim());
+      return !!matches?.length && matches.every((reaction) => reaction.sentiment_label === sentiment);
+    })
     .sort((left, right) => right.share_pct - left.share_pct)
     .slice(0, 2);
   const panels = [variant?.customer_metrics, variant?.investor_metrics];
@@ -25,12 +45,15 @@ function DecisionSignals({ variant, benefit }: { variant: StrategyVariant | null
       <h4 className="flex items-center gap-1.5 text-sm font-semibold"><Icon aria-hidden="true" size={15} />{benefit ? "Benefits" : "Drawbacks"}</h4>
       {themes.length > 0 ? (
         <ul className="mt-1.5 space-y-1.5">
-          {themes.map((theme) => (
-            <li key={`${theme.panel_type}-${theme.cluster_id}`}>
-              <p className="text-sm font-medium">{theme.label} <span className="decision-panel-muted ml-1 text-xs capitalize">{theme.panel_type}</span></p>
-              {theme.representative_quote && <p className="decision-panel-muted mt-0.5 text-sm leading-relaxed">“{theme.representative_quote}”</p>}
-            </li>
-          ))}
+          {themes.map((theme) => {
+            const quote = plainReportText(theme.representative_quote);
+            return (
+              <li key={`${theme.panel_type}-${theme.cluster_id}`}>
+                <p className="text-sm font-medium">{signalLabel(quote, theme.panel_type)} <span className="decision-panel-muted ml-1 text-xs capitalize">{theme.panel_type}</span></p>
+                <p className="decision-panel-muted mt-0.5 text-sm leading-relaxed">“{quote}”</p>
+              </li>
+            );
+          })}
         </ul>
       ) : metrics.length > 0 ? (
         <ul className="decision-panel-muted mt-1.5 space-y-1 text-sm leading-relaxed">
@@ -61,8 +84,8 @@ function DecisionPanel({ variant, description, preferred, retained, confirmed }:
       className={`decision-panel${preferred ? " decision-panel--preferred" : ""}`} aria-label={title}>
       <header className="decision-panel-header">
         <p className="decision-panel-kicker">{title}</p>
-        <h3 className="font-editorial text-xl font-semibold tracking-tight">{label}</h3>
-        <p className="decision-panel-muted mt-1 text-sm leading-relaxed">{description}</p>
+        <h3 className="font-editorial text-xl font-semibold tracking-tight">{label && plainReportText(label)}</h3>
+        <p className="decision-panel-muted mt-1 text-sm leading-relaxed">{plainReportText(description)}</p>
         {preferred && !retained && !confirmed && <p className="decision-panel-muted mt-1 text-xs">Model-selected candidate · not confirmed</p>}
       </header>
       <section className="decision-outcome" aria-label={`${title} simulated outcome`}>

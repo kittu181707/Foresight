@@ -37,6 +37,7 @@ class CompanyProfile(BaseModel):
     target_segments: list[str] = Field(default_factory=list)
     competitors: list[str] = Field(default_factory=list)
     citations: list[Citation] = Field(default_factory=list)
+    product_pricing_sources: list[Citation] = Field(default_factory=list)
 
 
 class PeerMultiple(BaseModel):

@@ -515,6 +515,23 @@ describe("Market Mirror Live-Only Frontend", () => {
 
     // Start on metrics, then view the decision cards on the second tab.
     const { detail, compare } = makeTestReportPayload();
+    const quote = "The return_30d_pct and return_7d_pct make me reluctant to buy.";
+    compare.round_0.themes = [{
+      ...compare.round_0.themes[0], panel_type: "investor", label: "Given / Recent / Return", avg_sentiment: 0.6, representative_quote: quote,
+    }];
+    const savedReactions = detail.reactions as PersonaReaction[];
+    detail.reactions = [
+      ...savedReactions.map((reaction) => ({ ...reaction, strategy_id: compare.winner.id })),
+      { ...savedReactions[1], strategy_id: compare.round_0.id, sentiment_score: -0.5, sentiment_label: "negative", reasoning: quote },
+    ];
+    const objection = { persona_id: "c1", panel_type: "customer", archetype_name: "Starter", quote: "The increase makes my plan unaffordable." };
+    compare.winner.revision_evidence = { source_variant_id: compare.round_0.id, objection };
+    compare.confirmation!.repeat_delta = 42;
+    compare.pilot_plan = {
+      strategy_label: compare.winner.label, cohort: "Existing Starter customers", metrics: ["14-day retention", "Contribution margin"],
+      stop_rule: "Pause if retention drops by 2 percentage points.", basis: objection, sample_size: 8,
+    };
+    (detail.agent_steps as unknown[]).push({ id: "s2", agent_name: "Strategist", output_summary: "Proposed a phased rollout.", round_num: 1 });
     useMarketMirrorStore.getState().hydrateLoadedRun(detail, compare);
     rerender(<App />);
 
@@ -526,7 +543,12 @@ describe("Market Mirror Live-Only Frontend", () => {
     expect(original.getByText("Raise subscription tier by 30% immediately.")).toBeInTheDocument();
     const originalGraph = original.getByRole("img", { name: /Current decision score graph: Combined -36\.0/ });
     expect(originalGraph).toBeInTheDocument();
-    expect(original.getByText(/Sudden jump hurts retention/)).toBeInTheDocument();
+    const drawbacks = original.getByRole("heading", { name: "Drawbacks" }).closest("section")!;
+    expect(within(drawbacks).getByText(/The 30-day return and 7-day return make me reluctant to buy/)).toBeInTheDocument();
+    expect(within(drawbacks).getByText(/Recent stock performance/)).toBeInTheDocument();
+    const benefits = original.getByRole("heading", { name: "Benefits" }).closest("section")!;
+    expect(within(benefits).queryByText(/reluctant to buy/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Given \/ Recent \/ Return|return_\d+d_pct/)).not.toBeInTheDocument();
     expect(preferred.getByText("Grandfathered Loyalty Tier")).toBeInTheDocument();
     const preferredGraph = preferred.getByRole("img", { name: /Preferred decision score graph: Combined \+32\.4/ });
     expect(preferredGraph).toBeInTheDocument();
@@ -536,6 +558,19 @@ describe("Market Mirror Live-Only Frontend", () => {
     expect(Number(preferredBar?.getAttribute("y"))).toBeLessThan(60);
     expect(preferred.getByText(/80% of simulated customers signaled adoption/)).toBeInTheDocument();
     expect(preferred.getByText(/5% of simulated customers signaled churn risk/)).toBeInTheDocument();
+    const trail = within(screen.getByRole("region", { name: "Evidence Trail" }));
+    expect(trail.getByText(/increase makes my plan unaffordable/)).toBeInTheDocument();
+    expect(trail.getByText(compare.winner.strategy_text)).toBeInTheDocument();
+    expect(trail.getByText(/Held against the original.*\+42\.00 points/)).toBeInTheDocument();
+    expect(trail.getByText("This revision was not repeated.")).toBeInTheDocument();
+    const pilot = within(screen.getByRole("region", { name: "Pilot Plan" }));
+    expect(pilot.getByText("Suggested pilot, hypothesis")).toBeInTheDocument();
+    expect(pilot.getByText("Existing Starter customers")).toBeInTheDocument();
+    expect(pilot.getByText("14-day retention")).toBeInTheDocument();
+    expect(pilot.getByText(/Pause if retention drops/)).toBeInTheDocument();
+    const trace = within(screen.getByRole("region", { name: "Agent Trace" }));
+    expect(trace.getByText(/Proposed a phased rollout/)).toBeInTheDocument();
+    expect(screen.getByTestId("verdict-reason")).toHaveTextContent(/reproduced in a confirmation re-run/);
     expect(screen.queryByRole("button", { name: /Edit and re-run|Export Markdown/i })).not.toBeInTheDocument();
   });
 
@@ -573,6 +608,7 @@ describe("Market Mirror Live-Only Frontend", () => {
     render(<App />);
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Decision Brief" }), { button: 0 });
     expect(screen.getByTestId("headline-verdict")).toHaveTextContent(/Inconclusive/i);
+    expect(screen.getByTestId("verdict-reason")).toHaveTextContent("The confirmation re-run did not reproduce the improvement.");
     expect(screen.queryByTestId("reliability-chip")).not.toBeInTheDocument();
     expect(screen.queryByText(/Inconclusive: evidence from this run is mixed/i)).not.toBeInTheDocument();
     expect(screen.getByText("Model-selected candidate · not confirmed")).toBeInTheDocument();
@@ -644,7 +680,9 @@ describe("Market Mirror Live-Only Frontend", () => {
       body: JSON.stringify({ company_name: "Apple Inc.", ticker: "AAPL", scenario_text: "Increase iPhone 18 Pro base price to $1500" }),
     })));
     finishResearch(Response.json({
-      fetched_at: "2026-12-04T09:00:00Z", financial_baseline: null, notes: [],
+      fetched_at: "2026-12-04T09:00:00Z", notes: [],
+      financial_baseline: { current_price: 242.1, currency: "USD", exchange: "NASDAQ", prior_close_change: 1.2,
+        data_citations: [{ url: "https://finance.yahoo.com/quote/AAPL" }] },
       company_overview: { title: "Apple Inc. — company overview", url: "https://en.wikipedia.org/wiki/Apple_Inc.", snippet: "Apple develops smartphones, computers, and related services." },
       product_sources: [{ title: "iPhone 18 Pro — Apple Store", url: "https://www.apple.com/shop/buy-iphone/iphone-18-pro", snippet: "Starts at $1,199.00 USD." }],
       sales_sources: [{ title: "iPhone category net sales", url: "https://www.apple.com/newsroom/", snippet: "Apple reports category sales, with no breakout by model." }],
@@ -657,7 +695,12 @@ describe("Market Mirror Live-Only Frontend", () => {
     expect(screen.getByRole("heading", { name: "Recent news about this decision" })).toBeInTheDocument();
     expect(screen.getByText(/Availability starts in the U\.S\. next week/i)).toBeInTheDocument();
     expect(screen.queryByText("Increase iPhone 18 Pro base price to $1500")).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /iPhone category net sales/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Source: iPhone category net sales/i })).toHaveAttribute("href", "https://www.apple.com/newsroom/");
+    expect(screen.getByRole("link", { name: /Source: iPhone 18 Pro/i })).toHaveAttribute("href", "https://www.apple.com/shop/buy-iphone/iphone-18-pro");
+    expect(screen.getByRole("link", { name: /Source: Apple Inc. .*company overview/i })).toHaveAttribute("href", "https://en.wikipedia.org/wiki/Apple_Inc.");
+    expect(screen.getByRole("link", { name: /Source: Apple announces/i })).toHaveAttribute("href", "https://www.apple.com/newsroom/");
+    expect(screen.getByRole("link", { name: "Source: Share price and daily change" })).toHaveAttribute("href", "https://finance.yahoo.com/quote/AAPL");
+    expect(screen.getByRole("link", { name: "Source: Listing exchange" })).toHaveAttribute("href", "https://finance.yahoo.com/quote/AAPL");
     expect(screen.queryByRole("navigation", { name: "Research pages" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^(Edit|New Analysis)$/i })).not.toBeInTheDocument();
     expect(send).toHaveBeenCalledTimes(1);
@@ -673,7 +716,7 @@ describe("Market Mirror Live-Only Frontend", () => {
     useMarketMirrorStore.getState().beginDataPull({ companyName: "Spotify", ticker: null, logoUrl: null, scenarioText: "Increase Premium subscription prices" });
     render(<App />);
     expect(await screen.findByText(/Apple Music, YouTube Music/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Source" })).toHaveAttribute("href", "https://www.sec.gov/");
+    expect(screen.getByRole("link", { name: "Source: Competitors" })).toHaveAttribute("href", "https://www.sec.gov/");
     expect(screen.queryByText(/No recent news matched/)).not.toBeInTheDocument();
   });
 
