@@ -2,6 +2,7 @@ import { ArrowDownRight, ArrowUpRight, Minus, TrendingUp, Users } from "lucide-r
 import { useState } from "react";
 import { useMarketMirrorStore } from "../../store/useMarketMirrorStore";
 import type { AlignmentScore, PanelMetrics, Persona, PersonaReaction, SentimentLabel } from "../../types/api";
+import { plainReportText } from "../../utils/reportLanguage";
 import { scoreColor, signedScore } from "../DecisionScoreBar";
 import { StrategyTradeOffs, StrengthOfEvidence } from "./TabCompare";
 
@@ -119,7 +120,7 @@ function PersonaRoster({ personas, reactions, decision }: { personas: Persona[];
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                   <h4 className="text-sm font-semibold text-zinc-100 [overflow-wrap:anywhere]">{persona.name}</h4>
-                  <p className="text-xs text-zinc-400 [overflow-wrap:anywhere]">{persona.archetype_name} · {persona.panel_type === "investor" ? "Investor" : "Consumer"}</p>
+                  <p className="text-xs text-zinc-400 [overflow-wrap:anywhere]">{plainReportText(persona.archetype_name)} · {persona.panel_type === "investor" ? "Investor" : "Consumer"}</p>
                 </div>
                 <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium ${sentiment.style}`}>
                   {sentiment.label}
@@ -127,7 +128,7 @@ function PersonaRoster({ personas, reactions, decision }: { personas: Persona[];
                   <span className="font-semibold tabular-nums"><span className="sr-only">Sentiment score: </span>{signedScore(reaction.sentiment_score)}</span>
                 </span>
               </div>
-              {opinion && <p className="mt-2 border-t border-white/10 pt-2 text-sm leading-relaxed text-zinc-300 [overflow-wrap:anywhere]">“{opinion}”</p>}
+              {opinion && <p className="mt-2 border-t border-white/10 pt-2 text-sm leading-relaxed text-zinc-300 [overflow-wrap:anywhere]">“{plainReportText(opinion)}”</p>}
             </li>
           );
         })}
@@ -160,7 +161,7 @@ export function TabMetrics() {
               <button type="button" className="review-action aria-pressed:border-zinc-400 aria-pressed:text-white" aria-pressed={showRevision} onClick={() => setShowRevision(true)}>Selected revision</button>
             </div>
           )}
-          <p className="mt-2 text-sm text-zinc-300">{viewed.strategy_text}</p>
+          <p className="mt-2 text-sm text-zinc-300">{plainReportText(viewed.strategy_text)}</p>
           <div className={`mt-2 grid gap-3 ${audiences.length > 1 ? "grid-cols-2" : ""}`}>
             {audiences.map((metrics) => <AudiencePanel key={metrics.panel_type} metrics={metrics} />)}
           </div>

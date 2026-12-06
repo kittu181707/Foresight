@@ -1,5 +1,6 @@
 import { useMarketMirrorStore } from "../../store/useMarketMirrorStore";
 import type { StrategyVariant } from "../../types/api";
+import { plainReportText } from "../../utils/reportLanguage";
 import { DecisionScoreBar, scoreColor, signedScore as signed } from "../DecisionScoreBar";
 
 export function StrategyTradeOffs({ variants, winnerId }: { variants: StrategyVariant[]; winnerId: string }) {
@@ -17,7 +18,7 @@ export function StrategyTradeOffs({ variants, winnerId }: { variants: StrategyVa
                   <p className="text-[11px] font-semibold uppercase text-zinc-400">
                     {variant.round_num === 0 ? "Original" : `Round ${variant.round_num}`}{variant.id === winnerId ? " · Selected" : ""}
                   </p>
-                  <h4 className="text-sm font-semibold [overflow-wrap:anywhere]">{variant.label}</h4>
+                  <h4 className="text-sm font-semibold [overflow-wrap:anywhere]">{plainReportText(variant.label)}</h4>
                 </div>
                 <div className="shrink-0 text-right">
                   <p className="font-editorial text-lg font-semibold tabular-nums" style={{ color: scoreColor(alignment.combined_alignment_score) }}>{signed(alignment.combined_alignment_score)}</p>
@@ -28,8 +29,8 @@ export function StrategyTradeOffs({ variants, winnerId }: { variants: StrategyVa
               {alignment.investor_score != null && <DecisionScoreBar label="Investor" value={alignment.investor_score} />}
               <details className="text-xs text-zinc-300">
                 <summary>Read strategy</summary>
-                <p className="mt-1 text-sm [overflow-wrap:anywhere]">{variant.strategy_text}</p>
-                <p className="mt-1 text-zinc-400">{variant.coverage_pct}% coverage{variant.constraint_note && ` · ${variant.constraint_note}`}</p>
+                <p className="mt-1 text-sm [overflow-wrap:anywhere]">{plainReportText(variant.strategy_text)}</p>
+                <p className="mt-1 text-zinc-400">{variant.coverage_pct}% coverage{variant.constraint_note && ` · ${plainReportText(variant.constraint_note)}`}</p>
               </details>
             </li>
           );
@@ -67,7 +68,7 @@ export function StrengthOfEvidence({ winner }: { winner: StrategyVariant }) {
         </div>
         <div>
           <dt className="text-xs text-zinc-400">Constraint and audit</dt>
-          <dd className="mt-1 text-sm">{constraintWarning || (winner.audit_unresolved ? "Skeptic flags remain open" : `Constraint ${winner.constraint_status}`)}</dd>
+          <dd className="mt-1 text-sm">{constraintWarning ? plainReportText(constraintWarning) : winner.audit_unresolved ? "Skeptic flags remain open" : `Constraint ${winner.constraint_status}`}</dd>
         </div>
       </dl>
     </section>

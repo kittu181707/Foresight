@@ -1,7 +1,9 @@
 import { CheckCircle2 } from "lucide-react";
 import { useMarketMirrorStore } from "../store/useMarketMirrorStore";
+import { plainReportText } from "../utils/reportLanguage";
 import { assessVerdictReliability, effectiveVerdict, RELIABILITY_LABEL } from "../utils/verdictReliability";
 import { DecisionComparison } from "./DecisionComparison";
+import { ReportEvidence } from "./ReportEvidence";
 
 export function VerdictPanel() {
   const variants = useMarketMirrorStore((s) => s.variants);
@@ -13,10 +15,13 @@ export function VerdictPanel() {
   const winner = storeWinner || variants.find((variant) => variant.is_winner) || variants[variants.length - 1];
   if (!winner?.alignment) return null;
 
-  const reliability = assessVerdictReliability(compare, compare?.confirmation ?? storeConfirmation);
+  const repeat = compare?.confirmation ?? storeConfirmation;
+  const reliability = assessVerdictReliability(compare, repeat);
   const original = compare?.round_0 ?? variants.find((variant) => variant.round_num === 0) ?? (winner.round_num === 0 ? winner : null);
   const headline = effectiveVerdict(winner.alignment.verdict, reliability.status, winner.alignment.quadrant.includes("Risky"));
   const confirmed = reliability.status === "confirmed";
+  const reason = winner.round_num === 0 ? "The simulation retained the original proposal and did not confirm a separate revision."
+    : reliability.reasons[0] || "The evidence from this run is incomplete.";
 
   return (
     <section data-testid="verdict-panel" className="space-y-3">
@@ -29,7 +34,9 @@ export function VerdictPanel() {
           </span>
         )}
       </div>
+      <p className="text-sm leading-relaxed text-zinc-300" data-testid="verdict-reason">{plainReportText(reason)}</p>
       <DecisionComparison original={original} preferred={winner} scenario={scenario} confirmed={confirmed} />
+      <ReportEvidence variants={variants} winner={winner} repeat={repeat} plan={compare?.pilot_plan} />
     </section>
   );
 }

@@ -395,6 +395,7 @@ export async function runLiveSimulation(
       compareData,
       personas: Array.isArray(d.personas) ? d.personas as Persona[] : Array.isArray(detail?.personas) ? detail.personas as Persona[] : undefined,
       reactionsByStrategy: { ...groupSavedReactions(detail?.reactions, winner?.id), ...streamedFeedback },
+      agentSteps: detail?.agent_steps,
     });
     store.pushEvent(
       mkEvent("complete", "Run finished", compareData ? "The result and evidence are ready." : "A paired comparison was not available.", "Orchestrator")

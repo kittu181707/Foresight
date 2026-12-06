@@ -11,7 +11,7 @@ from app.config import Settings
 from app.db import get_db
 from app.providers import circuit_breaker, llm
 from app.report_evidence import observed_objections, suggested_pilot
-from app.schemas import AlignmentScore, CompanyProfile, CreateRunRequest, FinancialBaseline, PersonaReaction, StrategyProposals
+from app.schemas import AlignmentScore, Citation, CompanyProfile, CreateRunRequest, FinancialBaseline, PersonaReaction, StrategyProposals
 
 
 def test_provider_circuit_trips_and_probes_once(monkeypatch) -> None:
@@ -135,3 +135,33 @@ async def test_revision_only_links_observed_objections_and_the_pilot_uses_saved_
     assert 3 <= len(pilot["metrics"]) <= 4
     assert "2 percentage points" in pilot["stop_rule"]
     assert suggested_pilot({"label": "Missing reactions"}, [], []) is None
+
+
+@pytest.mark.asyncio
+async def test_strategist_compares_against_sourced_product_price_not_original_or_share_price() -> None:
+    def offer(product, price):
+        return Citation(title=f"{product} — Apple Store (U.S.)", url="https://www.apple.com/shop/buy-iphone/iphone-18-pro",
+                        snippet=f"Starts at ${price} USD.")
+
+    class Router:
+        async def generate_structured(self, **kwargs):
+            assert "iPhone 18 Pro — Apple Store (U.S.)" in kwargs["user_prompt"]
+            assert "Starts at $1,199.00 USD." in kwargs["user_prompt"]
+            assert "same market, currency, and billing period" in kwargs["system_prompt"]
+            return SimpleNamespace(data=StrategyProposals(variants=[
+                {"label": "Hold at $1,299", "strategy_text": "Hold the iPhone 18 Pro price at $1,299; keep the iPhone 18 Pro Max at $1,299."},
+                {"label": "Keep current price", "strategy_text": "Maintain the iPhone 18 Pro price at $1,099."},
+            ]))
+
+    variants = await propose_strategy_variants(
+        round_num=1, company_profile=CompanyProfile(company_name="Apple", product_pricing_sources=[
+            offer("iPhone 18 Pro", "1,199.00"), offer("iPhone 18 Pro Max", "1,299.00"),
+        ]), baseline=FinancialBaseline(current_price=240),
+        current_strategy="Raise the iPhone 18 Pro price to $1,499", original_decision="Increase the iPhone 18 Pro price to $1,499",
+        alignment=AlignmentScore(combined_alignment_score=-35, quadrant="Customer At Risk", verdict="Abandon", summary="Retention risk"),
+        customer_metrics=None, investor_metrics=None, themes=[], user_constraint=None, llm=Router(),
+    )
+    assert variants[0].label == "Increase to $1,299"
+    assert variants[0].strategy_text == "Increase the iPhone 18 Pro price to $1,299; keep the iPhone 18 Pro Max at $1,299."
+    assert variants[1].strategy_text == "Decrease the iPhone 18 Pro price to $1,099."
+    assert variants[1].label == "Price decrease"

@@ -111,6 +111,7 @@ async def run_researcher(
                 "message": baseline.short_history_note,
             },
         )
+    pricing_sources = list(preview.product_sources if preview else web_citations)
     if preview and preview.company_overview:
         web_citations.insert(0, preview.company_overview)
     if preview:
@@ -144,6 +145,7 @@ async def run_researcher(
         temperature=0.2,
     )
     profile: CompanyProfile = llm_res.data
+    profile.product_pricing_sources = pricing_sources
     profile.is_public = bool(ticker or profile.ticker)
     if ticker:
         profile.ticker = baseline.ticker or ticker.strip().upper()

@@ -414,6 +414,7 @@ async def execute_run(
                     optimize_for=req.optimize_for,
                     source_variant_id=current_best_variant.id,
                     objections=observed_objections(variant_reactions[current_best_variant.id], personas),
+                    original_decision=req.scenario_text,
                 )
                 strat_sec = round(time.perf_counter() - t0, 2)
                 phase_timings_sec[f"strategist_r{round_num}"] = strat_sec

@@ -137,6 +137,7 @@ interface MarketMirrorState {
     compareData?: CompareResponse | null;
     personas?: Persona[];
     reactionsByStrategy?: Record<string, PersonaReaction[]>;
+    agentSteps?: unknown;
   }) => void;
   setCompareData: (compare: CompareResponse) => void;
   setFailed: (message: string) => void;
@@ -158,6 +159,21 @@ export function groupSavedReactions(records: unknown, legacyStrategyId?: string)
     if (strategyId) (groups[strategyId] ??= []).push(reaction);
   }
   return groups;
+}
+
+function savedAgentEvents(records: unknown): ActivityEvent[] {
+  const steps = Array.isArray(records) ? records as Array<Record<string, unknown>> : [];
+  return steps.map((step, index) => ({
+    id: String(step.id || index),
+    timestamp: String(step.created_at || new Date().toISOString()),
+    type: step.tool_name ? "tool_result" : "agent_finished",
+    agent: String(step.agent_name || "Agent"),
+    tool: step.tool_name ? String(step.tool_name) : undefined,
+    round: Number(step.round_num || 0),
+    title: step.tool_name ? `${String(step.agent_name)} → ${String(step.tool_name)}` : String(step.agent_name || "Agent"),
+    detail: String(step.output_summary || ""),
+    payload: { latency_ms: Number(step.latency_ms || 0) },
+  }));
 }
 
 export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
@@ -352,7 +368,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       return { variants: Array.from(map.values()).sort((a, b) => a.round_num - b.round_num) };
     }),
 
-  setCompleted: ({ winner, allVariants, confirmation, constraintWarning, budget, traceId, compareData, personas, reactionsByStrategy }) =>
+  setCompleted: ({ winner, allVariants, confirmation, constraintWarning, budget, traceId, compareData, personas, reactionsByStrategy, agentSteps }) =>
     set((s) => ({
       status: "completed",
       runRecovery: null,
@@ -366,6 +382,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       compareData: compareData !== undefined ? compareData : s.compareData,
       personas: personas ?? s.personas,
       reactionsByStrategy: reactionsByStrategy ?? {},
+      events: Array.isArray(agentSteps) && agentSteps.length ? savedAgentEvents(agentSteps) : s.events,
     })),
 
   setCompareData: (compareData) => set({ compareData }),
@@ -390,20 +407,6 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
     const run = detail.run as Record<string, unknown>;
     const strategies = (detail.strategies as StrategyVariant[]) || [];
     const winner = strategies.find((v) => v.is_winner) || strategies[strategies.length - 1] || null;
-    const steps = (detail.agent_steps as Array<Record<string, unknown>>) || [];
-    const events: ActivityEvent[] = steps.map((st, idx) => ({
-      id: String(st.id || idx),
-      timestamp: String(st.created_at || new Date().toISOString()),
-      type: st.tool_name ? "tool_result" : "agent_finished",
-      agent: String(st.agent_name || "Agent"),
-      tool: st.tool_name ? String(st.tool_name) : undefined,
-      round: Number(st.round_num || 0),
-      title: st.tool_name
-        ? `${String(st.agent_name)} -> ${String(st.tool_name)}`
-        : `${String(st.agent_name)} (Round ${Number(st.round_num || 0)})`,
-      detail: String(st.output_summary || st.input_summary || ""),
-      payload: { latency_ms: Number(st.latency_ms || 0) },
-    }));
 
     set({
       screen: "analysis",
@@ -444,7 +447,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       variants: strategies,
       winner,
       compareData: compare,
-      events,
+       events: savedAgentEvents(detail.agent_steps),
       warnings: [],
     });
   },
