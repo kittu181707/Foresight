@@ -52,7 +52,7 @@ interface MarketMirrorState {
   lastRequest: CreateRunRequest | null;
   runId: string | null;
   runCreatedAt: string | null;
-  runRecovery: "checking" | "paused" | null;
+  runRecovery: "checking" | "paused" | "comparing" | "comparison-paused" | null;
   status: "idle" | "pulling" | "selecting_lens" | "waking" | "running" | "completed" | "failed";
   wakeupSeconds: number;
   mode: SimulationMode;
@@ -134,7 +134,7 @@ interface MarketMirrorState {
     constraintWarning?: string;
     budget: BudgetSummary | null;
     traceId?: string;
-    compareData?: CompareResponse | null;
+    compareData: CompareResponse;
     personas?: Persona[];
     reactionsByStrategy?: Record<string, PersonaReaction[]>;
     agentSteps?: unknown;
@@ -379,7 +379,7 @@ export const useMarketMirrorStore = create<MarketMirrorState>((set) => ({
       constraintWarning: constraintWarning ?? s.constraintWarning,
       budgetSummary: budget,
       traceId: traceId || s.traceId,
-      compareData: compareData !== undefined ? compareData : s.compareData,
+      compareData,
       personas: personas ?? s.personas,
       reactionsByStrategy: reactionsByStrategy ?? {},
       events: Array.isArray(agentSteps) && agentSteps.length ? savedAgentEvents(agentSteps) : s.events,

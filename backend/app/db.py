@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS runs (
     financial_baseline_json TEXT,
     budget_summary_json TEXT,
     confirmation_json TEXT,
+    comparison_json TEXT,
     constraint_warning TEXT DEFAULT '',
     error_message TEXT,
     optimize_for TEXT DEFAULT 'balanced'
@@ -112,7 +113,7 @@ CREATE INDEX IF NOT EXISTS idx_steps_run ON agent_steps(run_id);
 """
 
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 EXPECTED_COLUMNS: dict[str, dict[str, str]] = {
     "runs": {
@@ -126,6 +127,7 @@ EXPECTED_COLUMNS: dict[str, dict[str, str]] = {
         "financial_baseline_json": "TEXT",
         "budget_summary_json": "TEXT",
         "confirmation_json": "TEXT",
+        "comparison_json": "TEXT",
         "constraint_warning": "TEXT DEFAULT ''",
         "error_message": "TEXT",
         "optimize_for": "TEXT DEFAULT 'balanced'",

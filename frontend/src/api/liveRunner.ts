@@ -13,6 +13,7 @@ import type {
   ActivityEvent,
   BudgetSummary,
   CompanyProfile,
+  CompareResponse,
   ConfirmationResult,
   CreateRunRequest,
   FinancialBaseline,
@@ -28,6 +29,8 @@ const PENDING_RUN_KEY = "market_mirror_pending_run";
 const RECOVERY_WINDOW_MS = 300_000;
 const RECOVERY_INTERVAL_MS = 4_000;
 const STATUS_REQUEST_MS = 8_000;
+const COMPARE_REQUEST_MS = 90_000;
+const COMPARE_BACKOFF_MS = [1_000, 2_000];
 
 function rememberRun(runId: string | null) {
   try {
@@ -53,21 +56,50 @@ async function readRun(runId: string, signal: AbortSignal) {
 }
 
 async function readCompare(runId: string, signal: AbortSignal) {
-  return fetchRunCompare(runId, AbortSignal.any([signal, AbortSignal.timeout(STATUS_REQUEST_MS)])).catch(() => null);
+  for (let attempt = 0; attempt <= COMPARE_BACKOFF_MS.length && !signal.aborted; attempt += 1) {
+    const timeout = new AbortController();
+    const timer = setTimeout(() => timeout.abort(), COMPARE_REQUEST_MS);
+    try {
+      return await fetchRunCompare(runId, AbortSignal.any([signal, timeout.signal]));
+    } catch {
+      // Failed comparison requests never qualify the simulation's result.
+    } finally {
+      clearTimeout(timer);
+    }
+    const backoff = COMPARE_BACKOFF_MS[attempt];
+    if (backoff != null) await waitForNextCheck(signal, backoff);
+  }
+  return null;
+}
+
+async function finishComparison(runId: string, signal: AbortSignal, finish: (compare: CompareResponse) => Promise<void> | void) {
+  const store = useMarketMirrorStore;
+  store.setState({ runRecovery: "comparing" });
+  const compare = await readCompare(runId, signal);
+  if (signal.aborted) return;
+  if (!compare) {
+    store.setState({ runRecovery: "comparison-paused" });
+    return;
+  }
+  await finish(compare);
+  if (!signal.aborted) rememberRun(null);
 }
 
 async function finishSavedRun(runId: string, detail: Record<string, unknown>, signal: AbortSignal) {
-  const compare = savedStatus(detail) === "completed" ? await readCompare(runId, signal) : null;
   if (signal.aborted) return;
   const store = useMarketMirrorStore.getState();
-  store.hydrateLoadedRun(detail, compare);
+  if (savedStatus(detail) === "completed") {
+    await finishComparison(runId, signal, (compare) => store.hydrateLoadedRun(detail, compare));
+    return;
+  }
+  store.hydrateLoadedRun(detail, null);
   if (savedStatus(detail) === "failed" && !useMarketMirrorStore.getState().errorMessage) {
     store.setFailed("The analysis server reported that this run failed.");
   }
   rememberRun(null);
 }
 
-function waitForNextCheck(signal: AbortSignal): Promise<void> {
+function waitForNextCheck(signal: AbortSignal, delay = RECOVERY_INTERVAL_MS): Promise<void> {
   if (signal.aborted) return Promise.resolve();
   return new Promise((resolve) => {
     const done = () => {
@@ -75,7 +107,7 @@ function waitForNextCheck(signal: AbortSignal): Promise<void> {
       signal.removeEventListener("abort", done);
       resolve();
     };
-    const timer = setTimeout(done, RECOVERY_INTERVAL_MS);
+    const timer = setTimeout(done, delay);
     signal.addEventListener("abort", done, { once: true });
   });
 }
@@ -86,7 +118,8 @@ async function recoverRun(
   finish: (detail: Record<string, unknown>) => Promise<void>,
   isSettled: () => boolean = () => false,
 ) {
-  useMarketMirrorStore.setState({ runRecovery: "checking" });
+  const comparing = useMarketMirrorStore.getState().runRecovery === "comparing";
+  if (!comparing) useMarketMirrorStore.setState({ runRecovery: "checking" });
   const until = Date.now() + RECOVERY_WINDOW_MS;
   while (!signal.aborted && !isSettled() && Date.now() < until) {
     const detail = await readRun(runId, signal);
@@ -98,20 +131,20 @@ async function recoverRun(
     }
     if (detail && status === "running" && !useMarketMirrorStore.getState().companyName) {
       useMarketMirrorStore.getState().hydrateLoadedRun(detail, null);
-      useMarketMirrorStore.setState({ runRecovery: "checking" });
+      useMarketMirrorStore.setState({ runRecovery: comparing ? "comparing" : "checking" });
     }
     await waitForNextCheck(signal);
   }
-  if (!signal.aborted && !isSettled()) useMarketMirrorStore.setState({ runRecovery: "paused" });
+  if (!signal.aborted && !isSettled()) useMarketMirrorStore.setState({ runRecovery: comparing ? "comparison-paused" : "paused" });
 }
 
-export async function checkExistingAnalysis(runId: string) {
+export async function checkExistingAnalysis(runId: string, comparing = false) {
   if (!isBackendConfiguredForHost()) return;
   cancelActiveRunConnection();
   const controller = new AbortController();
   activeRunController = controller;
   rememberRun(runId);
-  useMarketMirrorStore.setState({ screen: "analysis", status: "running", runId, runRecovery: "checking" });
+  useMarketMirrorStore.setState({ screen: "analysis", status: "running", runId, runRecovery: comparing ? "comparing" : "checking" });
   await recoverRun(runId, controller.signal, (detail) => finishSavedRun(runId, detail, controller.signal));
 }
 
@@ -378,28 +411,26 @@ export async function runLiveSimulation(
       return;
     }
     if (!claimOutcome()) return;
-    const [compareData, detail] = await Promise.all([
-      readCompare(created.run_id, signal), readRun(created.run_id, signal),
-    ]);
-    if (signal.aborted) return;
-    rememberRun(null);
-    const winner = (d.winner as StrategyVariant | null) || null;
-    const streamedFeedback = d.reactions_by_strategy as Record<string, PersonaReaction[]> | undefined;
-    store.setCompleted({
-      winner,
-      allVariants: (d.all_variants as StrategyVariant[]) || [],
-      confirmation: (d.confirmation as ConfirmationResult | null) || null,
-      constraintWarning: String(d.constraint_warning || ""),
-      budget: (d.budget as BudgetSummary | null) || null,
-      traceId: d.trace_id ? String(d.trace_id) : undefined,
-      compareData,
-      personas: Array.isArray(d.personas) ? d.personas as Persona[] : Array.isArray(detail?.personas) ? detail.personas as Persona[] : undefined,
-      reactionsByStrategy: { ...groupSavedReactions(detail?.reactions, winner?.id), ...streamedFeedback },
-      agentSteps: detail?.agent_steps,
+    const detailRequest = readRun(created.run_id, signal);
+    await finishComparison(created.run_id, signal, async (compareData) => {
+      const detail = await detailRequest;
+      if (signal.aborted) return;
+      const winner = (d.winner as StrategyVariant | null) || null;
+      const streamedFeedback = d.reactions_by_strategy as Record<string, PersonaReaction[]> | undefined;
+      store.setCompleted({
+        winner,
+        allVariants: (d.all_variants as StrategyVariant[]) || [],
+        confirmation: (d.confirmation as ConfirmationResult | null) || null,
+        constraintWarning: String(d.constraint_warning || ""),
+        budget: (d.budget as BudgetSummary | null) || null,
+        traceId: d.trace_id ? String(d.trace_id) : undefined,
+        compareData,
+        personas: Array.isArray(d.personas) ? d.personas as Persona[] : Array.isArray(detail?.personas) ? detail.personas as Persona[] : undefined,
+        reactionsByStrategy: { ...groupSavedReactions(detail?.reactions, winner?.id), ...streamedFeedback },
+        agentSteps: detail?.agent_steps,
+      });
+      store.pushEvent(mkEvent("complete", "Run finished", "The result and evidence are ready.", "Orchestrator"));
     });
-    store.pushEvent(
-      mkEvent("complete", "Run finished", compareData ? "The result and evidence are ready." : "A paired comparison was not available.", "Orchestrator")
-    );
   });
 
   es.addEventListener("error", (ev) => {
