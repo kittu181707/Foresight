@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 from typing import Any
 
@@ -350,6 +351,18 @@ async def test_full_closed_loop_orchestrator_and_api_compare(tmp_path, monkeypat
 
     monkeypatch.setattr(router, "_call_gemini", offline_gemini)
     monkeypatch.setattr(router, "embed_texts", mock_llm.embed_texts)
+    publish = event_bus.publish
+
+    async def check_before_complete(event_run_id, event_type, data):
+        if event_run_id == run_id and event_type == "complete":
+            row = await db.fetchone("SELECT status, comparison_json FROM runs WHERE id = ?", (run_id,))
+            assert row["status"] == "completed"
+            comparison = json.loads(row["comparison_json"])
+            assert comparison["winner"]["id"] == data["winner"]["id"]
+            assert comparison["pilot_plan"] and comparison["evidence_trail"]
+        await publish(event_run_id, event_type, data)
+
+    monkeypatch.setattr(event_bus, "publish", check_before_complete)
     out = await execute_run(
         run_id=run_id,
         req=req,
@@ -399,14 +412,26 @@ async def test_full_closed_loop_orchestrator_and_api_compare(tmp_path, monkeypat
             assert r_detail.status_code == 200
             assert "Not investment advice" in r_detail.json()["disclaimer"]
 
-            r_cmp = await client.get(f"/api/runs/{run_id}/compare")
-            assert r_cmp.status_code == 200
-            cmp_data = r_cmp.json()
+            def unexpected_recomputation(*args, **kwargs):
+                pytest.fail("Stored comparison must be served without recomputation")
+
+            with monkeypatch.context() as cached:
+                cached.setattr(main_mod, "build_comparison", unexpected_recomputation)
+                r_cmp = await client.get(f"/api/runs/{run_id}/compare")
+                assert r_cmp.status_code == 200
+                cmp_data = r_cmp.json()
+                r_exp = await client.get(f"/api/runs/{run_id}/export")
+                assert r_exp.status_code == 200
+                assert "Market Mirror Strategy Brief" in r_exp.text
+                assert "Evidence Trail" in r_exp.text and "Pilot Plan" in r_exp.text
+
             assert cmp_data["deltas"]["improved"] is True
             assert cmp_data["deltas"]["alignment_delta"] > 0
 
-            r_exp = await client.get(f"/api/runs/{run_id}/export")
-            assert r_exp.status_code == 200
-            assert "Market Mirror Strategy Brief" in r_exp.text
+            await db.execute("UPDATE runs SET comparison_json = NULL WHERE id = ?", (run_id,))
+            legacy = await client.get(f"/api/runs/{run_id}/compare")
+            assert legacy.status_code == 200 and legacy.json() == cmp_data
+            row = await db.fetchone("SELECT comparison_json FROM runs WHERE id = ?", (run_id,))
+            assert json.loads(row["comparison_json"]) == cmp_data
     finally:
         main_mod.get_db = orig_get_db

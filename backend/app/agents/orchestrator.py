@@ -29,7 +29,7 @@ from app.config import get_settings
 from app.db import Database
 from app.providers.budget import BudgetExceeded, BudgetManager
 from app.providers.llm import BYOKKeys, DailyQuotaReached, LLMRouter
-from app.report_evidence import observed_objections
+from app.report_evidence import build_comparison, observed_objections
 from app.schemas import (
     AgentStepRecord,
     ConfirmationResult,
@@ -631,14 +631,20 @@ async def execute_run(
                 if constraint_warning:
                     await emit("warning", {"agent": "Orchestrator", "message": constraint_warning})
 
+            comparison = build_comparison(
+                [variant.model_dump() for variant in labeled_variants], variant_reactions, personas,
+                confirmation.model_dump() if confirmation else None, constraint_warning, settings.min_effect_points,
+                paired=paired_vs_r0,
+            )
             budget_summary = run_summary()
             await db.execute(
-                "UPDATE runs SET status = ?, budget_summary_json = ?, confirmation_json = ?, constraint_warning = ? WHERE id = ?",
+                "UPDATE runs SET status = ?, budget_summary_json = ?, confirmation_json = ?, constraint_warning = ?, comparison_json = ? WHERE id = ?",
                 (
                     "completed",
                     json.dumps(budget_summary),
                     confirmation.model_dump_json() if confirmation else None,
                     constraint_warning,
+                    json.dumps(comparison),
                     run_id,
                 ),
             )
@@ -691,10 +697,14 @@ async def execute_run(
                     elif partial_winner.constraint_status == "unverified":
                         constraint_warning = "Winner's constraint could not be verified"
 
+            comparison = await asyncio.to_thread(
+                build_comparison, [variant.model_dump() for variant in labeled_partial], variant_reactions, personas,
+                None, constraint_warning, settings.min_effect_points,
+            )
             budget_summary = run_summary()
             await db.execute(
-                "UPDATE runs SET status = ?, budget_summary_json = ?, constraint_warning = ?, error_message = ? WHERE id = ?",
-                ("completed", json.dumps(budget_summary), constraint_warning, msg, run_id),
+                "UPDATE runs SET status = ?, budget_summary_json = ?, constraint_warning = ?, error_message = ?, comparison_json = ? WHERE id = ?",
+                ("completed", json.dumps(budget_summary), constraint_warning, msg, json.dumps(comparison), run_id),
             )
             await emit(
                 "complete",

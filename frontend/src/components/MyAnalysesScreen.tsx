@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, Plus, RefreshCw, Server } from "lucide-react";
-import { fetchRunCompare, fetchRunDetail, listLiveRuns } from "../api/client";
+import { listLiveRuns } from "../api/client";
+import { checkExistingAnalysis } from "../api/liveRunner";
 import { useMarketMirrorStore } from "../store/useMarketMirrorStore";
 
 export function MyAnalysesScreen() {
   const apiBaseUrl = useMarketMirrorStore((s) => s.apiBaseUrl);
   const history = useMarketMirrorStore((s) => s.history);
   const setHistory = useMarketMirrorStore((s) => s.setHistory);
-  const hydrateLoadedRun = useMarketMirrorStore((s) => s.hydrateLoadedRun);
   const setScreen = useMarketMirrorStore((s) => s.setScreen);
   const setSettingsModalOpen = useMarketMirrorStore((s) => s.setSettingsModalOpen);
 
@@ -33,11 +33,7 @@ export function MyAnalysesScreen() {
     setOpeningId(runId);
     setError(null);
     try {
-      const [detail, compare] = await Promise.all([
-        fetchRunDetail(runId),
-        fetchRunCompare(runId).catch(() => null),
-      ]);
-      hydrateLoadedRun(detail, compare);
+      await checkExistingAnalysis(runId);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load analysis report");
     } finally {

@@ -824,7 +824,7 @@ describe("Market Mirror Live-Only Frontend", () => {
     }
   });
 
-  it("renders 16 scoped persona opinions when both follow-up requests fail", async () => {
+  it("renders 16 scoped persona opinions when the detail request fails but comparison is ready", async () => {
     const { detail, compare } = makeTestReportPayload();
     const seeds = detail.personas as Persona[];
     const personas = Array.from({ length: 16 }, (_, index) => ({ ...seeds[index % 2], id: `p${index}`, name: `Persona ${index + 1}` }));
@@ -836,6 +836,7 @@ describe("Market Mirror Live-Only Frontend", () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string, options?: RequestInit) => {
       if (url.endsWith("/health")) return Response.json({ status: "ok", service: "market-mirror" });
       if (url.endsWith("/api/runs") && options?.method === "POST") return Response.json({ run_id: "full-stream", status: "running" });
+      if (url.endsWith("/compare")) return Response.json(compare);
       return new Response("Temporary outage", { status: 503 });
     }));
     vi.stubGlobal("EventSource", vi.fn(function () {
@@ -853,12 +854,78 @@ describe("Market Mirror Live-Only Frontend", () => {
     const roster = screen.getByRole("region", { name: "Simulated personas · 16" });
     expect(within(roster).getAllByRole("listitem")).toHaveLength(16);
     expect(within(roster).getByText(/Original opinion 16/).closest("li")).toHaveTextContent("Sentiment score: -0.65");
-    expect(screen.queryByText("Paired lift")).not.toBeInTheDocument();
-    expect(screen.queryByText("Not available")).not.toBeInTheDocument();
+    expect(screen.getByText("Paired lift")).toBeInTheDocument();
     expect(screen.getByText("Constraint and audit")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Selected revision" }));
     expect(within(roster).getByText(/Revision opinion 16/).closest("li")).toHaveTextContent("Sentiment score: -0.25");
     expect(within(roster).queryByText(/Original opinion/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the comparison loading through timeouts and retries the same run without a verdict", async () => {
+    const { detail, compare } = makeTestReportPayload();
+    const runId = (detail.run as { id: string }).id;
+    const post = vi.fn(() => Response.json({ run_id: runId, status: "running" }));
+    const requests: AbortSignal[] = [];
+    const handlers = new Map<string, (event: MessageEvent) => void | Promise<void>>();
+    vi.stubGlobal("fetch", vi.fn(async (url: string, options?: RequestInit) => {
+      if (url.endsWith("/health")) return Response.json({ status: "ok", service: "market-mirror" });
+      if (options?.method === "POST") return post();
+      if (!url.endsWith("/compare")) return Response.json(detail);
+      const signal = options!.signal!;
+      requests.push(signal);
+      if (requests.length === 4) return Response.json(compare);
+      return new Promise<Response>((_, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      });
+    }));
+    vi.stubGlobal("EventSource", vi.fn(function () {
+      return { addEventListener: (name: string, callback: (event: MessageEvent) => void | Promise<void>) => handlers.set(name, callback), close: vi.fn() };
+    }));
+    vi.useFakeTimers();
+    try {
+      render(<App />);
+      await act(async () => runLiveSimulation({
+        company_name: "TestCo", mode: "dual", scenario_text: "Raise subscription prices", population_size: 16,
+        max_rounds: 2, use_skeptic: true, blind_personas: true,
+      }));
+      await act(async () => {
+        void handlers.get("complete")?.(new MessageEvent("complete", { data: JSON.stringify({
+          winner: compare.winner, all_variants: detail.strategies,
+        }) }));
+      });
+
+      expect(screen.getByRole("status")).toHaveTextContent("Building the comparison. This can take up to 30 seconds.");
+      expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+      expect(requests).toHaveLength(1);
+      await act(async () => vi.advanceTimersByTimeAsync(89_999));
+      expect(requests[0].aborted).toBe(false);
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      expect(requests[0].aborted).toBe(true);
+      expect(requests).toHaveLength(1);
+      expect(screen.getByRole("status")).toHaveTextContent("Building the comparison.");
+      expect(screen.queryByRole("tablist", { name: "Report sections" })).not.toBeInTheDocument();
+      expect(screen.queryByTestId("headline-verdict")).not.toBeInTheDocument();
+      expect(screen.queryByText("This run has no suggested pilot.")).not.toBeInTheDocument();
+      await act(async () => vi.advanceTimersByTimeAsync(1_000));
+      expect(requests).toHaveLength(2);
+      await act(async () => vi.advanceTimersByTimeAsync(91_999));
+      expect(requests).toHaveLength(2);
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      expect(requests).toHaveLength(3);
+      await act(async () => vi.advanceTimersByTimeAsync(90_000));
+      expect(screen.getByRole("status")).toHaveTextContent("Building the comparison.");
+      expect(screen.queryByText("How the scores changed")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("headline-verdict")).not.toBeInTheDocument();
+      expect(window.sessionStorage.getItem("market_mirror_pending_run")).toContain(runId);
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Retry" })); });
+      expect(requests).toHaveLength(4);
+      expect(post).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole("tab", { name: "Strategy Comparison" })).toHaveAttribute("aria-selected", "true");
+      expect(window.sessionStorage.getItem("market_mirror_pending_run")).toBeNull();
+    } finally {
+      cancelActiveRunConnection();
+      vi.useRealTimers();
+    }
   });
 
   it("restores a pending report on page reload by checking the original run", async () => {

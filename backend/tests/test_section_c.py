@@ -163,9 +163,10 @@ async def test_round0_time_budget_exhaustion_completes_partially_never_stuck(tmp
     )
     assert out["budget"]["partial"] is True
 
-    row = await db.fetchone("SELECT status, budget_summary_json FROM runs WHERE id = ?", (run_id,))
+    row = await db.fetchone("SELECT status, budget_summary_json, comparison_json FROM runs WHERE id = ?", (run_id,))
     assert row is not None
     assert row["status"] == "completed"  # Never stuck in "running"!
+    assert row["comparison_json"] is not None
     events = event_bus._history.get(run_id, [])
     assert any(e["event"] == "warning" for e in events)
     assert any(e["event"] == "complete" for e in events)

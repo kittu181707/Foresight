@@ -15,19 +15,17 @@ from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse, StreamingResponse
 
-from app.agents.analyst import compute_paired_delta
 from app.agents.orchestrator import event_bus, execute_run
 from app.config import get_settings
 from app.db import get_db
 from app.providers.llm import BYOKKeys
-from app.report_evidence import suggested_pilot
+from app.report_evidence import build_comparison
 from app.schemas import (
     CreateRunRequest, CreateRunResponse, DecisionResearchPreview, DecisionResearchRequest, Persona, PersonaReaction, RunSummary,
 )
 from app.telemetry import setup_telemetry
 from app.tools.decision_research import PREVIEW_TTL_SECONDS, fetch_decision_research, preview_key
 from app.tools.market import search_market_symbols
-from app.verdict_reliability import RUN_VARIANCE_REFERENCE, assess_verdict_reliability
 
 
 @asynccontextmanager
@@ -215,7 +213,7 @@ async def create_run(
 async def stream_run(run_id: str) -> StreamingResponse:
     """Stream live SSE events (agent_started, tool_call, critique, revision, round_complete, complete)."""
     db = get_db()
-    row = await db.fetchone("SELECT id, status FROM runs WHERE id = ?", (run_id,))
+    row = await db.fetchone("SELECT status, error_message FROM runs WHERE id = ?", (run_id,))
     if not row:
         raise HTTPException(status_code=404, detail="Run not found")
 
@@ -227,8 +225,17 @@ async def stream_run(run_id: str) -> StreamingResponse:
                 if item["event"] in ("complete", "error"):
                     return
 
-            if row["status"] in ("completed", "failed") and not past:
-                yield f"event: complete\ndata: {json.dumps({'run_id': run_id, 'status': row['status']})}\n\n"
+            if row["status"] in ("completed", "failed"):
+                if row["status"] == "completed":
+                    try:
+                        await compare_round0_vs_winner(run_id)
+                    except HTTPException as exc:
+                        yield f"event: error\ndata: {json.dumps({'run_id': run_id, 'message': exc.detail})}\n\n"
+                    else:
+                        yield f"event: complete\ndata: {json.dumps({'run_id': run_id, 'status': row['status']})}\n\n"
+                else:
+                    message = row["error_message"] or "The analysis server reported that this run failed."
+                    yield f"event: error\ndata: {json.dumps({'run_id': run_id, 'message': message})}\n\n"
                 return
 
             while True:
@@ -354,13 +361,24 @@ async def get_run_detail(run_id: str) -> dict[str, Any]:
 
 @app.get("/api/runs/{run_id}/compare")
 async def compare_round0_vs_winner(run_id: str) -> dict[str, Any]:
-    """Compute paired Round 0 vs. Winning Variant deltas on shared persona IDs."""
+    """Read the finalized comparison or backfill one for a legacy run."""
+    _, comparison = await _read_completed_comparison(run_id)
+    return comparison
+
+
+async def _read_completed_comparison(run_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
     db = get_db()
-    run_row = await db.fetchone("SELECT status, confirmation_json, constraint_warning FROM runs WHERE id = ?", (run_id,))
+    run_row = await db.fetchone(
+        """SELECT id, company_name, ticker, trace_id, mode, scenario_text, status,
+                  confirmation_json, constraint_warning, comparison_json FROM runs WHERE id = ?""",
+        (run_id,),
+    )
     if not run_row:
         raise HTTPException(status_code=404, detail="Run not found")
     if run_row["status"] != "completed":
         raise HTTPException(status_code=409, detail="This run did not complete; no finalized comparison is available.")
+    if run_row["comparison_json"] is not None:
+        return run_row, json.loads(run_row["comparison_json"])
     strategies = await db.fetchall(
         "SELECT * FROM strategies WHERE run_id = ? ORDER BY round_num ASC",
         (run_id,),
@@ -375,92 +393,29 @@ async def compare_round0_vs_winner(run_id: str) -> dict[str, Any]:
     personas_rows = await db.fetchall("SELECT demographics_json FROM personas WHERE run_id = ?", (run_id,))
     personas = [Persona.model_validate_json(p["demographics_json"]) for p in personas_rows]
 
-    r0_rx_rows = await db.fetchall(
-        "SELECT * FROM reactions WHERE run_id = ? AND strategy_id = ?",
-        (run_id, round0["id"]),
+    reaction_rows = await db.fetchall(
+        "SELECT * FROM reactions WHERE run_id = ? AND strategy_id IN (?, ?)",
+        (run_id, round0["id"], winner["id"]),
     )
-    win_rx_rows = await db.fetchall(
-        "SELECT * FROM reactions WHERE run_id = ? AND strategy_id = ?",
-        (run_id, winner["id"]),
-    )
-    r0_rx = [_row_to_reaction(r) for r in r0_rx_rows]
-    win_rx = [_row_to_reaction(r) for r in win_rx_rows]
-
-    paired = compute_paired_delta(r0_rx, win_rx, personas)
-    has_paired_comparison = winner["id"] != round0["id"] and paired["paired_n"] > 0
-    cfg = get_settings()
-    improved_beyond_noise = bool(
-        winner["id"] != round0["id"]
-        and paired["paired_ci_low"] > 0
-        and paired["paired_delta"] >= cfg.min_effect_points
-    )
-
-    r0_align = round0.get("alignment") or {}
-    win_align = winner.get("alignment") or {}
-
-    r0_cust = round0.get("customer_metrics") or {}
-    win_cust = winner.get("customer_metrics") or {}
-    r0_inv = round0.get("investor_metrics") or {}
-    win_inv = winner.get("investor_metrics") or {}
-
-    align_delta = round(
-        (win_align.get("combined_alignment_score", 0.0) - r0_align.get("combined_alignment_score", 0.0)),
-        2,
-    )
+    reactions: dict[str, list[PersonaReaction]] = defaultdict(list)
+    for row in reaction_rows:
+        reactions[row["strategy_id"]].append(_row_to_reaction(row))
     confirmation = json.loads(run_row["confirmation_json"]) if run_row.get("confirmation_json") else None
-    constraint_warning = run_row.get("constraint_warning", "")
-
-    reliability = assess_verdict_reliability(
-        winner_is_round0=winner["id"] == round0["id"],
-        improved_beyond_noise=improved_beyond_noise,
-        confirmation=confirmation,
-        audit_unresolved=bool(winner.get("audit_unresolved", False)),
-        constraint_status=winner.get("constraint_status"),
+    comparison = await asyncio.to_thread(
+        build_comparison, hydrated, reactions, personas, confirmation,
+        run_row.get("constraint_warning", ""), get_settings().min_effect_points,
     )
-
-    return {
-        "round_0": round0,
-        "winner": winner,
-        "winner_audit_unresolved": bool(winner.get("audit_unresolved", False)),
-        "confirmation": confirmation,
-        "constraint_warning": constraint_warning,
-        "verdict_reliability": reliability,
-        "run_variance_reference": RUN_VARIANCE_REFERENCE,
-        "pilot_plan": suggested_pilot(winner, win_rx, personas),
-        "deltas": {
-            "paired_n": paired["paired_n"] if has_paired_comparison else 0,
-            "paired_delta": paired["paired_delta"] if has_paired_comparison else None,
-            "paired_ci_low": paired["paired_ci_low"] if has_paired_comparison else None,
-            "paired_ci_high": paired["paired_ci_high"] if has_paired_comparison else None,
-            "paired_customer_sentiment_delta": paired["customer_sentiment_delta"] if has_paired_comparison else None,
-            "paired_investor_sentiment_delta": paired["investor_sentiment_delta"] if has_paired_comparison else None,
-            "min_effect_points": cfg.min_effect_points,
-            "alignment_delta": align_delta,
-            "improved_beyond_noise": improved_beyond_noise,
-            "customer_nps_style_delta": round(
-                (win_cust.get("nps_style_score", 0.0) - r0_cust.get("nps_style_score", 0.0)),
-                2,
-            ),
-            "customer_churn_delta_pct": round(
-                (win_cust.get("churn_or_sell_risk_pct", 0.0) - r0_cust.get("churn_or_sell_risk_pct", 0.0)),
-                2,
-            ),
-            "investor_sentiment_delta": round(
-                (win_inv.get("weighted_sentiment", 0.0) - r0_inv.get("weighted_sentiment", 0.0)),
-                3,
-            ),
-            "improved": paired["paired_delta"] > 0 if paired["paired_n"] > 0 else align_delta > 0,
-        },
-    }
+    await db.execute("UPDATE runs SET comparison_json = ? WHERE id = ? AND comparison_json IS NULL", (json.dumps(comparison), run_id))
+    return run_row, comparison
 
 
 @app.get("/api/runs/{run_id}/export", response_class=PlainTextResponse)
 async def export_markdown_brief(run_id: str) -> PlainTextResponse:
     """Export an executive Markdown brief with honest simulation disclaimers."""
-    detail = await get_run_detail(run_id)
-    compare = await compare_round0_vs_winner(run_id)
-    run = detail["run"]
+    run, compare = await _read_completed_comparison(run_id)
     winner = compare["winner"]
+    if winner is None:
+        raise HTTPException(status_code=404, detail="No strategies found for run")
     deltas = compare["deltas"]
     confirmation = compare.get("confirmation")
     conf_line = (
@@ -513,24 +468,22 @@ async def export_markdown_brief(run_id: str) -> PlainTextResponse:
             f"({variance_ref.get('source')})"
         )
 
-    revisions = [item for item in detail["strategies"] if item["round_num"] > 0]
+    revisions = compare["evidence_trail"]
     if revisions:
         md.extend(["", "## Evidence Trail"])
-        by_id = {item["id"]: item for item in detail["strategies"]}
         for revision in revisions:
-            evidence = revision.get("revision_evidence") or {}
-            source = by_id.get(evidence.get("source_variant_id"))
-            objection = evidence.get("objection")
+            source_label = revision["source_label"]
+            objection = revision["objection"]
             md.extend(["", f"### {revision['label']}"])
-            if source:
-                md.append(f"- **Revised from:** {source['label']}")
+            if source_label:
+                md.append(f"- **Revised from:** {source_label}")
             md.append(f"- **Recorded synthetic objection:** {objection['quote']} ({objection['panel_type']} · {objection['archetype_name']})" if objection else "- **Recorded synthetic objection:** No verified link was recorded for this revision.")
             md.append(f"- **Strategist’s change:** {revision['strategy_text']}")
             if revision.get("rationale"):
                 md.append(f"- **Rationale:** {revision['rationale']}")
             repeat = "Not repeated"
-            if revision["id"] == winner["id"] and confirmation:
-                repeat = "Passed against the original" if confirmation.get("confirmed") else "Did not pass against the original"
+            if revision["repeat"] is not None:
+                repeat = "Passed against the original" if revision["repeat"] else "Did not pass against the original"
             md.append(f"- **Repeat check:** {repeat}")
 
     md.extend([
