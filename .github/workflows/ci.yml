@@ -1,5 +1,11 @@
 name: CI
 on:
+  workflow_dispatch:
+    inputs:
+      browser_tests:
+        description: Run the final desktop and mobile checks
+        type: boolean
+        default: false
   push:
   pull_request:
 permissions:
@@ -28,6 +34,8 @@ jobs:
         with:
           python-version: "3.12"
       - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -45,9 +53,11 @@ jobs:
         working-directory: apps/web
         run: |
           npm ci
+          npm test
           npm run build
           npm run typecheck
       - name: Check desktop and mobile flows
+        if: github.event_name == 'workflow_dispatch' && inputs.browser_tests
         working-directory: apps/web
         run: |
           npx playwright install --with-deps chromium

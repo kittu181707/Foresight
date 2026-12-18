@@ -899,3 +899,87 @@ mark {
     font-size: 13px;
   }
 }
+.composer {
+  margin: 16px 0;
+  padding: 18px;
+  border-radius: 16px;
+  background: #edf5ee;
+  border: 1px solid #cee2d5;
+  display: grid;
+  gap: 14px;
+}
+.composer strong {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font: 700 16px var(--heading);
+}
+.composer small,
+.decisionLine span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.askLine {
+  display: flex;
+  gap: 10px;
+}
+.askLine input {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+}
+.decisionGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 14px;
+  margin: 16px 0;
+}
+.decisionCard {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.decisionCard .between {
+  padding: 14px 16px;
+  background: var(--ink);
+  color: white;
+}
+.decisionCard button {
+  color: white;
+  padding: 4px;
+}
+.decisionCard button[aria-pressed="true"] {
+  background: #d2f3af;
+  color: var(--ink);
+  border-radius: 6px;
+}
+.decisionLine {
+  display: grid;
+  padding: 16px;
+  gap: 4px;
+  border-top: 1px solid var(--line);
+}
+.decisionLine b {
+  font: 700 20px var(--heading);
+  letter-spacing: -0.03em;
+}
+.decisionLine meter {
+  width: 100%;
+  accent-color: var(--green);
+}
+.decisionLine .caution {
+  color: #934417;
+}
+@media (max-width: 540px) {
+  .askLine {
+    flex-direction: column;
+  }
+  .composer {
+    padding: 12px;
+  }
+  .composer .between {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+}

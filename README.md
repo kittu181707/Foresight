@@ -2,7 +2,7 @@
 
 When a launch underperforms, it can be difficult to tell whether people dislike the offer or simply missed an important detail. Teams need a consistent account of the original offer before they can compare changes to the price or the message.
 
-**Checkpoint 2 · Baselines and comparisons.** Foresight creates a browser-scoped project with a question, objective, sources and an editable baseline. Compare up to six alternative offers in a single currency, save versions and revisit the calculations. This branch starts a new application in the Market Mirror repository. The previous application remains in Git history and on the original main branch. No account, API key, sample project or cloud model is required for this checkpoint.
+**Checkpoint 3 · Adaptive OpenUI workspace.** Foresight creates a browser-scoped project with a question, objective, sources and an editable baseline. Compare up to six alternative offers in a single currency, save versions and revisit the calculations. This branch starts a new application in the Market Mirror repository. The previous application remains in Git history and on the original main branch. No account, API key, sample project or cloud model is required for this checkpoint.
 
 ## Run locally
 
@@ -58,7 +58,15 @@ The API calculates revenue and contribution separately using decimal arithmetic.
 | PDF | Text layer from up to 25 unlocked pages. For scans, upload an image. |
 | PNG, JPG, WebP | Local RapidOCR text extraction on images up to 20 megapixels |
 
-Files are limited to 16 MiB and each project supports 12 sources. Suggestions use literal text patterns, so review them against the underlying evidence. A citation confirms that the excerpt exists. It does not establish that the original source is correct. No simulation, model-generated layout, or market forecast runs at this checkpoint.
+Files are limited to 16 MiB and each project supports 12 sources. Suggestions use literal text patterns, so review them against the underlying evidence. A citation confirms that the excerpt exists. It does not establish that the original source is correct. Market simulation and demand forecasts remain outside this checkpoint.
+
+## Ask about a comparison
+
+Start Ollama, run `ollama list` and choose an installed chat model with structured output support. Set `FORESIGHT_MODEL` in `apps/web/.env.local` to its exact model tag and restart Next.js. Ollama defaults to `http://127.0.0.1:11434`. Set the server variable `OLLAMA_BASE_URL` to change the inference host. Only use a trusted host. The app never downloads a model automatically.
+
+Confirm your offer, enter the comparison inputs and ask a question with **Build view**. You can also choose a panel manually, pin one across questions, switch metrics or return to the full table. Edit the working copy to recalculate without another model request. The browser remembers the latest panel selection, pinned panel, metric and table preference per project and comparison version in local storage. A newly saved version has its own view preferences. Clear site storage to remove preferences.
+
+The Next.js route checks project access and revision before and after inference. Ollama receives the question, selected metric, previous panel names and the panel catalog. Financial values and evidence stay out of the prompt unless you type them in your question. The model selects up to three distinct panels. Zod validates the selection and Foresight compiles those names into a bounded OpenUI Lang program. The React renderer reads the same calculation results as the table. It cannot invoke external tools. Invalid selections get one retry. Unavailable inference or an incompatible saved view leaves the comparison table accessible.
 
 ## Checks
 
@@ -68,6 +76,12 @@ uv run ruff check foresight tests
 uv run pytest -q
 cd ../web
 npm run typecheck
+npm test
+```
+
+Run the final browser checks separately when ready.
+
+```sh
 npx playwright install chromium
 npm run test:e2e
 ```

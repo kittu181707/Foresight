@@ -1,3 +1,4 @@
+import Workspace from "./workspace";
 import { useEffect, useState } from "react";
 import { Plus, Save, X } from "lucide-react";
 import { date, request, type Project } from "./model";
@@ -390,21 +391,33 @@ export default function Compare({
           </button>
         ))}
       </div>
-      <div aria-live="polite">
-        {rows ? (
-          <Results
-            rows={rows}
-            inputs={selected?.inputs || params}
-            mode={mode}
-          />
-        ) : (
-          <p className="hint">
-            {!ready
-              ? "Enter currency, baseline sales and a price for each offer."
-              : preview?.error || "Calculating…"}
-          </p>
-        )}
-      </div>
+      <Workspace
+        key={p.id + "." + version}
+        project={p.id}
+        revision={p.revision}
+        version={version}
+        identity={key}
+        mode={mode}
+        choose={choose}
+        inputs={selected?.inputs || params}
+        rows={rows}
+      >
+        <div aria-live="polite">
+          {rows ? (
+            <Results
+              rows={rows}
+              inputs={selected?.inputs || params}
+              mode={mode}
+            />
+          ) : (
+            <p className="hint">
+              {!ready
+                ? "Enter currency, baseline sales and a price for each offer."
+                : preview?.error || "Calculating…"}
+            </p>
+          )}
+        </div>
+      </Workspace>
       {!selected && (
         <div className="controls between">
           <span className="hint">
