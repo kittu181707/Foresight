@@ -1,4 +1,5 @@
 "use client";
+import Market from "./market";
 import Compare from "./compare";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -191,6 +192,7 @@ export default function Studio({
             dirty={dirty}
           />
         )}
+        {locked && <Market key={p.id} project={p} />}
         {!locked && (
           <details className="editTitle">
             <summary>

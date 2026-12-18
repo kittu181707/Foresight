@@ -1,0 +1,235 @@
+"""Single-process durable queue for local market experiments."""
+
+import hashlib
+import logging
+import threading
+from queue import Queue
+from typing import Literal
+
+from fastapi import HTTPException, Request
+from sqlalchemy import JSON, Column, Integer, String, Table, select, update
+from sqlalchemy.exc import IntegrityError
+
+from . import market
+
+
+def job_table(metadata):
+    return Table(
+        "market_runs",
+        metadata,
+        Column("id", String(64), primary_key=True),
+        Column("project", String(40), index=True, nullable=False),
+        Column("state", String(16), nullable=False),
+        Column("created", String(50), nullable=False),
+        Column("revision", Integer, nullable=False),
+        Column("data", JSON, nullable=False),
+    )
+
+
+class Worker:
+    def __init__(self, engine, table):
+        self.engine = engine
+        self.table = table
+        self.queue = Queue()
+        self.stop = threading.Event()
+
+    def start(self):
+        with self.engine.begin() as conn:
+            conn.execute(
+                update(self.table)
+                .where(self.table.c.state.in_(["running", "queued"]))
+                .values(state="paused", revision=self.table.c.revision + 1)
+            )
+        self.thread = threading.Thread(target=self.loop, daemon=True)
+        self.thread.start()
+
+    def close(self):
+        self.stop.set()
+        self.queue.put(None)
+        self.thread.join(timeout=1)
+
+    def loop(self):
+        while not self.stop.is_set():
+            rid = self.queue.get()
+            if rid is None:
+                return
+            try:
+                self.work(rid)
+            except Exception:
+                logging.getLogger(__name__).exception("Market job interrupted")
+                with self.engine.begin() as conn:
+                    conn.execute(
+                        update(self.table)
+                        .where(
+                            self.table.c.id == rid, self.table.c.state.in_(["running", "queued"])
+                        )
+                        .values(state="paused", revision=self.table.c.revision + 1)
+                    )
+
+    def work(self, rid):
+        t = self.table
+        with self.engine.begin() as conn:
+            row = (
+                conn.execute(select(t).where(t.c.id == rid, t.c.state == "queued"))
+                .mappings()
+                .first()
+            )
+        if not row:
+            return
+        rev = row["revision"]
+        data = row["data"]
+
+        def checkpoint(state):
+            nonlocal rev
+            if self.stop.is_set():
+                return False
+            with self.engine.begin() as conn:
+                saved = conn.execute(
+                    update(t)
+                    .where(t.c.id == rid, t.c.revision == rev)
+                    .values(state=state, revision=rev + 1, data=data)
+                )
+            rev += 1
+            return bool(saved.rowcount)
+
+        for key in market.schedule(data):
+            if key in data["records"]:
+                continue
+            if key.count(".") == 3 and key.rsplit(".", 2)[0] not in data["records"]:
+                continue
+            while data["tries"].get(key, 0) < 2:
+                try:
+                    if market.model_info() != data["model"]:
+                        raise ValueError
+                except (ValueError, OSError, KeyError):
+                    data["notice"] = (
+                        "Local model unavailable or changed. Restore the frozen model to resume."
+                    )
+                    checkpoint("paused")
+                    return
+                data.pop("notice", None)
+                data["tries"][key] = data["tries"].get(key, 0) + 1
+                data["attempts"] += 1
+                if not checkpoint("running"):
+                    return
+                try:
+                    data["records"][key] = market.infer(data, key)
+                    data["errors"].pop(key, None)
+                except (ValueError, OSError, KeyError, TypeError):
+                    data["errors"][key] = "Invalid response or inference failure"
+                if not checkpoint("running"):
+                    return
+                if key in data["records"]:
+                    break
+        count = len(data["records"])
+        checkpoint("complete" if count == data["steps"] else "partial" if count else "failed")
+
+
+def install(app, worker, project, now):
+    t = worker.table
+    base = "/api/projects/{pid}/market"
+
+    def get(conn, pid, rid):
+        row = conn.execute(select(t).where(t.c.project == pid, t.c.id == rid)).mappings().first()
+        if not row:
+            raise HTTPException(404, "Run not found.")
+        return dict(row)
+
+    def view(row):
+        return {**row, "analysis": market.analyze(row["data"])}
+
+    @app.get(base)
+    def history(request: Request, pid: str):
+        with worker.engine.connect() as conn:
+            project(conn, request.state.owner, pid)
+            return [
+                dict(r)
+                for r in conn.execute(
+                    select(t.c.id, t.c.created, t.c.state)
+                    .where(t.c.project == pid)
+                    .order_by(t.c.created.desc())
+                ).mappings()
+            ]
+
+    @app.get(base + "/{rid}")
+    def replay(request: Request, pid: str, rid: str):
+        with worker.engine.connect() as conn:
+            project(conn, request.state.owner, pid)
+            return view(get(conn, pid, rid))
+
+    @app.post(base)
+    def preview(request: Request, pid: str, body: market.Design):
+        owner = request.state.owner
+        rid = hashlib.sha256((pid + body.nonce).encode()).hexdigest()
+        with worker.engine.connect() as conn:
+            doc = project(conn, owner, pid)
+        try:
+            data = market.freeze(doc, body)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except (OSError, KeyError) as exc:
+            raise HTTPException(503, "Start local Ollama before previewing.") from exc
+        try:
+            with worker.engine.begin() as conn:
+                if project(conn, owner, pid)["revision"] != body.revision:
+                    raise HTTPException(409, "Reload the project.")
+                conn.execute(
+                    t.insert().values(
+                        id=rid, project=pid, state="ready", created=now(), revision=1, data=data
+                    )
+                )
+        except IntegrityError:
+            pass
+        with worker.engine.connect() as conn:
+            row = get(conn, pid, rid)
+            if row["data"]["design"] != body.model_dump():
+                raise HTTPException(409, "Preview inputs changed.")
+            return view(row)
+
+    @app.post(base + "/{rid}/stress")
+    def sensitivity(request: Request, pid: str, rid: str, body: market.Stress):
+        with worker.engine.connect() as conn:
+            project(conn, request.state.owner, pid)
+            row = get(conn, pid, rid)
+        if row["state"] != "complete":
+            raise HTTPException(409, "Complete the run first.")
+        try:
+            return market.stress(row["data"], body)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    @app.post(base + "/{rid}/{action}")
+    def control(
+        request: Request,
+        pid: str,
+        rid: str,
+        action: Literal["approve", "cancel", "resume"],
+        revision: int,
+    ):
+        with worker.engine.begin() as conn:
+            doc = project(conn, request.state.owner, pid)
+            row = get(conn, pid, rid)
+            if (
+                row["state"]
+                not in {
+                    "approve": ["ready"],
+                    "cancel": ["queued", "running", "paused"],
+                    "resume": ["paused", "cancelled"],
+                }[action]
+            ):
+                return view(row)
+            if action != "cancel" and revision != row["revision"]:
+                raise HTTPException(409, "Refresh the run before continuing.")
+            if action == "approve" and doc["revision"] != row["data"]["design"]["revision"]:
+                raise HTTPException(409, "The project changed. Create a fresh preview.")
+            state = "cancelled" if action == "cancel" else "queued"
+            where = [t.c.id == rid, t.c.revision == row["revision"]]
+            if action == "cancel":
+                where = [t.c.id == rid, t.c.state.in_(["queued", "running", "paused"])]
+            changed = conn.execute(
+                update(t).where(*where).values(state=state, revision=t.c.revision + 1)
+            )
+            row = get(conn, pid, rid)
+        if changed.rowcount and state == "queued":
+            worker.queue.put(rid)
+        return view(row)

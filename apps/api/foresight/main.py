@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import JSON, Column, Integer, MetaData, String, Table, create_engine, select, update
 
+from . import jobs
 from .comparison import Comparison, calculate
 from .imports import LABELS, MAX_FILE, MAX_TEXT, candidates, normalize, read_file, webpage
 
@@ -27,6 +28,7 @@ projects = Table(
     Column("changed", String(50), nullable=False),
     Column("data", JSON, nullable=False),
 )
+runs = jobs.job_table(metadata)
 COOKIE = "foresight_workspace"
 Nonempty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=400)]
 
@@ -94,13 +96,19 @@ def create_app(database_url=None):
         url = url.replace("postgresql://", "postgresql+psycopg://", 1)
     engine = create_engine(url, pool_pre_ping=True)
 
+    worker = jobs.Worker(engine, runs)
+
     @asynccontextmanager
     async def lifespan(_):
         metadata.create_all(engine)
+        worker.start()
         yield
+        worker.close()
         engine.dispose()
 
     app = FastAPI(title="Foresight", lifespan=lifespan)
+
+    jobs.install(app, worker, project, now)
 
     @app.middleware("http")
     async def workspace(request: Request, call_next):
@@ -131,7 +139,14 @@ def create_app(database_url=None):
         return response
 
     @app.exception_handler(RequestValidationError)
-    async def invalid(_, exc):
+    async def invalid(request, exc):
+        if "/market" in request.url.path:
+            return JSONResponse(
+                {
+                    "detail": "Check offer, group names, profiles and weights. Weights must total 100%."
+                },
+                422,
+            )
         return JSONResponse(
             {
                 "detail": "Check required fields. Use 1–100,000 whole units and nonnegative amounts below 100 million with up to two decimals."
@@ -321,6 +336,7 @@ def create_app(database_url=None):
             )
             if not result.rowcount:
                 raise HTTPException(409, "Reload to review the latest version before deleting.")
+            conn.execute(runs.delete().where(runs.c.project == pid))
             return {"deleted": True}
 
     return app

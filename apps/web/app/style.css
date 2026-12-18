@@ -983,3 +983,81 @@ mark {
     gap: 10px;
   }
 }
+.market {
+  margin: 18px 0;
+  overflow-wrap: anywhere;
+}
+.market .between {
+  flex-wrap: wrap;
+}
+.market .between select {
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+}
+.market small {
+  color: var(--green);
+  letter-spacing: 0.05em;
+  font-weight: 650;
+}
+.market h2 {
+  margin: 5px 0;
+}
+.market h3 {
+  font-size: 16px;
+  margin-top: 20px;
+}
+.market p {
+  font-size: 14px;
+}
+.market textarea {
+  min-height: 76px;
+}
+.marketFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 14px;
+  margin: 14px 0;
+}
+.marketFields select {
+  width: 100%;
+}
+.marketGroup,
+.marketVerdict {
+  padding: 18px;
+  background: #eff6ef;
+  border-radius: 14px;
+  margin: 18px 0;
+}
+.marketGroup .marketFields {
+  margin-top: 0;
+}
+.market progress,
+.market meter {
+  display: block;
+  accent-color: var(--green);
+  width: 100%;
+  margin-top: 12px;
+}
+.market .explain {
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+.market summary {
+  font-weight: 650;
+  color: var(--green);
+  margin: 8px 0;
+}
+.marketProfile {
+  border: 1px solid var(--line);
+  padding: 12px 16px;
+  border-radius: 12px;
+  margin: 10px 0;
+}
+.marketProfile article {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.marketProfile p {
+  margin: 6px 0;
+}

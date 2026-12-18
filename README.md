@@ -2,7 +2,7 @@
 
 When a launch underperforms, it can be difficult to tell whether people dislike the offer or simply missed an important detail. Teams need a consistent account of the original offer before they can compare changes to the price or the message.
 
-**Checkpoint 3 · Adaptive OpenUI workspace.** Foresight creates a browser-scoped project with a question, objective, sources and an editable baseline. Compare up to six alternative offers in a single currency, save versions and revisit the calculations. This branch starts a new application in the Market Mirror repository. The previous application remains in Git history and on the original main branch. No account, API key, sample project or cloud model is required for this checkpoint.
+**Checkpoint 4 · Virtual market.** Foresight creates a browser-scoped project with a question, objective, sources and an editable baseline. Compare up to six alternative offers in a single currency, save versions and revisit the calculations. This branch starts a new application in the Market Mirror repository. The previous application remains in Git history and on the original main branch. No account, API key, sample project or cloud model is required for this checkpoint.
 
 ## Run locally
 
@@ -58,7 +58,7 @@ The API calculates revenue and contribution separately using decimal arithmetic.
 | PDF | Text layer from up to 25 unlocked pages. For scans, upload an image. |
 | PNG, JPG, WebP | Local RapidOCR text extraction on images up to 20 megapixels |
 
-Files are limited to 16 MiB and each project supports 12 sources. Suggestions use literal text patterns, so review them against the underlying evidence. A citation confirms that the excerpt exists. It does not establish that the original source is correct. Market simulation and demand forecasts remain outside this checkpoint.
+Files are limited to 16 MiB and each project supports 12 sources. Suggestions use literal text patterns, so review them against the underlying evidence. A citation confirms that the excerpt exists. It does not establish that the original source is correct. The virtual market produces hypothetical choices. It does not forecast demand.
 
 ## Ask about a comparison
 
@@ -67,6 +67,19 @@ Start Ollama, run `ollama list` and choose an installed chat model with structur
 Confirm your offer, enter the comparison inputs and ask a question with **Build view**. You can also choose a panel manually, pin one across questions, switch metrics or return to the full table. Edit the working copy to recalculate without another model request. The browser remembers the latest panel selection, pinned panel, metric and table preference per project and comparison version in local storage. A newly saved version has its own view preferences. Clear site storage to remove preferences.
 
 The Next.js route checks project access and revision before and after inference. Ollama receives the question, selected metric, previous panel names and the panel catalog. Financial values and evidence stay out of the prompt unless you type them in your question. The model selects up to three distinct panels. Zod validates the selection and Foresight compiles those names into a bounded OpenUI Lang program. The React renderer reads the same calculation results as the table. It cannot invoke external tools. Invalid selections get one retry. Unavailable inference or an incompatible saved view leaves the comparison table accessible.
+
+## Run a virtual market
+
+Start Ollama with a local chat model that supports JSON schemas. Set the API process environment variable `FORESIGHT_MODEL` to the exact installed tag from `ollama list` before starting uvicorn. Set it separately in the web environment for OpenUI. The market worker uses loopback port 11434 by default, configurable using `FORESIGHT_OLLAMA_PORT`. Use **one API process per database**. It runs one background worker with durable job records. No Redis or paid inference service is required.
+
+1. Confirm the facts and save a comparison. Select its version in **Virtual market**. Choose purchase interest alone or require each offer to match the baseline revenue or contribution within capacity.
+2. Write the public description once, omitting prices, internal figures and any identifying details. Check the description against the frozen offer. The only customer-facing difference between variants is price. Unit costs and capacity affect the financial checks.
+3. Enter one to four hypothetical groups. Give each a behavioral brief, one to eight profiles and an assumed percentage. Weights must total 100. Pick one to three trials. The step count equals profiles times one plus profiles times offers times trials. Up to 64 steps are allowed, with one retry per step and at most 128 inference calls. Review the inputs, model and call limit before approval.
+4. The worker generates profiles from the group brief and currency. It sends one profile, the shared text and one price per isolated decision. Every trial reuses the profiles and changes the random stream. A simulated customer may buy, defer, choose a competitor, decline or remain uncertain. The server resolves the chosen field to its exact passage. A purchase above the generated profile’s explicit maximum is rejected. Model explanations can still be wrong, so inspect the individual responses.
+5. Read the valid counts and exclusions. Within each trial, only profiles with a response for every offer count. Weighted buy share is the sum of group buy rates times group weights. Capped units limit raw matched purchase choices to known capacity. Missing coverage, ties, disagreement, insufficient profiles or trials, and a lack of distinct feasible alternatives withhold a recommendation. A consistent lead is a hypothesis for a human test. The results describe sensitivity to the model and assumptions.
+6. Reopen runs through the history selector. Replay recalculates from saved responses. Change weights or contribution costs under the sensitivity controls to test a different assumption without writing over the original. Start a new experiment to generate independent profiles.
+
+A run freezes its version, reviewed facts and source references, audience assumptions, local model digest, prompt version and a fresh random seed. The database stores generated profiles and decisions until project deletion. Reloading or closing a tab leaves the worker running. Cancelling stops further requests and discards any answer still in flight. A call already dispatched counts against the budget. Interrupted jobs pause at service restart. Resume after restoring the same model and prompt version. Fully exhausted steps remain missing. A new approved run is needed for a fresh budget.
 
 ## Checks
 
