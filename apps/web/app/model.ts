@@ -30,6 +30,7 @@ export type Project = Summary & {
   revision: number;
   facts: Partial<Record<Field, Fact>>;
   sources: Source[];
+  comparisons?: import("./compare").Snapshot[];
 };
 export async function request<T>(
   path: string,

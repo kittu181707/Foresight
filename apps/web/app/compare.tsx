@@ -1,0 +1,428 @@
+import { useEffect, useState } from "react";
+import { Plus, Save, X } from "lucide-react";
+import { date, request, type Project } from "./model";
+
+type Offer = { price: string; cost: string | null; capacity: number | null };
+type Inputs = {
+  currency: string;
+  units: number;
+  baseline: Offer;
+  variants: (Offer & { name: string })[];
+};
+type Metric = {
+  unit: string | null;
+  at_volume: string | null;
+  required: number | null;
+  floor: string | null;
+  status: string;
+  shortfall: string | null;
+};
+type Row = {
+  name: string;
+  changes: string[];
+  revenue: Metric;
+  contribution: Metric;
+};
+export type Snapshot = {
+  version: number;
+  created: string;
+  confirmed: string;
+  offer: string;
+  objective: string;
+  inputs: Inputs;
+  rows: Row[];
+};
+type Draft = { price: string; cost: string; capacity: string };
+type Mode = "revenue" | "contribution";
+
+const keys = ["price", "cost", "capacity"] as const;
+const labels = { price: "Unit price", cost: "Unit cost", capacity: "Capacity" };
+const num = (v: string | undefined) =>
+  v
+    ?.trim()
+    .match(
+      /^(?:[A-Z]{3}|[$€£₹¥])?\s*(\d+(?:\.\d{1,2})?)(?:\s*[A-Z]{3})?$/,
+    )?.[1] || "";
+const draft = (x: Offer): Draft => ({
+  price: x.price,
+  cost: x.cost ?? "",
+  capacity: x.capacity?.toString() ?? "",
+});
+function Results({
+  rows,
+  inputs,
+  mode,
+}: {
+  rows: Row[];
+  inputs: Inputs;
+  mode: Mode;
+}) {
+  const money = (x: string | null) =>
+    x === null ? "—" : inputs.currency + " " + x;
+  const offers = [inputs.baseline, ...inputs.variants];
+  const result = rows.map((r) => r[mode]);
+  const fmt = (v: number | null) => (v === null ? "—" : v.toLocaleString());
+  const lines: [string, string[]][] = [
+    ["Unit price", offers.map((v) => money(v.price))],
+    ["Unit cost", offers.map((v) => money(v.cost))],
+    ["Capacity", offers.map((v) => fmt(v.capacity))],
+    ["Per unit", result.map((r) => money(r.unit))],
+    [
+      "At " + fmt(inputs.units) + " units",
+      result.map((r) => money(r.at_volume)),
+    ],
+    ["Sales to match baseline", result.map((r) => fmt(r.required))],
+    ["Minimum price at capacity", result.map((r) => money(r.floor))],
+    ["Shortfall at capacity", result.map((r) => money(r.shortfall))],
+  ];
+  return (
+    <>
+      <div className="resultTable" tabIndex={0}>
+        <table>
+          <thead>
+            <tr>
+              <th>Metric</th>
+              {rows.map((r) => (
+                <th key={r.name}>
+                  {r.name}
+                  <small>
+                    {r.changes.length > 1 ? "Multiple changes · " : ""}
+                    {r.changes.join(", ")}
+                  </small>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map(([title, values]) => (
+              <tr key={title}>
+                <th>{title}</th>
+                {values.map((v, i) => (
+                  <td key={i}>{v}</td>
+                ))}
+              </tr>
+            ))}
+            <tr>
+              <th>Feasibility</th>
+              {result.map((m, i) => (
+                <td key={i}>
+                  <span
+                    className={
+                      m.status === "Within capacity" ? "good" : "caution"
+                    }
+                  >
+                    {m.status}
+                  </span>
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <details className="explain">
+        <summary>How these figures work</summary>
+        <p>
+          Revenue uses the unit price. Contribution subtracts variable unit cost
+          first. Fixed costs are assumed equal. The baseline target is its
+          per-unit amount multiplied by planned sales. Divide the target by each
+          alternative’s per-unit amount and round up to a whole sale.
+        </p>
+        <p>
+          The minimum price divides the target by capacity, adds unit cost for
+          contribution, then rounds up to two decimals. A dash means missing
+          inputs, a nonpositive target or an impossible volume. Capacity
+          measures feasibility only. Demand remains unknown.
+        </p>
+      </details>
+    </>
+  );
+}
+
+export default function Compare({
+  project: p,
+  update,
+  run,
+  dirty,
+  flag,
+}: {
+  project: Project;
+  update: (p: Project) => void;
+  run: (msg: string, fn: () => Promise<void>) => Promise<void>;
+  dirty: boolean;
+  flag: (value: boolean) => void;
+}) {
+  const history = p.comparisons || [];
+  const last = history.at(-1);
+  const saved = last?.confirmed === p.confirmed ? last.inputs : undefined;
+  const [base, changeBase] = useState<Draft>(
+    saved
+      ? draft(saved.baseline)
+      : {
+          price: num(p.facts.price?.value),
+          cost: num(p.facts.cost?.value),
+          capacity:
+            p.facts.capacity?.value.match(
+              /^(\d+)(?:\s+(?:seats|places|units|tickets))?$/i,
+            )?.[1] || "",
+        },
+  );
+  const [currency, curr] = useState(
+    saved?.currency || p.facts.currency?.value || "",
+  );
+  const [volume, qty] = useState(saved?.units.toString() || "");
+  const [options, setOptions] = useState(
+    saved
+      ? saved.variants.map((x) => ({ name: x.name, ...draft(x) }))
+      : [{ name: "", ...base }],
+  );
+  const [mode, choose] = useState<Mode>("contribution");
+  const [response, result] = useState<{
+    key: string;
+    rows?: Row[];
+    error?: string;
+  }>();
+  const [locked, lock] = useState(false);
+  const [version, inspect] = useState(0);
+  const selected = history.find((v) => v.version === version);
+  const endpoint = "/" + p.id + "/compare";
+  function offer(item: Draft): Offer {
+    return {
+      price: item.price,
+      cost: item.cost || null,
+      capacity: item.capacity ? Number(item.capacity) : null,
+    };
+  }
+  const params = {
+    revision: p.revision,
+    currency: currency.trim(),
+    units: Number(volume),
+    baseline: offer(base),
+    variants: options.map(({ name, ...v }, i) => ({
+      name: name.trim() || "Variant " + (i + 1),
+      ...offer(v),
+    })),
+  };
+  const key = JSON.stringify(params);
+  const ready =
+    currency.trim() && volume && base.price && options.every((v) => v.price);
+  useEffect(() => {
+    if (!ready || version) return;
+    let active = true;
+    const t = setTimeout(
+      () =>
+        request<Row[]>(endpoint, "POST", JSON.parse(key)).then(
+          (rows) => {
+            if (active) result({ key, rows });
+          },
+          (e) => {
+            if (active) result({ key, error: e.message });
+          },
+        ),
+      240,
+    );
+    return () => {
+      active = false;
+      clearTimeout(t);
+    };
+  }, [key, endpoint, ready, version]);
+  const preview = response?.key === key ? response : undefined;
+  const rows = selected?.rows ?? (ready ? preview?.rows : undefined);
+  function modify(i: number, changes: Partial<Draft> & { name?: string }) {
+    flag(true);
+    if (i === 0) changeBase({ ...base, ...changes });
+    else
+      setOptions(
+        options.map((v, n) => (n === i - 1 ? { ...v, ...changes } : v)),
+      );
+  }
+  function save() {
+    void run("Saving comparison", async () => {
+      const next = await request<Project>(
+        endpoint + "?save=true",
+        "POST",
+        params,
+      );
+      update(next);
+      inspect(next.comparisons!.at(-1)!.version);
+    });
+  }
+  return (
+    <section className="card panel compare">
+      <div className="between">
+        <h2>Compare offers</h2>
+        <select
+          aria-label="Comparison history"
+          value={version}
+          onChange={(e) => inspect(Number(e.target.value))}
+        >
+          <option value={0}>Working copy</option>
+          {[...history].reverse().map((v) => (
+            <option key={v.version} value={v.version}>
+              Version {v.version} · {date(v.created)}
+            </option>
+          ))}
+        </select>
+      </div>
+      {selected ? (
+        <div className="snapshot">
+          <b>
+            {selected.confirmed !== p.confirmed
+              ? "Earlier baseline · "
+              : "Saved · "}
+            {selected.offer}
+          </b>
+          <p>{selected.objective}</p>
+          <button className="secondary" onClick={() => inspect(0)}>
+            Return to working copy
+          </button>
+        </div>
+      ) : (
+        <>
+          <p className="hint">
+            Review the numbers from your confirmed offer. Edits here are
+            planning assumptions for one sales period. Changes never alter the
+            source facts.
+          </p>
+          <fieldset disabled={locked}>
+            <div className="planInputs">
+              <label>
+                Currency
+                <input
+                  value={currency}
+                  maxLength={12}
+                  onChange={(e) => {
+                    curr(e.target.value);
+                    flag(true);
+                  }}
+                />
+              </label>
+              <label>
+                Baseline sales
+                <input
+                  type="number"
+                  min={1}
+                  value={volume}
+                  onChange={(e) => {
+                    qty(e.target.value);
+                    flag(true);
+                  }}
+                />
+              </label>
+              <span>
+                Enter quantities in whole units and money in the same currency.
+                Leave unknown costs or limits empty.
+              </span>
+            </div>
+          </fieldset>
+          {[{ ...base, name: "Baseline" }, ...options].map((v, i) => (
+            <div className="variant" key={i}>
+              {i === 0 ? (
+                <strong>Baseline</strong>
+              ) : (
+                <label>
+                  Variant {i}
+                  <input
+                    maxLength={64}
+                    placeholder="Optional name"
+                    value={v.name}
+                    onChange={(e) => modify(i, { name: e.target.value })}
+                  />
+                </label>
+              )}
+              {keys.map((k) => (
+                <label key={k}>
+                  {labels[k]}
+                  <input
+                    disabled={!i && locked}
+                    aria-label={
+                      (i ? "Variant " + i : "Baseline") + " " + labels[k]
+                    }
+                    type="number"
+                    min={k === "capacity" ? 1 : 0}
+                    step={k === "capacity" ? 1 : 0.01}
+                    placeholder={k === "price" ? "Required" : "Unknown"}
+                    value={v[k]}
+                    onChange={(e) => modify(i, { [k]: e.target.value })}
+                  />
+                </label>
+              ))}
+              {i > 0 && options.length > 1 && (
+                <button
+                  aria-label={"Remove variant " + i}
+                  onClick={() => {
+                    flag(true);
+                    setOptions(options.filter((_, n) => n !== i - 1));
+                  }}
+                >
+                  <X />
+                </button>
+              )}
+            </div>
+          ))}
+          <div className="between variantActions">
+            <button aria-pressed={locked} onClick={() => lock(!locked)}>
+              {locked ? "Unlock baseline" : "Lock baseline"}
+            </button>
+            <button
+              disabled={options.length >= 6}
+              onClick={() => {
+                flag(true);
+                setOptions([...options, { name: "", ...base }]);
+              }}
+            >
+              <Plus /> Duplicate baseline
+            </button>
+            <button
+              onClick={() => {
+                flag(true);
+                setOptions([{ name: "", ...base }, ...options.slice(1)]);
+              }}
+            >
+              Copy baseline to variant 1
+            </button>
+          </div>
+        </>
+      )}
+      <div className="tabs">
+        {(["contribution", "revenue"] as const).map((k) => (
+          <button key={k} aria-pressed={mode === k} onClick={() => choose(k)}>
+            {k === "revenue" ? "Revenue" : "Contribution"}
+          </button>
+        ))}
+      </div>
+      <div aria-live="polite">
+        {rows ? (
+          <Results
+            rows={rows}
+            inputs={selected?.inputs || params}
+            mode={mode}
+          />
+        ) : (
+          <p className="hint">
+            {!ready
+              ? "Enter currency, baseline sales and a price for each offer."
+              : preview?.error || "Calculating…"}
+          </p>
+        )}
+      </div>
+      {!selected && (
+        <div className="controls between">
+          <span className="hint">
+            {rows?.slice(1).some((r) => !r.changes.length)
+              ? "Change at least one field in each variant."
+              : "Saving confirms these inputs as a new version."}
+          </span>
+          <button
+            className="primary"
+            disabled={
+              !dirty || !rows || rows.slice(1).some((r) => !r.changes.length)
+            }
+            onClick={save}
+          >
+            <Save /> Save comparison
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}

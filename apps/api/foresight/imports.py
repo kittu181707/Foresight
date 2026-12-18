@@ -4,7 +4,6 @@ import io
 import ipaddress
 import re
 import socket
-import tempfile
 import time
 from functools import lru_cache
 from pathlib import Path
@@ -148,38 +147,6 @@ def ocr(frame):
     return "\n".join(row[1] for row in (words or []))
 
 
-def video(data, extension):
-    import cv2
-
-    if (extension == ".mp4" and data[4:8] != b"ftyp") or (
-        extension == ".webm" and not data.startswith(bytes.fromhex("1a45dfa3"))
-    ):
-        raise ValueError("This file does not match its video format.")
-    with tempfile.TemporaryDirectory() as d:
-        path = Path(d) / ("source" + extension)
-        path.write_bytes(data)
-        capture = cv2.VideoCapture(str(path), cv2.CAP_FFMPEG)
-        parts = []
-        try:
-            fps = capture.get(cv2.CAP_PROP_FPS)
-            count = int(capture.get(cv2.CAP_PROP_FRAME_COUNT))
-            if not capture.isOpened() or fps <= 0 or count < 1 or count / fps > 90:
-                raise ValueError("Use a readable MP4 or WebM up to 90 seconds.")
-            if (
-                capture.get(cv2.CAP_PROP_FRAME_WIDTH) * capture.get(cv2.CAP_PROP_FRAME_HEIGHT)
-                > 4096 * 2160
-            ):
-                raise ValueError("Video resolution exceeds 4K.")
-            for index in sorted({round((count - 1) * i / 7) for i in range(8)}):
-                capture.set(cv2.CAP_PROP_POS_FRAMES, index)
-                ok, frame = capture.read()
-                if ok:
-                    parts.append((f"Frame at {index / fps:.2f}s", ocr(frame)))
-        finally:
-            capture.release()
-        return parts
-
-
 def read_file(name, data):
     ext = Path(name).suffix.lower()
     if not data or len(data) > MAX_FILE:
@@ -206,9 +173,7 @@ def read_file(name, data):
                     raise ValueError("Use an image under 20 megapixels.")
                 image = ImageOps.exif_transpose(im).convert("RGB")
                 return [("Image · OCR", ocr(np.asarray(image)[:, :, ::-1].copy()))]
-        if ext in (".mp4", ".webm"):
-            return video(data, ext)
-    raise ValueError("Use PDF, TXT, MD, CSV, JPG, PNG, WebP, MP4 or WebM.")
+    raise ValueError("Use PDF, TXT, MD, CSV, JPG, PNG or WebP.")
 
 
 def normalize(parts):

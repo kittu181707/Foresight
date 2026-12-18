@@ -1,4 +1,5 @@
 "use client";
+import Compare from "./compare";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
@@ -181,6 +182,15 @@ export default function Studio({
         <p>{o}</p>
       </div>
       <fieldset disabled={busy}>
+        {locked && (
+          <Compare
+            project={p}
+            update={update}
+            run={run}
+            flag={flag}
+            dirty={dirty}
+          />
+        )}
         {!locked && (
           <details className="editTitle">
             <summary>
@@ -256,7 +266,7 @@ export default function Studio({
                     key={revision}
                     type="file"
                     aria-label="Source file"
-                    accept=".txt,.csv,.md,.pdf,.png,.jpg,.jpeg,.webp,.mp4,.webm"
+                    accept=".txt,.csv,.md,.pdf,.png,.jpg,.jpeg,.webp"
                     onChange={(e) => pick(e.target.files?.[0] || null)}
                   />
                 )}
@@ -265,7 +275,7 @@ export default function Studio({
                     [
                       "Label details like price or audience to get suggestions. You can also select any excerpt.",
                       "Public HTML and text pages only. Pages that require sign-in or scripts may have missing text.",
-                      "Up to 16 MiB. Text PDFs (25 pages), TXT, MD, CSV, images or MP4/WebM (90s). Video samples up to eight frames for text only.",
+                      "Up to 16 MiB. Text PDFs (25 pages), TXT, MD, CSV, PNG, JPEG or WebP images.",
                     ][mode]
                   }
                 </div>
@@ -497,7 +507,12 @@ export default function Studio({
                   <span className="meta">Saved {date(p.confirmed!)}</span>
                   <button
                     className="secondary"
-                    onClick={() => setEditing(true)}
+                    onClick={() => {
+                      if (!dirty || confirm("Discard comparison edits?")) {
+                        flag(false);
+                        setEditing(true);
+                      }
+                    }}
                   >
                     <Pencil /> Edit baseline
                   </button>

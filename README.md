@@ -2,7 +2,7 @@
 
 When a launch underperforms, it can be difficult to tell whether people dislike the offer or simply missed an important detail. Teams need a consistent account of the original offer before they can compare changes to the price or the message.
 
-**Checkpoint 1 · Decision and evidence.** Foresight creates a browser-scoped project with a question, objective, sources and an editable baseline. This branch starts a new application in the Market Mirror repository. The previous application remains in Git history and on the original main branch. No account, API key, sample project or cloud model is required for this checkpoint.
+**Checkpoint 2 · Baselines and comparisons.** Foresight creates a browser-scoped project with a question, objective, sources and an editable baseline. Compare up to six alternative offers in a single currency, save versions and revisit the calculations. This branch starts a new application in the Market Mirror repository. The previous application remains in Git history and on the original main branch. No account, API key, sample project or cloud model is required for this checkpoint.
 
 ## Run locally
 
@@ -41,6 +41,14 @@ Open [Foresight](http://127.0.0.1:3173) and keep using the same browser profile 
 4. Edit any value manually to mark it as an assumption. Missing values stay unknown. Save a draft or confirm the baseline once you have described the offer.
 5. Reopen the project, inspect the citations or revise it. A stale tab cannot overwrite a newer revision. Removing a source also removes its linked facts.
 
+## Compare offers
+
+After confirming an offer, review the numeric inputs and set the currency and planned baseline sales for a common period. Numeric source fields can prefill the form. Check the units and currency yourself. Use **Copy baseline to variant 1** after filling in the baseline, then vary one input. Lock the baseline to avoid accidental changes. Add alternatives with **Duplicate baseline**. Multiple changes are labeled.
+
+The API calculates revenue and contribution separately using decimal arithmetic. For a positive target it divides the baseline amount by the alternative's per-unit amount and rounds up to whole sales. The price floor at capacity rounds up to two decimals. Fixed costs are held equal. Missing costs leave contribution comparisons unavailable. Enter zero explicitly for zero cost. Capacity is optional. Unknown demand stays unknown.
+
+**Save comparison** confirms the working inputs as a numbered, read-only version. Retrieve earlier versions from the comparison selector, even after reconfirming new evidence. Each version preserves the offer, objective, confirmed date, input amounts and computed rows. Historical versions retain this information even if a source is later removed. Delete the project to remove all its versions. Assumptions edited in the calculator never overwrite cited source facts.
+
 ## Supported evidence
 
 | Input | Scope |
@@ -49,7 +57,6 @@ Open [Foresight](http://127.0.0.1:3173) and keep using the same browser profile 
 | Public URL | Static HTML or plain text up to 2 MiB. Sign-in pages, script-rendered content and sites that block readers may require a pasted excerpt. |
 | PDF | Text layer from up to 25 unlocked pages. For scans, upload an image. |
 | PNG, JPG, WebP | Local RapidOCR text extraction on images up to 20 megapixels |
-| MP4, WebM | Up to 90 seconds and 4K. Read visible text from up to eight timestamped frames. Audio transcription and editing are outside checkpoint 1. |
 
 Files are limited to 16 MiB and each project supports 12 sources. Suggestions use literal text patterns, so review them against the underlying evidence. A citation confirms that the excerpt exists. It does not establish that the original source is correct. No simulation, model-generated layout, or market forecast runs at this checkpoint.
 

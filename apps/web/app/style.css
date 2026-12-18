@@ -777,3 +777,125 @@ mark {
   color: #865431;
   margin-bottom: 9px;
 }
+.compare {
+  margin-bottom: 24px;
+}
+.compare > .between {
+  flex-wrap: wrap;
+}
+.compare select {
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  font-size: 13px;
+}
+.planInputs,
+.variant {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) 24px;
+  gap: 15px;
+  align-items: end;
+  padding: 15px 0;
+  border-bottom: 1px solid var(--line);
+}
+.planInputs span {
+  grid-column: 3/5;
+  color: var(--muted);
+  font-size: 13px;
+}
+.variant strong,
+.variant > button {
+  align-self: center;
+}
+.variantActions {
+  margin: 18px 0 22px;
+  flex-wrap: wrap;
+}
+.variantActions button {
+  color: var(--green);
+}
+.compare .tabs {
+  max-width: 385px;
+}
+.resultTable {
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+}
+.resultTable table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 14px;
+}
+.resultTable th,
+.resultTable td {
+  text-align: right;
+  padding: 12px 18px;
+  min-width: 165px;
+  overflow-wrap: anywhere;
+}
+.resultTable th:first-child {
+  text-align: left;
+  background: #f6f8f5;
+  min-width: 175px;
+}
+.resultTable thead,
+.resultTable thead th:first-child {
+  color: white;
+  background: #133f35;
+}
+.resultTable small {
+  display: block;
+  font-weight: 400;
+  color: #ceecdd;
+}
+.resultTable tbody tr + tr {
+  border-top: 1px solid var(--line);
+}
+.good {
+  color: #166240;
+}
+.caution {
+  color: #96521c;
+}
+.explain {
+  margin-top: 18px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.explain p {
+  margin: 10px 0;
+}
+.snapshot {
+  padding: 16px 0;
+  overflow-wrap: anywhere;
+}
+.snapshot p {
+  margin-bottom: 10px;
+}
+@media (max-width: 700px) {
+  .planInputs,
+  .variant {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .planInputs span {
+    grid-column: 1/-1;
+  }
+  .resultTable th,
+  .resultTable td {
+    min-width: 112px;
+    padding: 10px;
+    font-size: 13px;
+  }
+  .resultTable th:first-child {
+    min-width: 104px;
+    position: sticky;
+    left: 0;
+  }
+  .compare select {
+    margin: 4px 0;
+  }
+  .variantActions button {
+    font-size: 13px;
+  }
+}

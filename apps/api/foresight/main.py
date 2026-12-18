@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import JSON, Column, Integer, MetaData, String, Table, create_engine, select, update
 
+from .comparison import Comparison, calculate
 from .imports import LABELS, MAX_FILE, MAX_TEXT, candidates, normalize, read_file, webpage
 
 metadata = MetaData()
@@ -132,7 +133,10 @@ def create_app(database_url=None):
     @app.exception_handler(RequestValidationError)
     async def invalid(_, exc):
         return JSONResponse(
-            {"detail": "Check all required fields. Each entry must be at most 400 characters."}, 422
+            {
+                "detail": "Check required fields. Use 1–100,000 whole units and nonnegative amounts below 100 million with up to two decimals."
+            },
+            422,
         )
 
     @app.get("/api/health")
@@ -274,6 +278,35 @@ def create_app(database_url=None):
             doc["facts"] = {k: v for k, v in doc["facts"].items() if v.get("source") != sid}
             doc["confirmed"] = None
             return store(conn, owner, doc, revision)
+
+    @app.post("/api/projects/{pid}/compare")
+    def compare(request: Request, pid: str, body: Comparison, save: bool = False):
+        owner = request.state.owner
+        with engine.begin() as conn:
+            doc = project(conn, owner, pid)
+            if doc["revision"] != body.revision or not doc["confirmed"]:
+                raise HTTPException(409, "Reload and confirm the latest baseline first.")
+            try:
+                rows = calculate(body)
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
+            if not save:
+                return rows
+            if any(not row["changes"] for row in rows[1:]):
+                raise HTTPException(422, "Change at least one value in each variant before saving.")
+            history = doc.setdefault("comparisons", [])
+            history.append(
+                {
+                    "version": len(history) + 1,
+                    "created": now(),
+                    "confirmed": doc["confirmed"],
+                    "offer": doc["facts"]["offer"]["value"],
+                    "objective": doc["objective"],
+                    "inputs": body.model_dump(),
+                    "rows": rows,
+                }
+            )
+            return store(conn, owner, doc, body.revision)
 
     @app.delete("/api/projects/{pid}")
     def remove(request: Request, pid: str, revision: int):

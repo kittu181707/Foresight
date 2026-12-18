@@ -90,23 +90,78 @@ test("blocked public source falls back to a user file", async ({ page }) => {
   await click("URL");
   await page.getByLabel("Public URL").fill("http://127.0.0.1/");
   await click("Add source");
-  await expect(page.getByRole("alert").filter({hasText:"accessible"})).toContainText("publicly accessible");
+  await expect(
+    page.getByRole("alert").filter({ hasText: "accessible" }),
+  ).toContainText("publicly accessible");
   await click("Clear pending inputs");
   await click("File");
   const word = randomUUID();
-  await page
-    .getByLabel("Source file")
-    .setInputFiles({
-      name: "offer.md",
-      mimeType: "text/markdown",
-      buffer: Buffer.from("Product: " + word),
-    });
+  await page.getByLabel("Source file").setInputFiles({
+    name: "offer.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from("Product: " + word),
+  });
   await click("Add source");
   await page.getByTitle(word, { exact: true }).click();
   await click("Confirm baseline");
   await expect(
     page.getByRole("heading", { name: "Confirmed baseline" }),
   ).toBeVisible();
+  page.on("dialog", (d) => d.accept());
+  await click("Delete project");
+  await expect(
+    page.getByText("Your saved projects will appear here."),
+  ).toBeVisible();
+});
+
+test("price comparison with two persistent versions", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  await page
+    .getByLabel("What are you deciding?")
+    .fill("Evaluate " + randomUUID());
+  await page.getByLabel("What does success look like?").fill("Cover costs");
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await click("Create project");
+  await page
+    .getByLabel("Product or offer", { exact: true })
+    .fill("Studio rental");
+  await click("Confirm baseline");
+  const fill = (name: string, v: string) =>
+    page.getByLabel(name, { exact: true }).fill(v);
+  await fill("Currency", "INR");
+  await fill("Baseline sales", "80");
+  await fill("Baseline Unit price", "499");
+  await fill("Baseline Unit cost", "199");
+  await fill("Baseline Capacity", "100");
+  await click("Lock baseline");
+  await click("Copy baseline to variant 1");
+  await fill("Variant 1 Unit price", "399");
+  await expect(page.getByText("Exceeds capacity")).toBeVisible();
+  await expect(page.getByText("120", { exact: true })).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    )
+    .toBe(true);
+  await page.screenshot({
+    path: info.outputPath("compare.png"),
+    fullPage: true,
+  });
+  await click("Save comparison");
+  await click("Return to working copy");
+  await click("Unlock baseline");
+  await fill("Baseline sales", "60");
+  await expect(page.getByText("90", { exact: true })).toBeVisible();
+  await click("Save comparison");
+  await expect(page.getByText("Return to working copy")).toBeVisible();
+  await page.reload();
+  await page.getByLabel("Comparison history").selectOption("1");
+  await expect(page.getByText("120", { exact: true })).toBeVisible();
+  await click("Revenue");
+  await expect(page.getByText("101", { exact: true })).toBeVisible();
   page.on("dialog", (d) => d.accept());
   await click("Delete project");
   await expect(
