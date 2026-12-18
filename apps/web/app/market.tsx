@@ -1,3 +1,4 @@
+import Reality from "./reality";
 import { useEffect, useState, useRef } from "react";
 import { UsersRound, Plus, Play, RotateCcw } from "lucide-react";
 import { request, date, type Project } from "./model";
@@ -729,7 +730,16 @@ export default function Market({ project: p }: { project: Project }) {
               <>
                 <Results a={run.analysis} s={current} />
                 <Responses run={run} />
-                {run.state === "complete" && <Stress run={run} path={path} />}
+                {run.state === "complete" && (
+                  <>
+                    <Stress run={run} path={path} />
+                    <Reality
+                      key={run.id}
+                      path={path + "/" + run.id + "/checks"}
+                      arms={current.rows.length}
+                    />
+                  </>
+                )}
               </>
             )}
           </div>

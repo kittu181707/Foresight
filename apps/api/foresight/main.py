@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import JSON, Column, Integer, MetaData, String, Table, create_engine, select, update
 
-from . import jobs
+from . import jobs, reality
 from .comparison import Comparison, calculate
 from .imports import LABELS, MAX_FILE, MAX_TEXT, candidates, normalize, read_file, webpage
 
@@ -29,6 +29,7 @@ projects = Table(
     Column("data", JSON, nullable=False),
 )
 runs = jobs.job_table(metadata)
+checks = reality.table(metadata)
 COOKIE = "foresight_workspace"
 Nonempty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=400)]
 
@@ -108,6 +109,8 @@ def create_app(database_url=None):
 
     app = FastAPI(title="Foresight", lifespan=lifespan)
 
+    # Match the fixed checks path before the variable market action route.
+    reality.install(app, engine, checks, runs, project, now, identifier)
     jobs.install(app, worker, project, now)
 
     @app.middleware("http")
@@ -140,6 +143,8 @@ def create_app(database_url=None):
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request, exc):
+        if "/checks" in request.url.path or "/blind/" in request.url.path:
+            return JSONResponse({"detail": "Check the required fields, dates and limits."}, 422)
         if "/market" in request.url.path:
             return JSONResponse(
                 {
@@ -336,6 +341,7 @@ def create_app(database_url=None):
             )
             if not result.rowcount:
                 raise HTTPException(409, "Reload to review the latest version before deleting.")
+            conn.execute(checks.delete().where(checks.c.project == pid))
             conn.execute(runs.delete().where(runs.c.project == pid))
             return {"deleted": True}
 

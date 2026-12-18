@@ -2,7 +2,7 @@
 
 When a launch underperforms, it can be difficult to tell whether people dislike the offer or simply missed an important detail. Teams need a consistent account of the original offer before they can compare changes to the price or the message.
 
-**Checkpoint 4 · Virtual market.** Foresight creates a browser-scoped project with a question, objective, sources and an editable baseline. Compare up to six alternative offers in a single currency, save versions and revisit the calculations. This branch starts a new application in the Market Mirror repository. The previous application remains in Git history and on the original main branch. No account, API key, sample project or cloud model is required for this checkpoint.
+**Checkpoint 5 · Reality check.** Foresight creates a browser-scoped project with a question, objective, sources and an editable baseline. Compare up to six alternative offers in a single currency, save versions and revisit the calculations. This branch starts a new application in the Market Mirror repository. The previous application remains in Git history and on the original main branch. No account, API key, sample project or cloud model is required for this checkpoint.
 
 ## Run locally
 
@@ -80,6 +80,18 @@ Start Ollama with a local chat model that supports JSON schemas. Set the API pro
 6. Reopen runs through the history selector. Replay recalculates from saved responses. Change weights or contribution costs under the sensitivity controls to test a different assumption without writing over the original. Start a new experiment to generate independent profiles.
 
 A run freezes its version, reviewed facts and source references, audience assumptions, local model digest, prompt version and a fresh random seed. The database stores generated profiles and decisions until project deletion. Reloading or closing a tab leaves the worker running. Cancelling stops further requests and discards any answer still in flight. A call already dispatched counts against the budget. Interrupted jobs pause at service restart. Resume after restoring the same model and prompt version. Fully exhausted steps remain missing. A new approved run is needed for a fresh budget.
+
+## Check a prediction against independent evidence
+
+Open a completed virtual market run and use **Reality check**. Choose eligibility, a response target, a minimum difference in percentage points and an expiry window. Declare whether you will recruit a comparable population. Each freeze captures the offer, model, assumptions and mean simulated buy share before any new answers or count imports. Freeze another check to change the protocol. A historical cutoff is a self-reported boundary for imported periods. The system cannot verify what the model or organizer already knew.
+
+**Blind survey.** Opening the survey creates a revocable link. Share it only with eligible participants. A localhost link works only on the host machine. External participation requires a reachable HTTPS deployment with the API proxied on the same origin and secure cookies enabled. The invitation token travels in the URL fragment and a request header. Keep links private. The form discloses eligibility before consent and shows one assigned description and price afterward. It hides the simulation, other offers and private economics.
+
+Assignment randomly selects among the least-filled offers and stays fixed per browser cookie. One assignment consumes one place. A different browser or cleared cookie can produce a second assignment. This is suitable for a limited study with trusted participants. Use verified participant recruitment and rate limits for public research. The organizer can read submitted comments. Avoid collecting identifying details. Deleting the project deletes checks, assignments and responses.
+
+**Scoring.** Refresh the check to retrieve responses. Only buy choices count as positive. Missing responses are reported separately. The target counts completed responses. Unfilled or abandoned places can leave a check inconclusive. Rate gaps are shown only for audiences the organizer declares comparable. The report compares mean absolute error with a simple forecast that assigns the simulated baseline rate to every offer. The lead rule uses the chosen minimum difference and non-overlapping 95% Wilson intervals as a conservative descriptive screen. It does not correct selection bias, verify representativeness or measure sales.
+
+**Observed behavior.** Import a UTF-8 CSV with header `variant_id,exposures,events`. Use the numeric IDs from the table, one row per offer, one eligible exposure per person and at most one event per exposure. Record the source, completed date range and whether events are signups or purchases. Imports are append-only, capped at 32 KiB per file and 30 sets per check. These rates remain separate from stated willingness to buy. The downloadable text brief includes assumptions, outcomes, comparison limits and scoring rules. It omits the invitation token and individual comments.
 
 ## Checks
 

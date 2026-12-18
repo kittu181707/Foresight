@@ -1061,3 +1061,60 @@ mark {
 .marketProfile p {
   margin: 6px 0;
 }
+.reality {
+  border-top: 1px solid var(--line);
+  margin-top: 22px;
+  padding-top: 26px;
+}
+.reality .attest {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.reality .attest input {
+  width: 18px;
+  height: 18px;
+  margin: 2px 0;
+  flex-shrink: 0;
+  accent-color: var(--green);
+}
+.respond {
+  max-width: 660px;
+  margin: 5vh auto;
+  overflow-wrap: anywhere;
+}
+.respond small {
+  color: var(--green);
+  letter-spacing: 0.1em;
+  font-weight: 650;
+}
+.respond h1 {
+  font-size: clamp(26px, 5vw, 38px);
+  margin: 0 0 24px;
+}
+.respond .panel {
+  margin-top: 18px;
+}
+.respond label,
+.reality label {
+  margin: 12px 0;
+}
+.respond blockquote,
+.reality blockquote {
+  background: #eff6ef;
+  padding: 18px;
+  border-left: 3px solid var(--green);
+  margin: 16px 0;
+  border-radius: 0 10px 10px 0;
+  white-space: pre-wrap;
+}
+.respond blockquote h2 {
+  margin: 10px 0 0;
+}
+.reality .marketFields label {
+  margin: 0;
+}
+.reality .resultTable th,
+.reality .resultTable td {
+  white-space: nowrap;
+}
