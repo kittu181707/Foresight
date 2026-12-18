@@ -1118,3 +1118,64 @@ mark {
 .reality .resultTable td {
   white-space: nowrap;
 }
+.lab .labRefs {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.lab .labRefs button {
+  font-size: 13px;
+  color: var(--green);
+  text-decoration: underline;
+}
+.lab .labNote {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  margin: 8px 0;
+  min-width: 0;
+  background: white;
+  overflow-wrap: anywhere;
+}
+.lab .labNote summary {
+  margin: 0;
+}
+.lab .labNote a {
+  color: var(--green);
+}
+.lab .agentFindings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.lab .agentFindings article {
+  background: #f4f8f3;
+  border: 0;
+  margin: 0;
+}
+.lab .agentFindings article:last-child {
+  grid-column: 1/-1;
+  border-left: 4px solid var(--green);
+}
+.lab .resultTable td,
+.lab .resultTable th {
+  white-space: normal;
+  min-width: 124px;
+}
+.lab pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.lab input[type="range"] {
+  accent-color: var(--green);
+  padding: 0;
+}
+.lab .marketFields label {
+  min-width: 0;
+}
+.lab h2 svg {
+  vertical-align: middle;
+}

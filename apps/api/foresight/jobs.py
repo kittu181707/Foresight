@@ -13,9 +13,9 @@ from sqlalchemy.exc import IntegrityError
 from . import market
 
 
-def job_table(metadata):
+def job_table(metadata, name="market_runs"):
     return Table(
-        "market_runs",
+        name,
         metadata,
         Column("id", String(64), primary_key=True),
         Column("project", String(40), index=True, nullable=False),
@@ -92,6 +92,9 @@ class Worker:
             rev += 1
             return bool(saved.rowcount)
 
+        self.execute(data, checkpoint)
+
+    def execute(self, data, checkpoint):
         for key in market.schedule(data):
             if key in data["records"]:
                 continue

@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import JSON, Column, Integer, MetaData, String, Table, create_engine, select, update
 
-from . import jobs, reality
+from . import jobs, lab, reality
 from .comparison import Comparison, calculate
 from .imports import LABELS, MAX_FILE, MAX_TEXT, candidates, normalize, read_file, webpage
 
@@ -30,6 +30,7 @@ projects = Table(
 )
 runs = jobs.job_table(metadata)
 checks = reality.table(metadata)
+labs = jobs.job_table(metadata, "market_labs")
 COOKIE = "foresight_workspace"
 Nonempty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=400)]
 
@@ -98,19 +99,23 @@ def create_app(database_url=None):
     engine = create_engine(url, pool_pre_ping=True)
 
     worker = jobs.Worker(engine, runs)
+    researcher = lab.Worker(engine, labs)
 
     @asynccontextmanager
     async def lifespan(_):
         metadata.create_all(engine)
         worker.start()
+        researcher.start()
         yield
         worker.close()
+        researcher.close()
         engine.dispose()
 
     app = FastAPI(title="Foresight", lifespan=lifespan)
 
     # Match the fixed checks path before the variable market action route.
     reality.install(app, engine, checks, runs, project, now, identifier)
+    lab.install(app, researcher, runs, checks, project, now)
     jobs.install(app, worker, project, now)
 
     @app.middleware("http")
@@ -143,6 +148,10 @@ def create_app(database_url=None):
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request, exc):
+        if "/lab" in request.url.path:
+            return JSONResponse(
+                {"detail": "Check sources, country, trial, competitor terms and price grid."}, 422
+            )
         if "/checks" in request.url.path or "/blind/" in request.url.path:
             return JSONResponse({"detail": "Check the required fields, dates and limits."}, 422)
         if "/market" in request.url.path:
@@ -341,6 +350,7 @@ def create_app(database_url=None):
             )
             if not result.rowcount:
                 raise HTTPException(409, "Reload to review the latest version before deleting.")
+            conn.execute(labs.delete().where(labs.c.project == pid))
             conn.execute(checks.delete().where(checks.c.project == pid))
             conn.execute(runs.delete().where(runs.c.project == pid))
             return {"deleted": True}

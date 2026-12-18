@@ -2,7 +2,7 @@
 
 When a launch underperforms, it can be difficult to tell whether people dislike the offer or simply missed an important detail. Teams need a consistent account of the original offer before they can compare changes to the price or the message.
 
-**Checkpoint 5 · Reality check.** Foresight creates a browser-scoped project with a question, objective, sources and an editable baseline. Compare up to six alternative offers in a single currency, save versions and revisit the calculations. This branch starts a new application in the Market Mirror repository. The previous application remains in Git history and on the original main branch. No account, API key, sample project or cloud model is required for this checkpoint.
+**Checkpoint 6 · Market research and advanced scenarios.** Foresight creates a browser-scoped project with a question, objective, sources and an editable baseline. Compare up to six alternative offers in a single currency, save versions and revisit the calculations. This branch starts a new application in the Market Mirror repository. The previous application remains in Git history and on the original main branch. No account, API key, sample project or cloud model is required for this checkpoint.
 
 ## Run locally
 
@@ -70,7 +70,7 @@ The Next.js route checks project access and revision before and after inference.
 
 ## Run a virtual market
 
-Start Ollama with a local chat model that supports JSON schemas. Set the API process environment variable `FORESIGHT_MODEL` to the exact installed tag from `ollama list` before starting uvicorn. Set it separately in the web environment for OpenUI. The market worker uses loopback port 11434 by default, configurable using `FORESIGHT_OLLAMA_PORT`. Use **one API process per database**. It runs one background worker with durable job records. No Redis or paid inference service is required.
+Start Ollama with a local chat model that supports JSON schemas. Set the API process environment variable `FORESIGHT_MODEL` to the exact installed tag from `ollama list` before starting uvicorn. Set it separately in the web environment for OpenUI. The market worker uses loopback port 11434 by default, configurable using `FORESIGHT_OLLAMA_PORT`. Use **one API process per database**. It runs separate background workers for market simulations and research studies with durable job records. No Redis or paid inference service is required.
 
 1. Confirm the facts and save a comparison. Select its version in **Virtual market**. Choose purchase interest alone or require each offer to match the baseline revenue or contribution within capacity.
 2. Write the public description once, omitting prices, internal figures and any identifying details. Check the description against the frozen offer. The only customer-facing difference between variants is price. Unit costs and capacity affect the financial checks.
@@ -92,6 +92,35 @@ Assignment randomly selects among the least-filled offers and stays fixed per br
 **Scoring.** Refresh the check to retrieve responses. Only buy choices count as positive. Missing responses are reported separately. The target counts completed responses. Unfilled or abandoned places can leave a check inconclusive. Rate gaps are shown only for audiences the organizer declares comparable. The report compares mean absolute error with a simple forecast that assigns the simulated baseline rate to every offer. The lead rule uses the chosen minimum difference and non-overlapping 95% Wilson intervals as a conservative descriptive screen. It does not correct selection bias, verify representativeness or measure sales.
 
 **Observed behavior.** Import a UTF-8 CSV with header `variant_id,exposures,events`. Use the numeric IDs from the table, one row per offer, one eligible exposure per person and at most one event per exposure. Record the source, completed date range and whether events are signups or purchases. Imports are append-only, capped at 32 KiB per file and 30 sets per check. These rates remain separate from stated willingness to buy. The downloadable text brief includes assumptions, outcomes, comparison limits and scoring rules. It omits the invitation token and individual comments.
+
+## Research an offer and explore alternative scenarios
+
+Open **Market lab** on a completed virtual market run. Select a starting trial and provide a public query and at least one evidence source. Keep the round count at one for research without further customer calls. Review external requests, model identity and the inference limit before approving. Research and simulation require the API’s configured local Ollama model.
+
+| Source | Data requested | Interpretation |
+| --- | --- | --- |
+| Public URLs | Up to four user-selected pages | Static excerpts and literal price mentions. Review billing terms and currency. |
+| Google News RSS | Query and optional two-letter country | Headline signals and publication dates. Coverage varies by region. |
+| Apple App Store | Query and two-letter storefront country | Software listings and download prices. Subscriptions may differ. |
+| World Bank | Two-letter country and indicator code | Latest available observations with their reporting years. Annual data may lag current conditions. |
+| Brave Search | Query and optional country | Web results and excerpts. Set `BRAVE_SEARCH_API_KEY` on the API server only. Provider charges or quotas may apply. |
+
+The public feeds and direct pages require no configured search key. Use public terms and URLs without credentials. A new approved study requests current sources. Saved studies preserve captured excerpts, timestamps and gaps. Provider restrictions, timeouts and missing results are shown as gaps. Price mentions are candidates. Review currency, product and period before using a price as a competitor assumption. Foresight retains its original citation and does no foreign exchange conversion.
+
+### Agent workflow
+
+Five roles share the local model. Market research interprets public signals, competition identifies alternatives and audience intelligence proposes a behavioral segment. Each of those roles requires a reference to a retrieved excerpt. Inspect the source because a valid reference does not guarantee the interpretation. Accepting a segment starts an editable experiment draft. You still supply profile counts and audience weights.
+
+The critic reviews the findings, constraints and scenario results. Strategy uses that critique to propose another experiment and select OpenUI highlights. Both receive a snapshot of the latest reality check for this run when available, including aggregate survey counts and up to two recent imported outcome sets. Individual survey comments are excluded. The model receives bounded excerpts from up to eight sources and a subset of large price searches. The full stored results remain inspectable. No agent can change a public price or contact customers.
+
+### Scenario mechanics
+
+- Choose up to five rounds, including the saved first exposure. Customer order, profiles and random streams are matched across paths. Each later round re-exposes nonbuyers. A fulfilled buyer counts once. A customer blocked by known capacity stays waitlisted. Unknown capacity leaves buy choices uncapped.
+- The control repeats the original offer. A hypothetical competitor can hold price, match a cheaper offer or undercut it by a chosen percentage. This rule applies separately to each offer. The competitor price is a scenario assumption.
+- Peer exposure defaults to zero. A reproducible directed connection from each viewer to each other member of their group is drawn per round using the selected probability. The viewer sees only aggregate prior purchases among connected peers. Enabling both mechanisms evaluates control, competitor alone, peers alone and both. There are at most 96 follow-up decisions and five agent steps, each with one retry. A missing decision suppresses the corresponding share and path lead.
+- Shares combine group purchase rates using the original hypothetical weights. A reversal compares the final leader with the control in the same round. These are conditional simulations. They do not establish real causal effects. Use independent evidence before acting.
+- Optional price search uses each offer’s unit cost and capacity with user-supplied fixed costs, profit target, price bounds, increment and up to 20 sales volumes. It enumerates up to 32 grid prices per combination. Larger grids use the monotonic profit threshold and evaluate the bounding prices and endpoints. Inspect the evaluated prices and net amounts. Missing costs or capacity block that combination. Volumes are assumptions.
+- Study history persists separately from the original simulation. Cancel stops subsequent model calls. A request already in flight can finish. Interrupted studies can resume with the same model and pipeline version. Deleting the project deletes its studies.
 
 ## Checks
 

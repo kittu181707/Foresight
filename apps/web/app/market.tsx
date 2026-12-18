@@ -1,3 +1,4 @@
+import Lab from "./lab";
 import Reality from "./reality";
 import { useEffect, useState, useRef } from "react";
 import { UsersRound, Plus, Play, RotateCcw } from "lucide-react";
@@ -733,6 +734,35 @@ export default function Market({ project: p }: { project: Project }) {
                 {run.state === "complete" && (
                   <>
                     <Stress run={run} path={path} />
+                    <Lab
+                      key={"lab" + run.id}
+                      path={path + "/" + run.id + "/lab"}
+                      snapshot={current}
+                      trials={d.design.repeats}
+                      profiles={run.analysis.profiles}
+                      useGroup={(name, brief) => {
+                        if (
+                          !eligible.some((s) => s.version === current.version)
+                        ) {
+                          fail(
+                            "Save a comparison for the current confirmed baseline before reusing this audience.",
+                          );
+                          return;
+                        }
+                        if (
+                          !window.confirm(
+                            "Start a new experiment draft with this proposed audience? This replaces any unsaved audience inputs.",
+                          )
+                        )
+                          return;
+                        select(current.version);
+                        write(d.design.public_offer);
+                        edit([{ ...blank(), name: name.slice(0, 60), brief }]);
+                        repeatSet("");
+                        requirement("");
+                        fresh();
+                      }}
+                    />
                     <Reality
                       key={run.id}
                       path={path + "/" + run.id + "/checks"}
