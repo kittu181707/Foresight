@@ -164,7 +164,8 @@ export default function Studio({
     <>
       <div className="between crumb">
         <div className="cap">
-          <span className="signal" /> Step 2 of 2 &nbsp;/&nbsp; Evidence
+          <span className="signal" />{" "}
+          {locked ? "Decision workspace" : "Step 2 of 2 / Evidence"}
         </div>
         <span className={locked ? "tag ok" : "tag"}>
           {locked ? (
@@ -182,6 +183,15 @@ export default function Studio({
         <h1>{q || "Untitled decision"}</h1>
         <p>{o}</p>
       </div>
+      {locked && (
+        <nav className="studioNav" aria-label="Decision sections">
+          <a href="#comparison">Compare</a>
+          <a href="#market">Market</a>
+          <a href="#research">Research</a>
+          <a href="#validation">Validation</a>
+          <a href="#evidence">Evidence</a>
+        </nav>
+      )}
       <fieldset disabled={busy}>
         {locked && (
           <Compare
@@ -225,7 +235,7 @@ export default function Studio({
           </details>
         )}
         <div className="columns">
-          <section className="card panel">
+          <section id="evidence" className="card panel">
             <div className="formTop">
               <h2>
                 Evidence <span className="count">{p.sources.length}</span>

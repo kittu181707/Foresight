@@ -57,7 +57,7 @@ jobs:
           npm run build
           npm run typecheck
       - name: Check desktop and mobile flows
-        if: github.event_name == 'workflow_dispatch' && inputs.browser_tests
+        if: github.ref == 'refs/heads/foresight/checkpoint-7' || (github.event_name == 'workflow_dispatch' && inputs.browser_tests)
         working-directory: apps/web
         run: |
           npx playwright install --with-deps chromium

@@ -61,7 +61,14 @@ def response(run, key):
     if key.count(".") == 1:
         return {"goal": "learn", "constraint": "daytime", "alternative": "other", "maximum": None}
     group, _, _, arm = key.split(".")
-    return {"choice": "buy" if group == arm else "decline"}
+    return {
+        "choice": "buy" if group == arm else "decline",
+        "reason": "Test choice",
+        "passage": "Public trial",
+        "evidence": "offer",
+        "understood": "Included",
+        "unclear": "None",
+    }
 
 
 def filled(design, p):
@@ -204,3 +211,238 @@ def test_identical_public_prices_cannot_produce_a_winner(prepared):
     run = filled(design, p)
     run["snapshot"]["inputs"]["variants"][0]["price"] = "20.00"
     assert market.analyze(run)["winner"] is None
+
+
+@pytest.fixture
+def completed(prepared, monkeypatch):
+    c, path, design, _ = prepared
+
+    monkeypatch.setattr(market, "infer", response)
+    r = c.post(path, json=design).json()
+    url = path + "/" + r["id"]
+    c.post(url + "/approve?revision=1")
+    wait_for(c, url, "complete")
+    yield c, url
+
+
+def test_blind_recruitment_import_and_freeze(completed):
+    c, run = completed
+    checks = run + "/checks"
+    spec = {"target": 4, "days": 1, "eligibility": "Participants", "effect": 5, "comparable": True}
+    frozen = c.post(checks, json=spec).json()
+    path = checks + "/" + frozen["id"]
+    opened = c.post(path + "/open?revision=1").json()
+    headers = {"X-Invitation": opened["token"]}
+    owner = dict(c.cookies)
+    c.cookies.clear()
+    assert c.get(path).status_code == 404
+    assert c.get(run + "/lab").status_code == 404
+    prices = []
+    for _ in range(2):
+        c.cookies.clear()
+        assert c.post("/api/blind/info", headers=headers).json() == {
+            "eligibility": spec["eligibility"]
+        }
+        assert c.post("/api/blind/answer", headers=headers).status_code == 403
+        offer = c.post("/api/blind/consent", headers=headers).json()
+        assert set(offer) == {"offer", "price"}
+        prices.append(offer["price"])
+        assert c.post("/api/blind/consent", headers=headers).json() == offer
+        body = {"choice": "defer", "understood": "visible", "unclear": "none"}
+        for _attempt in range(2):
+            assert c.post("/api/blind/answer", json=body, headers=headers).json() == {
+                "submitted": True
+            }
+    assert len(set(prices)) == 2
+    c.cookies.clear()
+    c.cookies.update(owner)
+    detail = c.get(path).json()
+    assert detail["answered"] == detail["assigned"] == 2
+    assert detail["frozen"] == frozen["frozen"] and "Inconclusive" in detail["verdict"]
+    assert c.post(path + "/close?revision=2").status_code == 409
+    closed = c.post(path + "/close?revision=" + str(detail["revision"])).json()
+    assert closed["state"] == "closed"
+    assert c.post("/api/blind/info", headers=headers).status_code == 410
+    data = {
+        "source": "QA",
+        "start": "2025-01-01",
+        "end": "2025-01-02",
+        "outcome": "signups",
+        "csv_text": "variant_id,exposures,events\n0,1,2\n1,0,0",
+    }
+    ingest = path + "/imports?revision=" + str(closed["revision"])
+    assert c.post(ingest, json=data).status_code == 422
+    data["csv_text"] = data["csv_text"].replace("0,1,2", "0,2,1")
+    result = c.post(ingest, json=data).json()
+    assert [x["rate"] for x in result["imports"][0]["counts"]] == [50, None]
+    assert result["frozen"] == frozen["frozen"]
+    assert c.post(ingest, json=data).status_code == 409
+
+
+def test_scenarios_and_agent_isolation(completed, monkeypatch):
+    from foresight import lab, signals
+
+    c, run = completed
+    calls = []
+
+    def ask(data, schema, task, context, seed):
+        calls.append(context)
+        if schema is lab.scenarios.Decision:
+            assert set(context) == {"visible", "customer"}
+            return {"reason": "Testing", "choice": "buy", "evidence": "price"}
+        finding = {"finding": "Result", "limitation": "Test", "references": [1]}
+        if schema is lab.Strategy:
+            finding["focus"] = ["ScenarioTimeline"]
+        if schema is lab.Audience:
+            finding.update(segment="Segment", brief="Group")
+        return schema.model_validate(finding).model_dump()
+
+    monkeypatch.setattr(lab, "ask", ask)
+    monkeypatch.setattr(
+        signals,
+        "sources",
+        lambda _: ([{"id": 1, "excerpt": "A price", "published": None, "kind": "QA"}], []),
+    )
+    plan = {
+        "nonce": secrets.token_hex(16),
+        "query": "Check",
+        "country": "",
+        "indicator": "",
+        "urls": [],
+        "news": True,
+        "store": False,
+        "brave": False,
+        "trial": 1,
+        "rounds": 2,
+        "peers": 0,
+        "rival": {"name": "Alternative", "price": "21", "reaction": "match", "reduction": 0},
+        "grid": {
+            "low": "1",
+            "high": "100",
+            "step": ".01",
+            "fixed": "1",
+            "target": "1",
+            "volumes": [1, 2],
+        },
+    }
+    path = run + "/lab"
+    assert c.post(path, json={**plan, "peers": 50}).status_code == 422
+    preview = c.post(path, json=plan).json()
+    assert preview["data"]["settings"]["grid"]["step"] == "0.01"
+    assert not calls
+    assert preview["data"]["search"]["rows"][0]["minimum"] == "9.00"
+    assert preview["data"]["search"]["rows"][1]["status"] == "Exceeds capacity"
+    url = path + "/" + preview["id"]
+    c.post(url + "/approve?revision=1")
+    result = wait_for(c, url, "complete")
+    assert set(result["data"]["reports"]) == set(lab.ROLES)
+    assert result["timeline"][-1]["arms"][0]["counts"] == {"buy": 1, "waitlist": 1}
+    assert result["timeline"][-1]["arms"][1]["rival"] == "15.00"
+    assert len(c.get(path).json()) == 1
+    assert c.get(url).json() == result
+    c.cookies.clear()
+    assert c.get(url).status_code == 404
+
+
+def test_missing_sources_and_invalid_citations(completed, monkeypatch):
+    from foresight import lab, signals
+
+    c, run = completed
+    monkeypatch.setattr(signals, "sources", lambda _: ([], ["No data"]))
+    monkeypatch.setattr(lab, "ask", lambda *_: {"finding": "Untrusted", "references": [999]})
+    plan = {
+        "nonce": secrets.token_hex(16),
+        "query": "Check",
+        "country": "",
+        "indicator": "",
+        "urls": [],
+        "news": True,
+        "store": False,
+        "brave": False,
+        "trial": 1,
+        "rounds": 1,
+        "peers": 0,
+    }
+    path = run + "/lab"
+    r = c.post(path, json=plan).json()
+    url = path + "/" + r["id"]
+    c.post(url + "/approve?revision=1")
+    result = wait_for(c, url, "partial")
+    assert result["data"]["attempts"] == 4
+    assert not any(result["data"]["reports"].values())
+
+
+def test_peer_controls_are_matched_and_opt_in(prepared):
+    from foresight import scenarios
+
+    _, _, design, project = prepared
+    design["groups"] = [{**design["groups"][0], "size": 2, "weight": 100}]
+    run = filled(design, project)
+    settings = {"rounds": 2, "trial": 1, "peers": 100, "rival": None}
+    sim = scenarios.initialize(run, settings)
+    data = {
+        "simulation": sim,
+        "seed": run["seed"],
+        "settings": settings,
+        "currency": "USD",
+        "offer": "Public trial",
+    }
+    sim["arms"][0]["initial"]["0.0"]["choice"] = "buy"
+    sim["arms"][0]["initial"]["0.1"]["choice"] = "defer"
+    assert scenarios.paths(settings) == ["control", "peers"]
+    original = scenarios.context(data, "control", 2, 0, "0.1")
+    exposed = scenarios.context(data, "peers", 2, 0, "0.1")
+    assert exposed.pop("peers").startswith("1 of 1")
+    assert original == exposed
+    assert scenarios.context(data, "control", 2, 0, "0.0") is None
+    settings["peers"] = 0
+    assert scenarios.paths(settings) == ["control"]
+
+
+def test_free_read_retries_without_repeating_paid_search(monkeypatch):
+    import io
+
+    from foresight import signals
+
+    attempts = []
+
+    def transient(req, timeout):
+        attempts.append(req.full_url)
+        if len(attempts) == 1:
+            raise TimeoutError
+        return io.BytesIO(b"retrieved")
+
+    monkeypatch.setattr(signals, "urlopen", transient)
+    monkeypatch.setattr(signals.time, "sleep", lambda _: None)
+    assert signals.fetch("https://example.org") == b"retrieved"
+    assert len(attempts) == 2
+    attempts.clear()
+    with pytest.raises(TimeoutError):
+        signals.fetch("https://example.org", {"X-Subscription-Token": "test"})
+    assert len(attempts) == 1
+
+
+def test_small_controlled_grid_matches_enumeration(prepared):
+    from decimal import Decimal
+
+    from foresight.scenarios import search
+
+    _, _, _, project = prepared
+    for maximum in ("3", "20", "100"):
+        grid = {
+            "low": "0",
+            "high": maximum,
+            "step": "0.25",
+            "fixed": "3",
+            "target": "4",
+            "volumes": [1, 2, 3],
+        }
+        report = search(project["comparisons"][0], grid)
+        for row in report["rows"]:
+            cost, cap = [(7, 1), (6, 3)][row["arm"]]
+            prices = [Decimal(i) / 4 for i in range(int(maximum) * 4 + 1)]
+            minimum = next(
+                (p for p in prices if row["units"] <= cap and (p - cost) * row["units"] - 3 >= 4),
+                None,
+            )
+            assert row["minimum"] == (format(minimum, ".2f") if minimum is not None else None)

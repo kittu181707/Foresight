@@ -3,14 +3,25 @@
 from decimal import ROUND_CEILING, Decimal
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints
 
 
 class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-Money = Annotated[str, StringConstraints(pattern=r"^(0|[1-9][0-9]{0,7})(\.[0-9]{1,2})?$")]
+def normalize_money(value):
+    # Number inputs can submit a fraction without a leading zero.
+    if isinstance(value, str) and value.startswith("."):
+        return "0" + value
+    return value
+
+
+Money = Annotated[
+    str,
+    StringConstraints(pattern=r"^(0|[1-9][0-9]{0,7})(\.[0-9]{1,2})?$"),
+    BeforeValidator(normalize_money),
+]
 Count = Annotated[int, Field(strict=True, ge=1, le=100000)]
 
 

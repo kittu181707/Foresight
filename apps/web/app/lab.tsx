@@ -96,7 +96,10 @@ type Lab = Summary & {
     } | null;
     simulation: {
       order: string[];
-      arms: { initial: Record<string, EventData> }[];
+      arms: {
+        offer: Snapshot["inputs"]["baseline"];
+        initial: Record<string, EventData>;
+      }[];
       profiles: Record<string, { goal: string }>;
     };
     events: Record<string, EventData | null>;
@@ -558,7 +561,7 @@ export default function Lab({
     });
   }
   return (
-    <section className="reality lab">
+    <section id="research" className="reality lab">
       <div className="between">
         <div>
           <small>RESEARCH & SCENARIOS</small>

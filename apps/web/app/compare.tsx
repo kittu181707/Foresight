@@ -248,7 +248,7 @@ export default function Compare({
     });
   }
   return (
-    <section className="card panel compare">
+    <section id="comparison" className="card panel compare">
       <div className="between">
         <h2>Compare offers</h2>
         <select

@@ -1179,3 +1179,65 @@ mark {
 .lab h2 svg {
   vertical-align: middle;
 }
+
+.studioNav {
+  display: flex;
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--bg);
+  padding: 8px 0;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.studioNav a {
+  color: var(--green);
+  font-size: 14px;
+  font-weight: 650;
+  text-decoration: none;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 9px 16px;
+}
+.studioNav a:hover,
+.studioNav a:focus-visible,
+main:has(#comparison:target) a[href="#comparison"],
+main:has(#market:target) a[href="#market"],
+main:has(#research:target) a[href="#research"],
+main:has(#validation:target) a[href="#validation"],
+main:has(#evidence:target) a[href="#evidence"] {
+  color: white;
+  background: var(--green);
+}
+main:not(:has(#research)) .studioNav a[href="#research"],
+main:not(:has(#validation)) .studioNav a[href="#validation"] {
+  display: none;
+}
+html {
+  scroll-padding-top: 75px;
+}
+.market .resultTable tbody small {
+  color: var(--muted);
+  letter-spacing: normal;
+}
+@media (max-width: 600px) {
+  .studioNav {
+    gap: 3px;
+    justify-content: space-between;
+  }
+  .studioNav a {
+    font-size: clamp(10px, 3vw, 13px);
+    padding: 10px 3px;
+    flex: 1;
+    text-align: center;
+  }
+  .market .resultTable th:first-child {
+    max-width: 120px;
+    white-space: normal;
+  }
+  .market .resultTable {
+    overscroll-behavior-inline: contain;
+  }
+}

@@ -2,7 +2,9 @@
 
 When a launch underperforms, it can be difficult to tell whether people dislike the offer or simply missed an important detail. Teams need a consistent account of the original offer before they can compare changes to the price or the message.
 
-**Checkpoint 6 · Market research and advanced scenarios.** Foresight creates a browser-scoped project with a question, objective, sources and an editable baseline. Compare up to six alternative offers in a single currency, save versions and revisit the calculations. This branch starts a new application in the Market Mirror repository. The previous application remains in Git history and on the original main branch. No account, API key, sample project or cloud model is required for this checkpoint.
+**Checkpoint 7 · Local release.** Foresight creates a browser-scoped project with a question, objective, sources and an editable baseline. Compare up to six alternative offers in a single currency, save versions and revisit the calculations. This branch starts a new application in the Market Mirror repository. The previous application remains in Git history and on the original main branch. No account, API key, sample project or cloud model is required for this checkpoint.
+
+See the [architecture and local walkthrough](docs/release.md) for the complete decision flow.
 
 ## Run locally
 
@@ -127,10 +129,12 @@ The critic reviews the findings, constraints and scenario results. Strategy uses
 ```sh
 cd apps/api
 uv run ruff check foresight tests
+uv run ruff format --check foresight tests
 uv run pytest -q
 cd ../web
 npm run typecheck
 npm test
+npm run build
 ```
 
 Run the final browser checks separately when ready.

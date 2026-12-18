@@ -427,7 +427,7 @@ export default function Market({ project: p }: { project: Project }) {
   }
   if (!snap && !history.length)
     return (
-      <section className="card panel market">
+      <section id="market" className="card panel market">
         <h2>Virtual market</h2>
         <p className="hint">
           Save a comparison to test offers with simulated customers.
@@ -436,7 +436,7 @@ export default function Market({ project: p }: { project: Project }) {
       </section>
     );
   return (
-    <section className="card panel market">
+    <section id="market" className="card panel market">
       <div className="between">
         <div>
           <small>SIMULATION · HYPOTHETICAL AUDIENCE</small>

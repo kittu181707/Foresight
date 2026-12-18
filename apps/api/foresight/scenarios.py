@@ -1,7 +1,7 @@
 """Matched counterfactual paths and exact, demand-independent price search."""
 
 import hashlib
-from decimal import Decimal, ROUND_CEILING
+from decimal import ROUND_CEILING, Decimal
 from typing import Literal
 
 from pydantic import Field, model_validator

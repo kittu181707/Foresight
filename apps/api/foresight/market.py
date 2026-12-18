@@ -65,7 +65,7 @@ def local(path, body=None):
         data=json.dumps(body).encode() if body else None,
         headers={"Content-Type": "application/json"},
     )
-    with urlopen(req, timeout=120 if body else 5) as response:
+    with urlopen(req, timeout=300 if body else 5) as response:
         return json.loads(response.read(2_000_000))
 
 

@@ -3,7 +3,10 @@
 import json
 import os
 import re
+import time
 from datetime import UTC, datetime
+from http.client import HTTPException
+from urllib.error import HTTPError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree
@@ -17,11 +20,22 @@ def fetch(url, headers=None):
     request = Request(url, headers={"User-Agent": "Foresight/1.0"})
     for key, value in (headers or {}).items():
         request.add_unredirected_header(key, value)
-    with urlopen(request, timeout=12) as response:
-        raw = response.read(1_500_001)
-        if len(raw) > 1_500_000:
-            raise ValueError
-        return raw
+    # Retry a single transient failure on free public reads. Never repeat a paid request.
+    for attempt in range(2):
+        try:
+            with urlopen(request, timeout=18) as response:
+                raw = response.read(1_500_001)
+                if len(raw) > 1_500_000:
+                    raise ValueError
+                return raw
+        except (OSError, HTTPException) as exc:
+            if (
+                attempt
+                or headers
+                or (isinstance(exc, HTTPError) and exc.code not in (408, 500, 502, 503, 504))
+            ):
+                raise
+            time.sleep(1)
 
 
 def sources(settings):
@@ -54,7 +68,11 @@ def sources(settings):
             fn()
             if len(results) == before:
                 errors.append(name + " returned no new readable evidence.")
-        except Exception:
+        except HTTPError as exc:
+            errors.append(f"{name} returned HTTP {exc.code}.")
+        except (OSError, HTTPException):
+            errors.append(name + " connection failed after the allowed attempts.")
+        except (ValueError, TypeError, LookupError, ElementTree.ParseError):
             errors.append(name + " unavailable or malformed.")
 
     def page(url):
