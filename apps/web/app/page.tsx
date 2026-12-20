@@ -3,7 +3,10 @@ import { useState, useEffect, useRef, type FormEvent } from "react";
 import {
   ArrowRight,
   ChevronRight,
-  Fingerprint,
+  LockKeyhole,
+  Search,
+  Files,
+  SquarePen,
   Folder,
   LoaderCircle,
   RotateCw,
@@ -12,43 +15,6 @@ import {
 import { type Project, type Summary, request, date } from "./model";
 import Studio from "./studio";
 
-function Waves() {
-  return (
-    <svg
-      viewBox="0 0 530 270"
-      preserveAspectRatio="xMidYMid slice"
-      className="waves"
-      aria-hidden
-    >
-      <defs>
-        <linearGradient id="line">
-          <stop stopColor="#cdeeff" stopOpacity="0" />
-          <stop offset=".55" stopColor="#98f1c0" />
-          <stop offset="1" stopColor="#ecfb7d" />
-        </linearGradient>
-      </defs>
-      {Array.from({ length: 55 }, (_, i) => (
-        <path
-          key={i}
-          fill="none"
-          stroke="url(#line)"
-          opacity={0.42 + i * 0.008}
-          strokeWidth={1.4}
-          d={
-            "M -40 " +
-            (240 - i * 1.9) +
-            " C 202 " +
-            (302 - i * 6.9) +
-            " 218 " +
-            (-240 + i * 12.5) +
-            " 555 " +
-            (55 + i * 3.5)
-          }
-        />
-      ))}
-    </svg>
-  );
-}
 function Home({
   list,
   open,
@@ -67,23 +33,120 @@ function Home({
     if (question.trim() && objective.trim())
       create(question.trim(), objective.trim());
   }
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("all");
+  const needle = search.trim().toLocaleLowerCase();
+  const results = list.filter(
+    (row) =>
+      (status === "all" ||
+        Boolean(row.confirmed) === (status === "confirmed")) &&
+      [row.question, row.objective].some((text) =>
+        text.toLocaleLowerCase().includes(needle),
+      ),
+  );
   return (
-    <>
-      <div className="hero">
-        <Waves />
-        <div className="heroContent">
-          <div className="cap">
-            <span className="signal" /> Decision studio
+    <div className="library">
+      <section className="directory">
+        <div className="libraryTitle">
+          <h1>Your projects</h1>
+          <span className="count">{list.length}</span>
+        </div>
+        {list.length > 0 ? (
+          <>
+            <div className="filters">
+              <label>
+                <Search aria-hidden />
+                <input
+                  type="search"
+                  aria-label="Search projects"
+                  placeholder="Search questions or objectives"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </label>
+              <select
+                aria-label="Project status"
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+              >
+                <option value="all">All statuses</option>
+                <option value="draft">Draft</option>
+                <option value="confirmed">Confirmed</option>
+              </select>
+            </div>
+            <div className="directoryRows">
+              {results.map((row) => (
+                <button
+                  key={row.id}
+                  disabled={busy}
+                  className="project"
+                  onClick={() => open(row.id)}
+                >
+                  <Files aria-hidden />
+                  <div>
+                    <strong>{row.question}</strong>
+                    <span>{row.objective}</span>
+                    <time dateTime={row.updated}>{date(row.updated)}</time>
+                  </div>
+                  <span className={row.confirmed ? "tag ok" : "tag"}>
+                    {row.confirmed ? "Confirmed" : "Draft"}
+                  </span>
+                  <ChevronRight aria-hidden />
+                </button>
+              ))}
+              {!results.length && (
+                <div className="empty">
+                  No matching projects.
+                  <button
+                    onClick={() => {
+                      setSearch("");
+                      setStatus("all");
+                    }}
+                  >
+                    Clear filters
+                  </button>
+                </div>
+              )}
+            </div>
+          </>
+        ) : (
+          <div className="firstProject">
+            <svg viewBox="0 0 220 126" fill="none" aria-hidden>
+              <path
+                d="M12 101h194M30 112h160M30 30h160M12 42h194"
+                stroke="#dfe5ef"
+                strokeDasharray="2 4"
+              />
+              <g stroke="#8295b9" strokeLinejoin="round">
+                <path fill="#edf2fb" d="M41 94V27h50l8 9h77v58z" />
+                <path fill="white" d="M58 84l-7-61L146 12l8 61z" />
+                <path fill="white" d="M70 86l7-66 91 9-7 66z" />
+                <path d="M88 34l41 4m-42 4 63 6m-64 2 47 5" />
+              </g>
+              <path
+                d="M41 99l12-40h51l10-8h77l-13 48z"
+                fill="#dce8ff"
+                stroke="#305ad7"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M63 86l14-14 9 8 16-16m-9 0h9v9"
+                stroke="#305ad7"
+                strokeWidth="2"
+              />
+            </svg>
+            <h2>Your saved projects will appear here.</h2>
+            <p>
+              Start a project to compare offers, check your assumptions and
+              collect customer feedback.
+            </p>
           </div>
-          <h1>Start with a decision.</h1>
-          <p>Organize the evidence behind your next launch.</p>
-        </div>
-      </div>
+        )}
+      </section>
       <form className="new card" onSubmit={submit} id="new">
-        <div className="formTop">
-          <h2>New project</h2>
-          <span>Step 1 of 2</span>
-        </div>
+        <h2>
+          <SquarePen aria-hidden /> New project
+        </h2>
         <label>
           What are you deciding?
           <input
@@ -99,13 +162,13 @@ function Home({
           <input
             required
             maxLength={400}
-            placeholder="Define your objective or the outcome you want to measure"
+            placeholder="Describe a measurable outcome"
             value={objective}
             onChange={(e) => setO(e.target.value)}
           />
         </label>
-        <div className="between action">
-          <span>Next, add sources and confirm the facts.</span>
+        <div className="createAction">
+          <span>Next you’ll review the offer and its sources.</span>
           <button
             className="primary"
             disabled={busy || !question.trim() || !objective.trim()}
@@ -114,40 +177,7 @@ function Home({
           </button>
         </div>
       </form>
-      <section className="recent">
-        <div className="formTop">
-          <h2>
-            Your projects <span className="count">{list.length}</span>
-          </h2>
-          <span>Saved in this workspace</span>
-        </div>
-        {list.length ? (
-          list.map((row) => (
-            <button
-              key={row.id}
-              disabled={busy}
-              className="project card"
-              onClick={() => open(row.id)}
-            >
-              <Folder />
-              <div>
-                <strong>{row.question}</strong>
-                <span>{date(row.updated)}</span>
-              </div>
-              <span className={row.confirmed ? "tag ok" : "tag"}>
-                {row.confirmed ? "Confirmed" : "Draft"}
-              </span>
-              <ChevronRight />
-            </button>
-          ))
-        ) : (
-          <div className="empty">
-            <Folder />
-            Your saved projects will appear here.
-          </div>
-        )}
-      </section>
-    </>
+    </div>
   );
 }
 
@@ -219,10 +249,9 @@ export default function Page() {
               fill="none"
               aria-hidden
             >
-              <rect width="38" height="38" rx="12" fill="#113f35" />
               <path
-                d="M9 10h22l-4 5H9zm0 8h16l-4 5H9zm0 8h10l-4 5H9z"
-                fill="#dbfba2"
+                fill="#3059dc"
+                d="M2 32V20L20 2h12L2 32Zm9 3 24-24v12L23 35H11Z"
               />
             </svg>
             Foresight
@@ -235,10 +264,11 @@ export default function Page() {
             )}
             <button
               className="workspace"
+              aria-label="Browser workspace"
               onClick={() => setPrivacy(!privacy)}
               aria-expanded={privacy}
             >
-              <Fingerprint /> Browser workspace
+              <LockKeyhole /> Browser workspace
             </button>
           </div>
           {privacy && (

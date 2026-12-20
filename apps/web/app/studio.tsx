@@ -4,6 +4,10 @@ import Compare from "./compare";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
+  Columns2,
+  Users,
+  Telescope,
+  ClipboardCheck,
   Check,
   CheckCircle2,
   FileText,
@@ -40,6 +44,75 @@ const modes = [
   ["URL", Link2],
   ["File", Upload],
 ] as const;
+
+const sections = [
+  ["comparison", "Compare", Columns2],
+  ["market", "Market", Users],
+  ["research", "Research", Telescope],
+  ["validation", "Validation", ClipboardCheck],
+  ["evidence", "Evidence", FileText],
+] as const;
+
+function ProjectRail({ project }: { project: Project }) {
+  const [active, setActive] = useState<string>("comparison");
+  useEffect(() => {
+    const locate = () => {
+      let current: string = "comparison";
+      const bottom =
+        window.innerHeight + window.scrollY >=
+        document.documentElement.scrollHeight - 2;
+      for (const [id] of sections) {
+        const el = document.getElementById(id);
+        if (el && (bottom || el.getBoundingClientRect().top <= 104))
+          current = id;
+      }
+      setActive(current);
+    };
+    const observer = new ResizeObserver(locate);
+    observer.observe(document.body);
+    window.addEventListener("scroll", locate, { passive: true });
+    locate();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", locate);
+    };
+  }, []);
+  return (
+    <aside className="rail">
+      <nav className="studioNav" aria-label="Decision sections">
+        {sections.map(([id, title, Icon]) => (
+          <a
+            key={id}
+            href={"#" + id}
+            aria-current={active === id ? "location" : undefined}
+          >
+            <Icon aria-hidden />
+            {title}
+          </a>
+        ))}
+      </nav>
+      <div className="reference">
+        <h3>Saved baseline</h3>
+        <dl>
+          <dt>Unit price</dt>
+          <dd>
+            {project.facts.price?.value
+              ? [project.facts.currency?.value, project.facts.price.value]
+                  .filter(Boolean)
+                  .join(" ")
+              : "Unknown"}
+          </dd>
+          <dt>Capacity</dt>
+          <dd>{project.facts.capacity?.value || "Unknown"}</dd>
+          <dt>Sources</dt>
+          <dd>{project.sources.length}</dd>
+          <dt>Comparisons</dt>
+          <dd>{project.comparisons?.length ?? 0}</dd>
+        </dl>
+      </div>
+    </aside>
+  );
+}
 
 export default function Studio({
   project: p,
@@ -164,8 +237,7 @@ export default function Studio({
     <>
       <div className="between crumb">
         <div className="cap">
-          <span className="signal" />{" "}
-          {locked ? "Decision workspace" : "Step 2 of 2 / Evidence"}
+          {locked ? "Project" : "Review baseline"} · Revision {p.revision}
         </div>
         <span className={locked ? "tag ok" : "tag"}>
           {locked ? (
@@ -183,408 +255,404 @@ export default function Studio({
         <h1>{q || "Untitled decision"}</h1>
         <p>{o}</p>
       </div>
-      {locked && (
-        <nav className="studioNav" aria-label="Decision sections">
-          <a href="#comparison">Compare</a>
-          <a href="#market">Market</a>
-          <a href="#research">Research</a>
-          <a href="#validation">Validation</a>
-          <a href="#evidence">Evidence</a>
-        </nav>
-      )}
-      <fieldset disabled={busy}>
-        {locked && (
-          <Compare
-            project={p}
-            update={update}
-            run={run}
-            flag={flag}
-            dirty={dirty}
-          />
-        )}
-        {locked && <Market key={p.id} project={p} />}
-        {!locked && (
-          <details className="editTitle">
-            <summary>
-              <Pencil /> Edit question and objective
-            </summary>
-            <div className="two">
-              <label>
-                Decision
-                <input
-                  maxLength={400}
-                  value={q}
-                  onChange={(e) => {
-                    question(e.target.value);
-                    flag(true);
-                  }}
-                />
-              </label>
-              <label>
-                Objective
-                <input
-                  maxLength={400}
-                  value={o}
-                  onChange={(e) => {
-                    objective(e.target.value);
-                    flag(true);
-                  }}
-                />
-              </label>
-            </div>
-          </details>
-        )}
-        <div className="columns">
-          <section id="evidence" className="card panel">
-            <div className="formTop">
-              <h2>
-                Evidence <span className="count">{p.sources.length}</span>
-              </h2>
-              <span>Source library</span>
-            </div>
-            {!locked && (
-              <div className="import">
-                <div className="tabs">
-                  {modes.map(([name, Icon], i) => (
-                    <button
-                      key={name}
-                      aria-pressed={mode === i}
-                      onClick={() => tab(i)}
-                    >
-                      <Icon />
-                      {name}
-                    </button>
-                  ))}
-                </div>
-                {mode === 0 ? (
-                  <textarea
-                    aria-label="Brief"
-                    rows={4}
-                    maxLength={40000}
-                    placeholder="Paste the offer, pricing, audience or constraints…"
-                    value={brief}
-                    onChange={(e) => write(e.target.value)}
-                  />
-                ) : mode === 1 ? (
+      <div className={locked ? "studioLayout" : "draftLayout"}>
+        {locked && <ProjectRail project={p} />}
+        <fieldset disabled={busy}>
+          {locked && (
+            <Compare
+              project={p}
+              update={update}
+              run={run}
+              flag={flag}
+              dirty={dirty}
+            />
+          )}
+          {locked && <Market key={p.id} project={p} />}
+          {!locked && (
+            <details className="editTitle">
+              <summary>
+                <Pencil /> Edit question and objective
+              </summary>
+              <div className="two">
+                <label>
+                  Decision
                   <input
-                    aria-label="Public URL"
-                    type="url"
-                    placeholder="https://"
-                    value={url}
-                    onChange={(e) => address(e.target.value)}
-                  />
-                ) : (
-                  <input
-                    key={revision}
-                    type="file"
-                    aria-label="Source file"
-                    accept=".txt,.csv,.md,.pdf,.png,.jpg,.jpeg,.webp"
-                    onChange={(e) => pick(e.target.files?.[0] || null)}
-                  />
-                )}
-                <div className="hint">
-                  {
-                    [
-                      "Label details like price or audience to get suggestions. You can also select any excerpt.",
-                      "Public HTML and text pages only. Pages that require sign-in or scripts may have missing text.",
-                      "Up to 16 MiB. Text PDFs (25 pages), TXT, MD, CSV, PNG, JPEG or WebP images.",
-                    ][mode]
-                  }
-                </div>
-                {pending && (
-                  <button
-                    type="button"
-                    className="clear"
-                    onClick={() => {
-                      write("");
-                      address("");
-                      pick(null);
-                      reset((v) => v + 1);
+                    maxLength={400}
+                    value={q}
+                    onChange={(e) => {
+                      question(e.target.value);
+                      flag(true);
                     }}
-                  >
-                    Clear pending inputs
-                  </button>
-                )}
-                <button
-                  className="secondary"
-                  disabled={!hasInput || !q.trim() || !o.trim()}
-                  onClick={ingest}
-                >
-                  <Plus /> Add source
-                </button>
+                  />
+                </label>
+                <label>
+                  Objective
+                  <input
+                    maxLength={400}
+                    value={o}
+                    onChange={(e) => {
+                      objective(e.target.value);
+                      flag(true);
+                    }}
+                  />
+                </label>
               </div>
-            )}
-            {source ? (
-              <div className="source">
-                <div className="between">
-                  <label className="sourceName">
-                    Review source
-                    <select
-                      value={source.id}
-                      onChange={(e) => changeSource(e.target.value)}
-                    >
-                      {p.sources.map((s, i) => (
-                        <option key={s.id} value={s.id}>
-                          {i + 1}. {s.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  {!locked && (
+            </details>
+          )}
+          <div className="columns">
+            <section id="evidence" className="card panel">
+              <div className="formTop">
+                <h2>
+                  Evidence <span className="count">{p.sources.length}</span>
+                </h2>
+                <span>Source library</span>
+              </div>
+              {!locked && (
+                <div className="import">
+                  <div className="tabs">
+                    {modes.map(([name, Icon], i) => (
+                      <button
+                        key={name}
+                        aria-pressed={mode === i}
+                        onClick={() => tab(i)}
+                      >
+                        <Icon />
+                        {name}
+                      </button>
+                    ))}
+                  </div>
+                  {mode === 0 ? (
+                    <textarea
+                      aria-label="Brief"
+                      rows={4}
+                      maxLength={40000}
+                      placeholder="Paste the offer, pricing, audience or constraints…"
+                      value={brief}
+                      onChange={(e) => write(e.target.value)}
+                    />
+                  ) : mode === 1 ? (
+                    <input
+                      aria-label="Public URL"
+                      type="url"
+                      placeholder="https://"
+                      value={url}
+                      onChange={(e) => address(e.target.value)}
+                    />
+                  ) : (
+                    <input
+                      key={revision}
+                      type="file"
+                      aria-label="Source file"
+                      accept=".txt,.csv,.md,.pdf,.png,.jpg,.jpeg,.webp"
+                      onChange={(e) => pick(e.target.files?.[0] || null)}
+                    />
+                  )}
+                  <div className="hint">
+                    {
+                      [
+                        "Label details like price or audience to get suggestions. You can also select any excerpt.",
+                        "Public HTML and text pages only. Pages that require sign-in or scripts may have missing text.",
+                        "Up to 16 MiB. Text PDFs (25 pages), TXT, MD, CSV, PNG, JPEG or WebP images.",
+                      ][mode]
+                    }
+                  </div>
+                  {pending && (
                     <button
-                      className="icon"
-                      onClick={() => remove(source)}
-                      aria-label="Remove source"
+                      type="button"
+                      className="clear"
+                      onClick={() => {
+                        write("");
+                        address("");
+                        pick(null);
+                        reset((v) => v + 1);
+                      }}
                     >
-                      <Trash2 />
+                      Clear pending inputs
                     </button>
                   )}
+                  <button
+                    className="secondary"
+                    disabled={!hasInput || !q.trim() || !o.trim()}
+                    onClick={ingest}
+                  >
+                    <Plus /> Add source
+                  </button>
                 </div>
-                <div className="meta">
-                  {date(source.created)}{" "}
-                  {source.kind === "url" &&
-                    /^https?:\/\//.test(source.name) && (
-                      <a
-                        rel="noopener noreferrer"
-                        target="_blank"
-                        href={source.name}
+              )}
+              {source ? (
+                <div className="source">
+                  <div className="between">
+                    <label className="sourceName">
+                      Review source
+                      <select
+                        value={source.id}
+                        onChange={(e) => changeSource(e.target.value)}
                       >
-                        Open page <ArrowUpRight />
-                      </a>
-                    )}
-                </div>
-                <div className="scroll">
-                  {source.parts.map((part, i) => {
-                    const value = highlight?.part === i ? highlight.value : "",
-                      start = value ? part.text.indexOf(value) : -1;
-                    return (
-                      <div key={i}>
-                        <small>{part.location}</small>
-                        <p
-                          tabIndex={0}
-                          onMouseUp={(e) => readSelection(source, i, e)}
-                          onTouchEnd={(e) => readSelection(source, i, e)}
-                          onKeyUp={(e) => readSelection(source, i, e)}
-                        >
-                          {start < 0 ? (
-                            part.text
-                          ) : (
-                            <>
-                              {part.text.slice(0, start)}
-                              <mark ref={excerpt}>{value}</mark>
-                              {part.text.slice(start + value.length)}
-                            </>
-                          )}
-                        </p>
-                      </div>
-                    );
-                  })}
-                </div>
-                {snippet &&
-                  !locked &&
-                  (snippet.value.length <= 400 ? (
-                    <div className="attach">
-                      <p>“{snippet.value}”</p>
-                      <div className="between">
-                        <select
-                          aria-label="Field for selected text"
-                          value={assign}
-                          onChange={(e) => field(e.target.value as Field)}
-                        >
-                          {fieldNames.map((k) => (
-                            <option key={k} value={k}>
-                              {fields[k]}
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          className="primary"
-                          onClick={() => {
-                            edit(assign, snippet);
-                            inspect(snippet);
-                          }}
-                        >
-                          Use excerpt
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <p>Select at most 400 characters.</p>
-                  ))}
-              </div>
-            ) : (
-              <div className="empty">
-                <Quote /> No supporting sources yet.
-              </div>
-            )}
-          </section>
-          <section className="card panel">
-            <div className="formTop">
-              <h2>{locked ? "Confirmed baseline" : "Review the facts"}</h2>
-              <span>
-                {count} of {fieldNames.length} known
-              </span>
-            </div>
-            <p className="hint">
-              {locked
-                ? "Open any citation to inspect its source."
-                : "Choose exact excerpts or enter your own assumptions. Leave missing values unknown."}
-            </p>
-            <div className="facts">
-              {fieldNames.map((k) => {
-                const f = facts[k];
-                const matches = p.sources.flatMap((s, n) =>
-                  s.suggestions
-                    .filter((a) => a.field === k)
-                    .map((a) => ({
-                      n: n + 1,
-                      fact: { source: s.id, part: a.part, value: a.value },
-                    })),
-                );
-                const conflict =
-                  new Set(matches.map((m) => m.fact.value.toLowerCase())).size >
-                  1;
-                const idx = p.sources.findIndex((s) => s.id === f?.source);
-                return (
-                  <div className="fact" key={k}>
-                    <div className="between">
-                      <label htmlFor={k}>
-                        {fields[k]}
-                        {k === "offer" && !locked ? " *" : ""}
-                      </label>
-                      {f?.source ? (
-                        <button className="cite" onClick={() => inspect(f)}>
-                          <Quote />
-                          Source {idx + 1}
-                        </button>
-                      ) : (
-                        <span className="meta">
-                          {f?.value.trim() ? "Assumption" : "Unknown"}
-                        </span>
-                      )}
-                    </div>
-                    {locked ? (
-                      <div className="read">{f?.value || "—"}</div>
-                    ) : (
-                      <>
-                        <input
-                          id={k}
-                          maxLength={400}
-                          aria-label={fields[k]}
-                          placeholder={
-                            k === "offer"
-                              ? "Describe what you’re offering"
-                              : "Optional"
-                          }
-                          value={f?.value || ""}
-                          onChange={(e) => edit(k, { value: e.target.value })}
-                        />
-                        {conflict && (
-                          <small className="warning">
-                            Different excerpts found. Verify the value before
-                            confirming.
-                          </small>
-                        )}
-                        {!!matches.length && (
-                          <div className="choices">
-                            {matches.map(({ n, fact }, i) => (
-                              <button
-                                className="choice"
-                                key={i}
-                                title={fact.value}
-                                aria-pressed={
-                                  f?.source === fact.source &&
-                                  f?.value === fact.value
-                                }
-                                onClick={() => {
-                                  edit(k, fact);
-                                  inspect(fact);
-                                }}
-                              >
-                                <b>S{n}</b>
-                                <span>{fact.value}</span>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </>
+                        {p.sources.map((s, i) => (
+                          <option key={s.id} value={s.id}>
+                            {i + 1}. {s.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {!locked && (
+                      <button
+                        className="icon"
+                        onClick={() => remove(source)}
+                        aria-label="Remove source"
+                      >
+                        <Trash2 />
+                      </button>
                     )}
                   </div>
-                );
-              })}
-            </div>
-            <div className="between controls">
-              {locked ? (
-                <>
-                  <span className="meta">Saved {date(p.confirmed!)}</span>
-                  <button
-                    className="secondary"
-                    onClick={() => {
-                      if (!dirty || confirm("Discard comparison edits?")) {
-                        flag(false);
-                        setEditing(true);
-                      }
-                    }}
-                  >
-                    <Pencil /> Edit baseline
-                  </button>
-                </>
+                  <div className="meta">
+                    {date(source.created)}{" "}
+                    {source.kind === "url" &&
+                      /^https?:\/\//.test(source.name) && (
+                        <a
+                          rel="noopener noreferrer"
+                          target="_blank"
+                          href={source.name}
+                        >
+                          Open page <ArrowUpRight />
+                        </a>
+                      )}
+                  </div>
+                  <div className="scroll">
+                    {source.parts.map((part, i) => {
+                      const value =
+                          highlight?.part === i ? highlight.value : "",
+                        start = value ? part.text.indexOf(value) : -1;
+                      return (
+                        <div key={i}>
+                          <small>{part.location}</small>
+                          <p
+                            tabIndex={0}
+                            onMouseUp={(e) => readSelection(source, i, e)}
+                            onTouchEnd={(e) => readSelection(source, i, e)}
+                            onKeyUp={(e) => readSelection(source, i, e)}
+                          >
+                            {start < 0 ? (
+                              part.text
+                            ) : (
+                              <>
+                                {part.text.slice(0, start)}
+                                <mark ref={excerpt}>{value}</mark>
+                                {part.text.slice(start + value.length)}
+                              </>
+                            )}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {snippet &&
+                    !locked &&
+                    (snippet.value.length <= 400 ? (
+                      <div className="attach">
+                        <p>“{snippet.value}”</p>
+                        <div className="between">
+                          <select
+                            aria-label="Field for selected text"
+                            value={assign}
+                            onChange={(e) => field(e.target.value as Field)}
+                          >
+                            {fieldNames.map((k) => (
+                              <option key={k} value={k}>
+                                {fields[k]}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            className="primary"
+                            onClick={() => {
+                              edit(assign, snippet);
+                              inspect(snippet);
+                            }}
+                          >
+                            Use excerpt
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <p>Select at most 400 characters.</p>
+                    ))}
+                </div>
               ) : (
-                <>
-                  <button
-                    className="secondary"
-                    disabled={!dirty || !q.trim() || !o.trim()}
-                    onClick={() =>
-                      run("Saving draft", async () => {
-                        await save();
-                      })
-                    }
-                  >
-                    <Save />
-                    Save draft
-                  </button>
-                  <button
-                    className="primary"
-                    disabled={!complete || pending}
-                    onClick={() =>
-                      run("Confirming baseline", async () => {
-                        await save(true);
-                        setEditing(false);
-                        window.scrollTo(0, 0);
-                      })
-                    }
-                  >
-                    <Check /> Confirm baseline
-                  </button>
-                </>
+                <div className="empty">
+                  <Quote /> No supporting sources yet.
+                </div>
               )}
-            </div>
-            {!locked && (
+            </section>
+            <section className="card panel">
+              <div className="formTop">
+                <h2>{locked ? "Confirmed baseline" : "Review the facts"}</h2>
+                <span>
+                  {count} of {fieldNames.length} known
+                </span>
+              </div>
               <p className="hint">
-                {pending
-                  ? "Add or clear pending sources before confirming."
-                  : "* An offer is required. Confirming saves your reviewed fields."}
+                {locked
+                  ? "Open any citation to inspect its source."
+                  : "Choose exact excerpts or enter your own assumptions. Leave missing values unknown."}
               </p>
-            )}
-          </section>
-        </div>
-        <div className="between bottom">
-          <span>Updated {date(p.updated)}</span>
-          <button
-            className="delete"
-            onClick={() => {
-              if (confirm("Permanently delete this project and its sources?"))
-                void run("Deleting project", async () => {
-                  await request(path + "?revision=" + p.revision, "DELETE");
-                  await deleted();
-                });
-            }}
-          >
-            <Trash2 />
-            Delete project
-          </button>
-        </div>
-      </fieldset>
+              <div className="facts">
+                {fieldNames.map((k) => {
+                  const f = facts[k];
+                  const matches = p.sources.flatMap((s, n) =>
+                    s.suggestions
+                      .filter((a) => a.field === k)
+                      .map((a) => ({
+                        n: n + 1,
+                        fact: { source: s.id, part: a.part, value: a.value },
+                      })),
+                  );
+                  const conflict =
+                    new Set(matches.map((m) => m.fact.value.toLowerCase()))
+                      .size > 1;
+                  const idx = p.sources.findIndex((s) => s.id === f?.source);
+                  return (
+                    <div className="fact" key={k}>
+                      <div className="between">
+                        <label htmlFor={k}>
+                          {fields[k]}
+                          {k === "offer" && !locked ? " *" : ""}
+                        </label>
+                        {f?.source ? (
+                          <button className="cite" onClick={() => inspect(f)}>
+                            <Quote />
+                            Source {idx + 1}
+                          </button>
+                        ) : (
+                          <span className="meta">
+                            {f?.value.trim() ? "Assumption" : "Unknown"}
+                          </span>
+                        )}
+                      </div>
+                      {locked ? (
+                        <div className="read">{f?.value || "—"}</div>
+                      ) : (
+                        <>
+                          <input
+                            id={k}
+                            maxLength={400}
+                            aria-label={fields[k]}
+                            placeholder={
+                              k === "offer"
+                                ? "Describe what you’re offering"
+                                : "Optional"
+                            }
+                            value={f?.value || ""}
+                            onChange={(e) => edit(k, { value: e.target.value })}
+                          />
+                          {conflict && (
+                            <small className="warning">
+                              Different excerpts found. Verify the value before
+                              confirming.
+                            </small>
+                          )}
+                          {!!matches.length && (
+                            <div className="choices">
+                              {matches.map(({ n, fact }, i) => (
+                                <button
+                                  className="choice"
+                                  key={i}
+                                  title={fact.value}
+                                  aria-pressed={
+                                    f?.source === fact.source &&
+                                    f?.value === fact.value
+                                  }
+                                  onClick={() => {
+                                    edit(k, fact);
+                                    inspect(fact);
+                                  }}
+                                >
+                                  <b>S{n}</b>
+                                  <span>{fact.value}</span>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="between controls">
+                {locked ? (
+                  <>
+                    <span className="meta">Saved {date(p.confirmed!)}</span>
+                    <button
+                      className="secondary"
+                      onClick={() => {
+                        if (!dirty || confirm("Discard comparison edits?")) {
+                          flag(false);
+                          setEditing(true);
+                          window.scrollTo(0, 0);
+                        }
+                      }}
+                    >
+                      <Pencil /> Edit baseline
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      className="secondary"
+                      disabled={!dirty || !q.trim() || !o.trim()}
+                      onClick={() =>
+                        run("Saving draft", async () => {
+                          await save();
+                        })
+                      }
+                    >
+                      <Save />
+                      Save draft
+                    </button>
+                    <button
+                      className="primary"
+                      disabled={!complete || pending}
+                      onClick={() =>
+                        run("Confirming baseline", async () => {
+                          await save(true);
+                          setEditing(false);
+                          window.scrollTo(0, 0);
+                        })
+                      }
+                    >
+                      <Check /> Confirm baseline
+                    </button>
+                  </>
+                )}
+              </div>
+              {!locked && (
+                <p className="hint">
+                  {pending
+                    ? "Add or clear pending sources before confirming."
+                    : "* An offer is required. Confirming saves your reviewed fields."}
+                </p>
+              )}
+            </section>
+          </div>
+          <div className="between bottom">
+            <span>Updated {date(p.updated)}</span>
+            <button
+              className="delete"
+              onClick={() => {
+                if (confirm("Permanently delete this project and its sources?"))
+                  void run("Deleting project", async () => {
+                    await request(path + "?revision=" + p.revision, "DELETE");
+                    await deleted();
+                  });
+              }}
+            >
+              <Trash2 />
+              Delete project
+            </button>
+          </div>
+        </fieldset>
+      </div>
     </>
   );
 }

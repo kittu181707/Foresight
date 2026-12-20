@@ -49,6 +49,74 @@ const draft = (x: Offer): Draft => ({
   cost: x.cost ?? "",
   capacity: x.capacity?.toString() ?? "",
 });
+function CapacityChart({
+  snapshot,
+  mode,
+}: {
+  snapshot: Pick<Snapshot, "rows" | "inputs">;
+  mode: Mode;
+}) {
+  const { rows, inputs } = snapshot;
+  const offers = [inputs.baseline, ...inputs.variants];
+  const scale = Math.max(
+    1,
+    ...rows.map((row, i) =>
+      Math.max(row[mode].required ?? 0, offers[i].capacity ?? 0),
+    ),
+  );
+  const percent = (value: number) => (value / scale) * 100 + "%";
+  return (
+    <figure className="capacityChart">
+      <figcaption>Sales needed to match baseline {mode}</figcaption>
+      <div className="chartKey">
+        <span>Required sales</span>
+        <span>Capacity</span>
+      </div>
+      {rows.map((row, i) => {
+        const { required, status } = row[mode];
+        const limit = offers[i].capacity;
+        const over = required !== null && limit !== null && required > limit;
+        return (
+          <div key={i} className="capacityRow">
+            <strong>{row.name}</strong>
+            <div className="plot" aria-hidden>
+              {required !== null && (
+                <div className="salesBar" style={{ width: percent(required) }}>
+                  {over && (
+                    <div
+                      className="overflowBar"
+                      style={{
+                        left: percent(limit),
+                        width: percent(required - limit),
+                      }}
+                    />
+                  )}
+                </div>
+              )}
+              {limit !== null && <i style={{ left: percent(limit) }} />}
+            </div>
+            <div className="capacityValue">
+              {required === null
+                ? status
+                : required.toLocaleString() + " needed"}
+              <small>
+                {limit === null
+                  ? "Capacity unknown"
+                  : "Capacity " + limit.toLocaleString()}
+              </small>
+              {over && (
+                <small className="caution">
+                  {(required - limit).toLocaleString()} above capacity
+                </small>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </figure>
+  );
+}
+
 function Results({
   rows,
   inputs,
@@ -391,6 +459,12 @@ export default function Compare({
           </button>
         ))}
       </div>
+      {rows && (
+        <CapacityChart
+          snapshot={{ rows, inputs: selected?.inputs || params }}
+          mode={mode}
+        />
+      )}
       <Workspace
         key={p.id + "." + version}
         project={p.id}
