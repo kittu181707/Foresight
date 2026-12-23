@@ -1,4 +1,5 @@
 "use client";
+import { Discovery, Findings } from "./research";
 import Market from "./market";
 import Compare from "./compare";
 import { useEffect, useRef, useState } from "react";
@@ -309,6 +310,20 @@ export default function Studio({
               </div>
               {!locked && (
                 <div className="import">
+                  <Discovery
+                    start={(body) =>
+                      void run("Researching public sources", async () => {
+                        const doc = dirty ? await save() : p;
+                        const next = await request<Project>(
+                          path + "/discover",
+                          "POST",
+                          { ...body, revision: doc.revision },
+                        );
+                        sync(next);
+                        changeSource(next.sources.at(-1)?.id);
+                      })
+                    }
+                  />
                   <div className="tabs">
                     {modes.map(([name, Icon], i) => (
                       <button
@@ -381,6 +396,7 @@ export default function Studio({
               )}
               {source ? (
                 <div className="source">
+                  {source.research && <Findings data={source.research} />}
                   <div className="between">
                     <label className="sourceName">
                       Review source

@@ -71,12 +71,12 @@ def freeze(run, body):
     s = run["snapshot"]
     sim = scenarios.initialize(run, settings)
     size = len(sim["order"]) * len(sim["arms"]) * (body.rounds - 1) * len(scenarios.paths(settings))
-    if size > 96:
-        raise ValueError("Reduce rounds or mechanisms to stay within 96 follow-up decisions.")
+    if size > 1000:
+        raise ValueError("Reduce rounds or mechanisms to stay within 1,000 follow-up decisions.")
     return {
         "settings": settings,
         "version": VERSION,
-        "model": market.model_info(),
+        "model": market.lab_info(),
         "seed": run["seed"],
         "currency": s["inputs"]["currency"],
         "offer": run["design"]["public_offer"],
@@ -133,7 +133,7 @@ def agent(data, role, call):
         "question": data["settings"]["query"],
         "offer": data["offer"],
         "evidence": evidence,
-        "earlier_hypotheses": prior,
+        "earlier_hypotheses": prior if role in ("Critic", "Strategy") else {},
     }
     if role in ("Critic", "Strategy"):
         constraint = data["constraint"]
@@ -144,6 +144,7 @@ def agent(data, role, call):
             {
                 "id": i,
                 "price": a["offer"]["price"],
+                "terms": a["offer"].get("terms", ""),
                 "feasibility": data["rows"][i][constraint]["status"]
                 if constraint != "none"
                 else None,
@@ -211,7 +212,7 @@ class Worker(jobs.Worker):
         def perform(key, fn):
             while data["tries"].get(key, 0) < 2:
                 try:
-                    if market.model_info() != data["model"]:
+                    if market.lab_info() != data["model"]:
                         raise ValueError
                 except (ValueError, OSError, KeyError):
                     data["stage"] = "Restore the original local model to resume"

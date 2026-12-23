@@ -446,3 +446,92 @@ def test_small_controlled_grid_matches_enumeration(prepared):
                 None,
             )
             assert row["minimum"] == (format(minimum, ".2f") if minimum is not None else None)
+
+
+def test_offer_terms_persist_across_equal_price_trials(prepared):
+    from foresight import insights
+    from foresight.comparison import Comparison, calculate
+
+    _, _, design, doc = prepared
+    snap = doc["comparisons"][0]
+    values = snap["inputs"]
+    option = values["variants"][0]
+    option.update(values["baseline"], terms="Includes offline access")
+    snap["rows"] = calculate(Comparison.model_validate(values))
+    assert snap["rows"][1]["changes"] == ["terms"]
+    run = filled(design, doc)
+    assert market.payload(run, "0.0.0.0")[2]["offer"] == "Public trial"
+    assert market.payload(run, "0.0.0.1")[2]["offer"].endswith(option["terms"])
+    assert market.analyze(run)["winner"] == 0
+    metrics = insights.indicators(run)
+    assert metrics[1]["weighted"] == 35
+    assert metrics[1]["changed"] == 100
+    assert metrics[1]["net"] == 0
+    assert metrics[1]["recommendation"] is None
+    del run["records"]["0.0.0.1"]
+    assert insights.indicators(run)[0]["weighted"] is None
+    assert insights.indicators(run)[0]["coverage"] == 75
+
+
+def test_population_ceiling_and_remote_budget(prepared, monkeypatch):
+    _, _, design, doc = prepared
+    monkeypatch.setattr(market, "model_info", lambda: {"remote": "example.invalid"})
+    design["groups"][0]["size"] = 99
+    data = market.freeze(doc, market.Design(**design))
+    assert data["steps"] == data["limit"] == len(list(market.schedule(data))) == 500
+    design["groups"][0]["size"] = 100
+    with pytest.raises(ValueError, match="100 profiles"):
+        market.freeze(doc, market.Design(**design))
+
+
+def test_unverified_discovery_quotes_are_removed(prepared, monkeypatch):
+    import json
+    from foresight import discovery
+
+    client, path, design, _ = prepared
+    monkeypatch.setattr(
+        discovery.signals,
+        "sources",
+        lambda _: (
+            [
+                dict(
+                    id=1,
+                    kind="Public page",
+                    excerpt="Public plan",
+                    url="https://example.invalid",
+                    captured="today",
+                )
+            ],
+            [],
+        ),
+    )
+    monkeypatch.setattr(
+        market,
+        "local",
+        lambda *_: {
+            "message": {
+                "content": json.dumps(
+                    {
+                        "claims": [dict(topic="Pricing", source=1, quote="Unsupported")],
+                        "segments": [],
+                    }
+                )
+            }
+        },
+    )
+    payload = dict(
+        revision=design["revision"],
+        query="plan",
+        country="",
+        url="",
+        news=True,
+        store=False,
+        brave=False,
+        demographics=False,
+    )
+    response = client.post(path.removesuffix("/market") + "/discover", json=payload)
+    assert response.is_success
+    doc = response.json()
+    assert doc["confirmed"] is None
+    assert doc["sources"][-1]["research"]["claims"] == []
+    assert doc["sources"][-1]["research"]["gaps"]

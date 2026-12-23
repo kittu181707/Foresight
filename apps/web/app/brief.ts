@@ -33,6 +33,7 @@ export type Check = {
     id: number;
     name: string;
     price: string;
+    terms?: string;
     prediction: number;
     trials: number[];
     assigned: number;
@@ -61,7 +62,7 @@ export const pct = (x: number | null) => (x === null ? "—" : x + "%");
 export const range = (x: number[] | null) => (x ? x.join("–") + "%" : "—");
 export const limitations =
   "Self-selection and nonresponse may bias results. A browser is a proxy for a participant. Wilson intervals describe sampling uncertainty only. Simulated interest and stated intent cannot establish conversion or profit.";
-export function download(c: Check) {
+export function briefText(c: Check) {
   const f = c.frozen,
     p = c.protocol;
   const lines = [
@@ -127,6 +128,7 @@ export function download(c: Check) {
           f.currency +
           " " +
           a.price +
+          (a.terms ? " · " + a.terms : "") +
           " · " +
           a.feasibility,
         "Predicted " +
@@ -188,8 +190,11 @@ export function download(c: Check) {
     "",
     "Financial feasibility uses planned volumes, unit costs and capacity. No observed contribution was inferred.",
   ];
+  return lines.join("\n");
+}
+export function download(c: Check) {
   const href = URL.createObjectURL(
-    new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" }),
+    new Blob([briefText(c)], { type: "text/plain;charset=utf-8" }),
   );
   const a = document.createElement("a");
   a.href = href;

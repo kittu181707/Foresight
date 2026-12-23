@@ -817,10 +817,10 @@ export default function Lab({
               </div>
             )}
             <div className="controls between">
-              <span className={count > 96 ? "caution" : "hint"}>
-                {count} of 96 follow-up decisions · 5 agent roles
+              <span className={count > 1000 ? "caution" : "hint"}>
+                {count} of 1,000 follow-up decisions · 5 agent roles
               </span>
-              <button className="primary" disabled={count > 96}>
+              <button className="primary" disabled={count > 1000}>
                 Review study
               </button>
             </div>

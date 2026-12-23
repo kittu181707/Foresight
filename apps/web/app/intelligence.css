@@ -1,0 +1,220 @@
+.researchBox,
+.observatory {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: clamp(14px, 2vw, 24px);
+  margin: 16px 0;
+  background: white;
+  overflow-wrap: anywhere;
+}
+.researchBox > summary {
+  color: var(--accent);
+  font-weight: 625;
+}
+.researchBox label,
+.researchBox p,
+.researchBox details,
+.researchBox h3 {
+  margin: 10px 0;
+}
+.sourceChecks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+.sourceChecks label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 4px 0;
+  font-size: 13px;
+}
+.sourceChecks input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.researchBox a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.observatory {
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 2px 6px #15274306;
+}
+.observatory h2 {
+  margin-right: auto;
+}
+.observatory .reportHead {
+  display: grid;
+  grid-template-columns: minmax(135px, 1.3fr) repeat(4, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px;
+  margin: 20px 0;
+}
+.reportHead b {
+  display: block;
+  font-size: clamp(16px, 1.6vw, 23px);
+  font-weight: 580;
+  letter-spacing: -0.035em;
+}
+.reportHead small,
+.people aside small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 485;
+}
+.observatory nav {
+  display: flex;
+  gap: 20px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 20px;
+  overflow-x: auto;
+}
+.observatory nav button {
+  padding: 10px 0;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-size: 13px;
+}
+.observatory nav button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.observatory p,
+.observatory .resultTable {
+  margin: 12px 0;
+}
+.personGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.personGrid aside {
+  background: #f4f7fc;
+  border-left: 3px solid #3059dc;
+  padding: 16px;
+  border-radius: 4px;
+}
+.personLane {
+  display: grid;
+  grid-template-columns: 108px 1fr;
+  align-items: center;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+.personLane span {
+  text-transform: capitalize;
+  font-size: 12px;
+}
+.personLane > div {
+  display: flex;
+  flex-wrap: wrap;
+}
+.personLane button {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+}
+.personLane button:before {
+  content: "";
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--dot, #a7b2c4);
+}
+.personLane button[data-choice="buy"] {
+  --dot: #087c65;
+}
+.personLane button[data-choice="defer"] {
+  --dot: #e8a13d;
+}
+.personLane button[data-choice="decline"] {
+  --dot: #c84956;
+}
+.personLane button[data-choice="competitor"] {
+  --dot: #8560cc;
+}
+.personLane button[data-choice="uncertain"] {
+  --dot: #638197;
+}
+.personLane button[data-moved="true"]:before {
+  outline: 1px solid var(--ink);
+  outline-offset: 2px;
+}
+.personLane button[aria-pressed="true"],
+.personLane button:hover {
+  background: #dfe8ff;
+}
+.strategyLine {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) 78px;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.strategyLine small {
+  display: block;
+}
+.strategyLine meter {
+  margin: 0;
+}
+.strategyLine b {
+  text-align: right;
+}
+.printedMarket,
+.printedBrief {
+  display: none;
+}
+@media (max-width: 850px) {
+  .observatory .reportHead {
+    grid-template-columns: 1fr 1fr;
+  }
+  .reportHead label {
+    grid-column: 1/-1;
+  }
+  .personGrid {
+    grid-template-columns: 1fr;
+  }
+  .observatory nav {
+    gap: 14px;
+  }
+}
+@media print {
+  body.printMarket,
+  body.printBrief {
+    background: white;
+  }
+  body.printMarket
+    *:not(:has(.printedMarket), .printedMarket, .printedMarket *),
+  body.printBrief *:not(:has(.printedBrief), .printedBrief, .printedBrief *) {
+    display: none !important;
+  }
+  body:is(.printMarket, .printBrief) :has(.printedBrief, .printedMarket) {
+    display: block !important;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+    border: 0;
+  }
+  body.printMarket .printedMarket,
+  body.printBrief .printedBrief {
+    display: block;
+    white-space: pre-wrap;
+    font:
+      11pt/1.6 "Inter Variable",
+      Arial,
+      sans-serif;
+    overflow-wrap: anywhere;
+  }
+  .printedMarket article {
+    break-inside: avoid;
+    padding: 14px 0;
+    border-top: 1px solid #aaa;
+  }
+}

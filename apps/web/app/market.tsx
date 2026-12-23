@@ -1,3 +1,5 @@
+import { Allocation } from "./research";
+import Observatory from "./observatory";
 import Lab from "./lab";
 import Reality from "./reality";
 import { useEffect, useState, useRef } from "react";
@@ -35,12 +37,12 @@ type Answer = {
   passage: string;
 };
 type Summary = { id: string; state: string; created: string };
-type Run = Summary & {
+export type Run = Summary & {
   revision: number;
   analysis: Analysis;
   data: {
     snapshot: Snapshot;
-    model: { name: string; digest: string; prompt: string };
+    model: { remote?: string; name: string; digest: string; prompt: string };
     design: {
       revision: number;
       groups: Group[];
@@ -49,6 +51,7 @@ type Run = Summary & {
       repeats: number;
     };
     seed: number;
+    inference_seconds?: number;
     steps: number;
     limit: number;
     attempts: number;
@@ -56,6 +59,12 @@ type Run = Summary & {
     records: Record<string, Answer>;
     errors: Record<string, string>;
     facts: Project["facts"];
+    audience_sources?: {
+      id: string;
+      query: string;
+      captured: string;
+      sources: { id: number; url: string }[];
+    }[];
   };
 };
 const blank = () => ({ name: "", brief: "", size: "", weight: "" });
@@ -343,6 +352,7 @@ export default function Market({ project: p }: { project: Project }) {
   const steps =
     groups.reduce((n, g) => n + Number(g.size), 0) *
     (1 + Number(repeat) * (snap?.rows.length || 0));
+  const proposal = p.sources.filter((s) => s.research).at(-1)?.research;
   const total = groups.reduce((n, g) => n + Number(g.weight), 0);
   const valid =
     snap &&
@@ -350,11 +360,14 @@ export default function Market({ project: p }: { project: Project }) {
     repeat &&
     constraint &&
     total === 100 &&
-    steps <= 64 &&
+    steps <= 1000 &&
+    groups.reduce((n, g) => n + Number(g.size), 0) <= 100 &&
     groups.every(
       (g) =>
         g.name.trim() &&
         g.brief.trim() &&
+        Number.isInteger(Number(g.size)) &&
+        Number.isInteger(Number(g.weight)) &&
         Number(g.size) > 0 &&
         Number(g.weight) > 0,
     );
@@ -472,8 +485,8 @@ export default function Market({ project: p }: { project: Project }) {
           >
             <p>
               Compare purchase choices for the same profiles across saved
-              offers. Only the shared description and the assigned price reach
-              each viewer.
+              offers. Only the shared description, assigned terms and price
+              reach each viewer.
             </p>
             <div className="marketFields">
               <label>
@@ -525,6 +538,15 @@ export default function Market({ project: p }: { project: Project }) {
                 onChange={(e) => write(e.target.value)}
               />
             </label>
+            {proposal && proposal.segments.length > 0 && (
+              <Allocation
+                data={proposal}
+                apply={(next) => {
+                  nonce.current = "";
+                  edit(next);
+                }}
+              />
+            )}
             {groups.map((g, i) => {
               function change(field: string, value: string) {
                 edit(
@@ -545,11 +567,11 @@ export default function Market({ project: p }: { project: Project }) {
                       />
                     </label>
                     <label>
-                      Profiles · 1–8
+                      Profiles · 1–100
                       <input
                         type="number"
                         min={1}
-                        max={8}
+                        max={100}
                         value={g.size}
                         onChange={(e) => change("size", e.target.value)}
                       />
@@ -592,7 +614,8 @@ export default function Market({ project: p }: { project: Project }) {
                 <Plus /> Add group
               </button>
               <span>
-                {total}% of 100% · {repeat ? steps : "—"} of 64 steps
+                {total}% of 100% · {repeat ? steps : "—"} of 1,000 steps · 100
+                profiles maximum
               </span>
             </div>
             <div className="controls between">
@@ -642,7 +665,7 @@ export default function Market({ project: p }: { project: Project }) {
               {current.rows.map((row, i) => (
                 <p key={i}>
                   <b>{row.name}</b> · {current.inputs.currency}{" "}
-                  {offers(current)[i].price} ·{" "}
+                  {offers(current)[i].price} · {offers(current)[i].terms}{" "}
                   {row.changes.join(", ") || "Reference"} ·{" "}
                   {run.analysis.feasibility[i]}
                 </p>
@@ -665,6 +688,20 @@ export default function Market({ project: p }: { project: Project }) {
                 <p>
                   {d.model.digest} · {d.model.prompt} · Random seed {d.seed}
                 </p>
+                {d.audience_sources?.map((s) => (
+                  <details key={s.id}>
+                    <summary>
+                      Available research · {s.query} · {date(s.captured)}
+                    </summary>
+                    {s.sources.map((x) => (
+                      <p key={x.id}>
+                        <a href={x.url} rel="noreferrer" target="_blank">
+                          [{x.id}] {x.url}
+                        </a>
+                      </p>
+                    ))}
+                  </details>
+                ))}
                 {Object.entries(d.facts).map(([k, v]) => (
                   <p key={k}>
                     {k} · {v.value} ·{" "}
@@ -679,20 +716,28 @@ export default function Market({ project: p }: { project: Project }) {
               <>
                 <p>
                   Check that the description matches the confirmed offer and has
-                  no embedded price. Only price varies for customers. Identical
-                  prices give identical public offers. Other changes affect
-                  feasibility.
+                  no embedded price or conflicting terms. Only price and public
+                  terms vary for customers.
                 </p>
                 <p className="hint">
-                  Local Ollama receives the audience brief and currency for
-                  profile creation, then one profile, description and price per
-                  decision. No paid API calls. Up to one retry per step.
+                  {d.model.remote
+                    ? "External provider " + d.model.remote + " receives"
+                    : "Local Ollama receives"}{" "}
+                  the audience brief and currency, then one profile and assigned
+                  terms and price per decision.{" "}
+                  {d.model.remote
+                    ? "Charges may apply. No automatic retries."
+                    : "Up to one retry per step."}{" "}
+                  Maximum {d.limit} calls.
                 </p>
               </>
             )}
             <progress value={Object.keys(d.records).length} max={d.steps} />
             <p aria-live="polite">
               {Object.keys(d.records).length} / {d.steps} valid steps ·{" "}
+              {d.inference_seconds !== undefined && (
+                <span>{d.inference_seconds.toFixed(1)}s inference · </span>
+              )}
               {d.attempts} / {d.limit} maximum model calls ·{" "}
               {Object.keys(d.errors).length} errors
             </p>
@@ -729,6 +774,14 @@ export default function Market({ project: p }: { project: Project }) {
             )}
             {run.state !== "ready" && (
               <>
+                {["complete", "partial"].includes(run.state) && (
+                  <Observatory
+                    key={run.id}
+                    run={run}
+                    path={path}
+                    history={history}
+                  />
+                )}
                 <Results a={run.analysis} s={current} />
                 <Responses run={run} />
                 {run.state === "complete" && (

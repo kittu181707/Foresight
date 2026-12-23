@@ -32,6 +32,7 @@ class Offer(Strict):
 
 
 class Option(Offer):
+    terms: Annotated[str, StringConstraints(strip_whitespace=True, max_length=400)] = ""
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
 
 
@@ -91,6 +92,8 @@ def calculate(body: Comparison):
             if option.name.casefold() in names:
                 raise ValueError("Use a distinct name for each variant.")
             names.add(option.name.casefold())
+            if option.terms:
+                changes.append("terms")
             for k in ("price", "cost", "capacity"):
                 v, w = getattr(option, k), getattr(base, k)
                 if v != w and (v is None or w is None or Decimal(v) != Decimal(w)):

@@ -1,7 +1,15 @@
+import { printReport } from "./model";
 import { useEffect, useState, useRef } from "react";
 import { Download, Link2, RefreshCw } from "lucide-react";
 import { request, date } from "./model";
-import { type Check, download, pct, range, limitations } from "./brief";
+import {
+  type Check,
+  briefText,
+  download,
+  pct,
+  range,
+  limitations,
+} from "./brief";
 
 type History = { id: string; created: string; state: string; verdict: string };
 
@@ -69,7 +77,7 @@ function Findings({ c }: { c: Check }) {
         </p>
         {c.arms.map((a) => (
           <p key={a.id}>
-            {a.name} · {c.frozen.currency} {a.price} ·{" "}
+            {a.name} · {c.frozen.currency} {a.price} {a.terms} ·{" "}
             {a.trials.map(pct).join(" / ")} · {a.feasibility}
           </p>
         ))}
@@ -486,6 +494,25 @@ export default function Reality({
                   />
                 </label>
               </div>
+              <p className="hint">
+                Analytics sync sends the check ID, dates and outcome to the
+                configured server connector. It appends validated aggregate
+                counts. Check ID · {c.id}
+              </p>
+              <button
+                className="secondary"
+                disabled={!start || !end || !outcome}
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      "Import aggregate counts from the configured analytics service?",
+                    )
+                  )
+                    void action("analytics", { start, end, outcome });
+                }}
+              >
+                Sync from analytics
+              </button>
               <label>
                 CSV · 32 KiB maximum
                 <input
@@ -506,6 +533,13 @@ export default function Reality({
             <button className="primary" onClick={() => download(c)}>
               <Download /> Export decision brief
             </button>
+            <button
+              className="secondary"
+              onClick={() => printReport("printBrief")}
+            >
+              Print brief / Save PDF
+            </button>
+            <pre className="printedBrief">{briefText(c)}</pre>
           </>
         )}
       </fieldset>

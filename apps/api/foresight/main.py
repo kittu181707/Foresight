@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import JSON, Column, Integer, MetaData, String, Table, create_engine, select, update
 
-from . import jobs, lab, reality
+from . import discovery, jobs, lab, reality
 from .comparison import Comparison, calculate
 from .imports import LABELS, MAX_FILE, MAX_TEXT, candidates, normalize, read_file, webpage
 
@@ -114,6 +114,7 @@ def create_app(database_url=None):
     app = FastAPI(title="Foresight", lifespan=lifespan)
 
     # Match the fixed checks path before the variable market action route.
+    discovery.install(app, engine, project, store, now)
     reality.install(app, engine, checks, runs, project, now, identifier)
     lab.install(app, researcher, runs, checks, project, now)
     jobs.install(app, worker, project, now)
@@ -148,6 +149,8 @@ def create_app(database_url=None):
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request, exc):
+        if request.url.path.endswith("/discover"):
+            return JSONResponse({"detail": "Check query, URL length, country and ticker."}, 422)
         if "/lab" in request.url.path:
             return JSONResponse(
                 {"detail": "Check sources, country, trial, competitor terms and price grid."}, 422

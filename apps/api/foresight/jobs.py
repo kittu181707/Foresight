@@ -2,6 +2,7 @@
 
 import hashlib
 import logging
+import time
 import threading
 from queue import Queue
 from typing import Literal
@@ -10,7 +11,7 @@ from fastapi import HTTPException, Request
 from sqlalchemy import JSON, Column, Integer, String, Table, select, update
 from sqlalchemy.exc import IntegrityError
 
-from . import market
+from . import insights, market
 
 
 def job_table(metadata, name="market_runs"):
@@ -100,13 +101,13 @@ class Worker:
                 continue
             if key.count(".") == 3 and key.rsplit(".", 2)[0] not in data["records"]:
                 continue
-            while data["tries"].get(key, 0) < 2:
+            while data["tries"].get(key, 0) < (1 if data["model"].get("remote") else 2):
                 try:
                     if market.model_info() != data["model"]:
                         raise ValueError
                 except (ValueError, OSError, KeyError):
                     data["notice"] = (
-                        "Local model unavailable or changed. Restore the frozen model to resume."
+                        "Model unavailable or changed. Restore the frozen model to resume."
                     )
                     checkpoint("paused")
                     return
@@ -115,11 +116,15 @@ class Worker:
                 data["attempts"] += 1
                 if not checkpoint("running"):
                     return
+                began = time.monotonic()
                 try:
                     data["records"][key] = market.infer(data, key)
                     data["errors"].pop(key, None)
                 except (ValueError, OSError, KeyError, TypeError):
                     data["errors"][key] = "Invalid response or inference failure"
+                data["inference_seconds"] = round(
+                    data.get("inference_seconds", 0) + time.monotonic() - began, 3
+                )
                 if not checkpoint("running"):
                     return
                 if key in data["records"]:
@@ -137,6 +142,8 @@ def install(app, worker, project, now):
         if not row:
             raise HTTPException(404, "Run not found.")
         return dict(row)
+
+    insights.install(app, worker, project, get)
 
     def view(row):
         return {**row, "analysis": market.analyze(row["data"])}

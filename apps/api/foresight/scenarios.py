@@ -182,7 +182,7 @@ def context(data, name, r, a, pid):
     settings = data["settings"]
     currency = data["currency"]
     visible = {
-        "offer": data["offer"],
+        "offer": data["offer"] + ("\n" + offer["terms"] if offer.get("terms") else ""),
         "price": currency + " " + offer["price"],
         "previous": previous["choice"],
     }

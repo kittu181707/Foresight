@@ -61,6 +61,7 @@ function Card({ name }: { name: Panel }) {
           (o, j) =>
             j < i &&
             o.capacity === offer.capacity &&
+            (o.terms || "") === (offer.terms || "") &&
             Number(o.price) === Number(offer.price) &&
             (o.cost === null || offer.cost === null
               ? o.cost === offer.cost
@@ -127,6 +128,7 @@ function Card({ name }: { name: Panel }) {
             {name === "ChangeInspector" && (
               <>
                 <b>{i === 0 ? "Reference" : row.changes.length + " changed"}</b>
+                {offer.terms && <span>Terms · {offer.terms}</span>}
                 {(["price", "cost", "capacity"] as const)
                   .filter((k) => !i || row.changes.includes(k))
                   .map((k) => (

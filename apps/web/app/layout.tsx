@@ -1,5 +1,6 @@
 import "@fontsource-variable/inter/index.css";
 import "./style.css";
+import "./intelligence.css";
 export const metadata = {
   title: "Foresight · Market decisions",
   description:

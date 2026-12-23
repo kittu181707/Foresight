@@ -1,0 +1,660 @@
+import { printReport } from "./model";
+import { createContext, useContext, useState, useEffect } from "react";
+import {
+  createLibrary,
+  defineComponent,
+  Renderer,
+} from "@openuidev/react-lang";
+import { z } from "zod/v4";
+import { date, request } from "./model";
+import type { Run } from "./market";
+import { Download, Printer, ScanSearch } from "lucide-react";
+
+const labels = {
+  positive: "Positive",
+  neutral: "Neutral",
+  negative: "Negative",
+  recommendation: "Simulated NPS",
+  ratingResponses: "Ratings",
+  matched: "Matched responses",
+  coverage: "Matched coverage",
+  weighted: "Weighted buy share",
+  buy: "Buy",
+  defer: "Defer",
+  decline: "Decline",
+  competitor: "Competitor",
+  uncertain: "Uncertain",
+  changed: "Changed choice",
+  gained: "New buyers",
+  lost: "Lost buyers",
+  net: "Net buyer change",
+  groupSpread: "Group spread",
+  trialSpread: "Trial spread",
+  aboveBudget: "Over stated limit",
+  budgetResponses: "Known limits",
+};
+type Field = keyof typeof labels;
+const fields = Object.keys(labels) as Field[];
+type Metric = { offer: string; feasibility: string } & Record<
+  Field,
+  number | null
+>;
+type Clusters = { model: string; groups: { keys: string[]; quote: string }[] };
+type Props = {
+  run: Run;
+  path: string;
+  history: Pick<Run, "id" | "created" | "state">[];
+};
+type Data = Props & { arm: number; rows: Metric[] };
+const Context = createContext<Data | null>(null);
+const choices = [
+  "buy",
+  "defer",
+  "decline",
+  "competitor",
+  "uncertain",
+  "missing",
+];
+function show(k: Field, value: number | null) {
+  if (value === null) return "—";
+  return (
+    value +
+    ([
+      "matched",
+      "budgetResponses",
+      "recommendation",
+      "ratingResponses",
+    ].includes(k)
+      ? ""
+      : ["trialSpread", "groupSpread", "net"].includes(k)
+        ? " pp"
+        : "%")
+  );
+}
+function download(data: Data) {
+  const csv = (x: string | number | null) => {
+    if (typeof x === "number") return String(x);
+    const v = x ?? "";
+    return (
+      '"' + (/^[\s]*[=+@-]/.test(v) ? "'" : "") + v.replaceAll('"', '""') + '"'
+    );
+  };
+  const head = [
+    "run",
+    "date",
+    "offer",
+    "terms",
+    "constraint",
+    ...fields.map((k) => labels[k]),
+  ];
+  const lines = data.rows.map((r, i) => [
+    data.run.id,
+    data.run.created,
+    r.offer,
+    data.run.data.snapshot.inputs.variants[i - 1]?.terms ?? "",
+    r.feasibility,
+    ...fields.map((k) => r[k]),
+  ]);
+  const url = URL.createObjectURL(
+    new Blob(
+      [[head, ...lines].map((row) => row.map(csv).join(",")).join("\r\n")],
+      { type: "text/csv;charset=utf-8" },
+    ),
+  );
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "simulation-" + data.run.id.slice(0, 8) + ".csv";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function Population() {
+  const { run, arm } = useContext(Context)!;
+  const { records, design } = run.data;
+  const [trial, set] = useState(0),
+    [group, filter] = useState(""),
+    [selected, inspect] = useState(""),
+    [changed, toggle] = useState(false);
+  const people = design.groups
+    .flatMap((g, i) =>
+      Array.from({ length: g.size }, (_, j) => {
+        const id = i + "." + j;
+        const base = records[id + "." + trial + ".0"];
+        const answer = records[id + "." + trial + "." + arm];
+        return {
+          id,
+          name: g.name + " · " + (j + 1),
+          group: String(i),
+          choice: answer?.choice ?? "missing",
+          answer,
+          base,
+          moved: !!(base && answer && base.choice !== answer.choice),
+        };
+      }),
+    )
+    .filter((x) => (!group || x.group === group) && (!changed || x.moved));
+  const person = people.find((p) => p.id === selected) ?? people[0];
+  return (
+    <div className="people">
+      <div className="between">
+        <select
+          aria-label="Trial"
+          value={trial}
+          onChange={(e) => set(Number(e.target.value))}
+        >
+          {run.analysis.rounds.map((_, i) => (
+            <option value={i} key={i}>
+              Trial {i + 1}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Audience group"
+          value={group}
+          onChange={(e) => filter(e.target.value)}
+        >
+          <option value="">All groups</option>
+          {design.groups.map((g, i) => (
+            <option key={i} value={i}>
+              {g.name}
+            </option>
+          ))}
+        </select>
+        <button aria-pressed={changed} onClick={() => toggle(!changed)}>
+          {changed ? "Show everyone" : "Changed choices only"}
+        </button>
+      </div>
+      <p className="hint">
+        Each dot represents one simulated profile. Rings indicate a different
+        choice from baseline.
+      </p>
+      <div className="personGrid">
+        <div>
+          {choices.map((c) => {
+            const members = people.filter((x) => x.choice === c);
+            return (
+              members.length > 0 && (
+                <div className="personLane" key={c}>
+                  <span>
+                    {c} · {members.length}
+                  </span>
+                  <div>
+                    {members.map((x) => (
+                      <button
+                        key={x.id}
+                        title={x.name + " · " + x.choice}
+                        aria-label={x.name + " · " + x.choice}
+                        aria-pressed={person?.id === x.id}
+                        data-choice={c}
+                        data-moved={x.moved}
+                        onClick={() => inspect(x.id)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )
+            );
+          })}
+          {!people.length && <p>No profiles match these filters.</p>}
+        </div>
+        {person && (
+          <aside>
+            <strong>{person.name}</strong>
+            <p>{records[person.id]?.goal}</p>
+            <p>
+              {person.base?.choice || "Missing"} → {person.choice}
+            </p>
+            <p>{person.answer?.reason || "No recorded answer"}</p>
+            <small>{person.answer?.passage}</small>
+          </aside>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Themes() {
+  const { path, run, arm } = useContext(Context)!;
+  const [result, set] = useState<Clusters>(),
+    [busy, wait] = useState(false),
+    [error, fail] = useState("");
+  return (
+    <div>
+      <p>
+        Group non-buy reasons across trials using local embeddings. A response
+        joins a representative at cosine similarity of 0.78 or higher.
+      </p>
+      <button
+        className="secondary"
+        disabled={busy}
+        onClick={async () => {
+          wait(true);
+          fail("");
+          try {
+            set(
+              await request<Clusters>(
+                path + "/" + run.id + "/objections/" + arm,
+                "POST",
+                {},
+              ),
+            );
+          } catch (e) {
+            fail((e as Error).message);
+          } finally {
+            wait(false);
+          }
+        }}
+      >
+        <ScanSearch />
+        {busy ? "Grouping…" : "Group objections locally"}
+      </button>
+      {error && <p role="alert">{error}</p>}
+      {result && (
+        <p>
+          {result.model} · {result.groups.length} themes
+        </p>
+      )}
+      {result?.groups.map((g) => (
+        <details key={g.keys[0]}>
+          <summary>
+            {g.keys.length} responses · {g.quote}
+          </summary>
+          {g.keys.map((k) => (
+            <p key={k}>
+              {k} · {run.data.records[k]?.reason}
+            </p>
+          ))}
+        </details>
+      ))}
+    </div>
+  );
+}
+
+function Scorecard() {
+  const { path, run, history, rows } = useContext(Context)!;
+  const [prior, pick] = useState(""),
+    [previous, set] = useState<Metric[]>([]),
+    [error, fail] = useState("");
+  useEffect(() => {
+    let active = true;
+    set([]);
+    fail("");
+    if (prior)
+      request<Metric[]>(path + "/" + prior + "/indicators")
+        .then((x) => {
+          if (active) set(x);
+        })
+        .catch((e) => {
+          if (active) fail(e.message);
+        });
+    return () => {
+      active = false;
+    };
+  }, [prior, path]);
+  return (
+    <>
+      <label>
+        Compare with a saved run
+        <select value={prior} onChange={(e) => pick(e.target.value)}>
+          <option value="">Current run only</option>
+          {history
+            .filter(
+              (h) =>
+                h.id !== run.id && ["partial", "complete"].includes(h.state),
+            )
+            .map((h) => (
+              <option key={h.id} value={h.id}>
+                {date(h.created)} · {h.id.slice(0, 6)}
+              </option>
+            ))}
+        </select>
+      </label>
+      {error && <p role="alert">{error}</p>}
+      {prior && (
+        <p>
+          Runs may use different offers, models and audiences. Compare
+          descriptively.
+        </p>
+      )}
+      <div className="resultTable" tabIndex={0}>
+        <table>
+          <thead>
+            <tr>
+              <th>Simulated metric</th>
+              {[...rows, ...previous].map((r, i) => (
+                <th key={i}>
+                  {i >= rows.length ? "Comparison · " : ""}
+                  {r.offer}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {fields.map((k) => (
+              <tr key={k}>
+                <th>{labels[k]}</th>
+                {[...rows, ...previous].map((r, i) => (
+                  <td key={i}>{show(k, r[k])}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="hint">
+        Matched profile-trials only. Shares are unweighted except weighted buy
+        share. Gained, lost and changed use the matched baseline. Spreads show
+        maximum minus minimum. Budget comparisons exclude unknown limits.
+        Sentiment and ratings are simulated. NPS subtracts the percentage rating
+        0–6 from the percentage rating 9–10 and requires complete ratings. A
+        dash means insufficient evidence.
+      </p>
+    </>
+  );
+}
+
+function Strategy() {
+  const { run, rows } = useContext(Context)!;
+  const [goal, set] = useState(""),
+    [cap, limit] = useState("");
+  const { snapshot, design } = run.data;
+  const best = run.analysis.winner;
+  const options = rows
+    .map((r, i) => ({ r, i, changes: snapshot.rows[i].changes }))
+    .filter(
+      ({ r, i }) =>
+        i > 0 &&
+        r.weighted !== null &&
+        (design.constraint === "none" || r.feasibility === "Within capacity") &&
+        (!goal || r.weighted >= Number(goal)) &&
+        (!cap || (r.competitor !== null && r.competitor <= Number(cap))),
+    )
+    .sort(
+      (a, b) =>
+        a.changes.length - b.changes.length ||
+        Number(b.r.weighted) - Number(a.r.weighted),
+    );
+  return (
+    <>
+      <p>
+        <strong>
+          {best === null ? "No stable recommendation" : rows[best].offer}
+        </strong>{" "}
+        · {run.analysis.verdict}
+      </p>
+      <div className="marketFields">
+        <label>
+          Minimum simulated buy share (%)
+          <input
+            type="number"
+            min={0}
+            max={100}
+            value={goal}
+            onChange={(e) => set(e.target.value)}
+          />
+        </label>
+        <label>
+          Maximum competitor choice (%)
+          <input
+            type="number"
+            min={0}
+            max={100}
+            value={cap}
+            onChange={(e) => limit(e.target.value)}
+          />
+        </label>
+      </div>
+      <p>
+        Tested alternatives meeting your thresholds and selected financial
+        constraint, ordered by number of changed fields and then weighted
+        interest.
+      </p>
+      {options.map(({ r, i, changes }) => (
+        <div className="strategyLine" key={i}>
+          <span>
+            {r.offer} · {changes.join(", ")}
+            <small>{snapshot.inputs.variants[i - 1]?.terms}</small>
+          </span>
+          <meter
+            min={0}
+            max={100}
+            value={r.weighted ?? 0}
+            aria-label={r.offer}
+          />
+          <b>{r.weighted}%</b>
+        </div>
+      ))}
+      {!options.length && (
+        <p>
+          No fully measured alternative meets those conditions. Revise the
+          comparison or collect missing responses.
+        </p>
+      )}
+      {options.length > 0 && (
+        <p>
+          Next test ·{" "}
+          {options[0].changes.length > 1
+            ? "Isolate one change in " +
+              options[0].r.offer +
+              " before attributing the effect."
+            : "Compare " +
+              options[0].r.offer +
+              " with baseline in a blinded survey."}{" "}
+          Keep simulated interest separate from sales.
+        </p>
+      )}
+    </>
+  );
+}
+const panels = {
+  MarketUniverse: Population,
+  ResponseBreakdown: Scorecard,
+  ObjectionClusters: Themes,
+  InterventionExplorer: Strategy,
+};
+const titles = {
+  MarketUniverse: "Population",
+  ResponseBreakdown: "Indicators",
+  ObjectionClusters: "Objections",
+  InterventionExplorer: "Strategy",
+};
+type Panel = keyof typeof panels;
+const names = Object.keys(panels) as Panel[];
+const blocks = names.map((name) => {
+  const Component = panels[name];
+  return defineComponent({
+    name,
+    description: titles[name],
+    props: z.object({ source: z.literal("run") }),
+    component: () => (
+      <article>
+        <h3>{titles[name]}</h3>
+        <Component />
+      </article>
+    ),
+  });
+});
+const root = defineComponent({
+  name: "Report",
+  description: "Explore the selected market",
+  props: z.object({
+    children: z
+      .array(z.union(blocks.map((b) => b.ref)))
+      .min(1)
+      .max(3),
+  }),
+  component: ({ props, renderNode }) => <div>{renderNode(props.children)}</div>,
+});
+const library = createLibrary({
+  root: "Report",
+  components: [root, ...blocks],
+});
+export default function Observatory(props: Props) {
+  const { run, path } = props;
+  const [question, ask] = useState(""),
+    [choosing, wait] = useState(false),
+    [issue, warn] = useState("");
+  const [layout, showPanels] = useState<Panel[]>(["MarketUniverse"]);
+  async function compose() {
+    wait(true);
+    warn("");
+    try {
+      const result = await request<unknown>(
+        path + "/" + run.id + "/report/layout",
+        "POST",
+        { question },
+      );
+      const selected = z.array(z.enum(names)).min(1).max(3).parse(result);
+      showPanels(selected);
+      manual(false);
+    } catch (e) {
+      warn((e as Error).message);
+    } finally {
+      wait(false);
+    }
+  }
+  const [arm, pick] = useState(1),
+    [rows, set] = useState<Metric[]>([]),
+    [error, fail] = useState(""),
+    [fallback, manual] = useState(false);
+  useEffect(() => {
+    let active = true;
+    request<Metric[]>(path + "/" + run.id + "/indicators")
+      .then((x) => {
+        if (active) set(x);
+      })
+      .catch((e) => {
+        if (active) fail(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [path, run.id]);
+  if (error) return <p role="alert">{error}</p>;
+  if (!rows.length) return <p>Calculating matched indicators…</p>;
+  const data = { ...props, rows, arm },
+    metric = rows[arm];
+  const program = [
+    "root = Report([" + layout.map((_, i) => "p" + i).join(", ") + "])",
+    ...layout.map((name, i) => "p" + i + " = " + name + '("run")'),
+  ].join("\n");
+  return (
+    <section className="observatory">
+      <div className="between">
+        <h2>Market analysis</h2>
+        <button onClick={() => download(data)}>
+          <Download /> CSV
+        </button>
+        <button onClick={() => printReport("printMarket")}>
+          <Printer /> Print / PDF
+        </button>
+      </div>
+      <div className="reportHead">
+        <label>
+          Inspect offer
+          <select value={arm} onChange={(e) => pick(Number(e.target.value))}>
+            {rows.map((r, i) => (
+              <option key={i} value={i}>
+                {r.offer}
+              </option>
+            ))}
+          </select>
+        </label>
+        {(["weighted", "net", "competitor", "coverage"] as const).map((k) => (
+          <div key={k}>
+            <small>{labels[k]}</small>
+            <b>{show(k, metric[k])}</b>
+          </div>
+        ))}
+      </div>
+      <div className="askLine">
+        <input
+          aria-label="Ask about this market"
+          value={question}
+          maxLength={400}
+          placeholder="Which customers switched, and why?"
+          onChange={(e) => ask(e.target.value)}
+        />
+        <button
+          className="secondary"
+          disabled={choosing || !question.trim()}
+          onClick={compose}
+        >
+          {choosing ? "Selecting…" : "Build local view"}
+        </button>
+      </div>
+      {issue && <p role="alert">{issue}</p>}
+      <nav aria-label="Market report">
+        {names.map((n) => (
+          <button
+            key={n}
+            disabled={choosing}
+            aria-pressed={layout.includes(n)}
+            onClick={() => showPanels([n])}
+          >
+            {titles[n]}
+          </button>
+        ))}
+      </nav>
+      <Context.Provider value={data}>
+        {fallback ? (
+          layout.map((name) => {
+            const View = panels[name];
+            return <View key={name + arm} />;
+          })
+        ) : (
+          <Renderer
+            key={
+              layout.join(".") +
+              (layout.includes("ObjectionClusters") ? arm : "")
+            }
+            library={library}
+            isStreaming={false}
+            response={program}
+            onError={(errors) => {
+              if (errors.length) manual(true);
+            }}
+          />
+        )}
+      </Context.Provider>
+      <div className="printedMarket">
+        <h1>Foresight · Simulated market</h1>
+        <p>{run.data.snapshot.objective}</p>
+        <p>{run.data.design.public_offer}</p>
+        <p>
+          {date(run.created)} · {run.data.model.name} · {run.analysis.profiles}{" "}
+          simulated profiles · {run.data.design.repeats} trials
+        </p>
+        <p>{run.analysis.verdict}</p>
+        {run.data.design.groups.map((g) => (
+          <p key={g.name}>
+            {g.name} · {g.weight}% assumed weight · {g.size} profiles
+          </p>
+        ))}
+        {rows.map((r, i) => (
+          <article key={i}>
+            <h2>{r.offer}</h2>
+            <p>
+              {run.data.snapshot.inputs.currency}{" "}
+              {
+                (i
+                  ? run.data.snapshot.inputs.variants[i - 1]
+                  : run.data.snapshot.inputs.baseline
+                ).price
+              }{" "}
+              · {r.feasibility} ·{" "}
+              {run.data.snapshot.inputs.variants[i - 1]?.terms}
+            </p>
+            <p>
+              {fields.map((k) => labels[k] + " " + show(k, r[k])).join(" · ")}
+            </p>
+          </article>
+        ))}
+        <p>
+          These hypothetical choices are not a sales forecast. Confirm with
+          independent evidence.
+        </p>
+      </div>
+    </section>
+  );
+}

@@ -1,5 +1,6 @@
 """Private frozen predictions and blind, consent-based validation."""
 
+import os
 import csv
 import io
 import math
@@ -13,7 +14,7 @@ from pydantic import Field
 from sqlalchemy import JSON, Column, Integer, String, Table, select, update
 
 from .comparison import Strict
-from .market import Text, analyze
+from .market import Text, analyze, visible
 
 
 def table(metadata):
@@ -36,6 +37,12 @@ class Protocol(Strict):
     days: int = Field(strict=True, ge=1, le=90)
     comparable: bool = Field(strict=True)
     cutoff: date | None = None
+
+
+class Window(Strict):
+    start: date
+    end: date
+    outcome: Literal["purchases", "signups"]
 
 
 class Import(Strict):
@@ -164,7 +171,7 @@ def report(row):
         first, second = human[:2]
         clear = all(arms[first]["interval"][0] > arms[j]["interval"][1] for j in human[1:])
         disagreement = first != predicted[0]
-        if len({float(a["price"]) for a in arms}) < 2:
+        if len({(float(a["price"]), a.get("terms", "")) for a in arms}) < 2:
             notes = "Identical customer-facing offers. Treat this as a consistency check."
         elif arms[predicted[0]]["prediction"] == arms[predicted[1]]["prediction"]:
             notes = "The model predicted a tie. There is no unique predicted leader."
@@ -274,6 +281,7 @@ def install(app, engine, checks, runs, project, now, identifier):
                         "id": i,
                         "name": snap["rows"][i]["name"],
                         "price": o["price"],
+                        "terms": o.get("terms", ""),
                         "prediction": round(mean(shares), 3),
                         "trials": shares,
                         "feasibility": result["feasibility"][i],
@@ -311,6 +319,48 @@ def install(app, engine, checks, runs, project, now, identifier):
     def detail(request: Request, pid: str, rid: str, cid: str):
         with engine.connect() as conn:
             return report(load(conn, request, pid, rid, cid))
+
+    @app.post(base + "/{cid}/analytics")
+    def sync(request: Request, pid: str, rid: str, cid: str, revision: int, body: Window):
+        from urllib.parse import urlsplit, urlencode
+        from urllib.request import Request as Remote, build_opener, HTTPRedirectHandler
+
+        class FixedHost(HTTPRedirectHandler):
+            def redirect_request(self, *args):
+                return None
+
+        with engine.connect() as conn:
+            row = load(conn, request, pid, rid, cid)
+            if row["revision"] != revision:
+                raise HTTPException(409, "Refresh this check.")
+        endpoint = os.getenv("FORESIGHT_ANALYTICS_URL", "")
+        key = os.getenv("FORESIGHT_ANALYTICS_KEY", "")
+        url = urlsplit(endpoint)
+        if (
+            url.scheme != "https"
+            or not url.hostname
+            or url.username
+            or url.query
+            or url.fragment
+            or not key
+        ):
+            raise HTTPException(503, "Configure the server analytics URL and key first.")
+        if body.end < body.start or body.end > datetime.now(UTC).date():
+            raise HTTPException(422, "Choose a completed period.")
+        params = urlencode(dict(body.model_dump(mode="json"), check_id=cid))
+        req = Remote(endpoint + "?" + params, headers={"Accept": "text/csv"})
+        req.add_unredirected_header("Authorization", "Bearer " + key)
+        try:
+            with build_opener(FixedHost).open(req, timeout=20) as response:
+                raw = response.read(32769)
+            if len(raw) > 32768:
+                raise ValueError
+            payload = Import(
+                **body.model_dump(), source=url.hostname, csv_text=raw.decode("utf-8-sig")
+            )
+        except (OSError, ValueError) as exc:
+            raise HTTPException(502, "The analytics connection returned no usable CSV.") from exc
+        return ingest(request, pid, rid, cid, revision, payload)
 
     @app.post(base + "/{cid}/imports")
     def ingest(request: Request, pid: str, rid: str, cid: str, revision: int, body: Import):
@@ -397,6 +447,6 @@ def install(app, engine, checks, runs, project, now, identifier):
                 return {"submitted": True}
             frozen = d["frozen"]
             return {
-                "offer": frozen["design"]["public_offer"],
+                "offer": visible(frozen["design"]["public_offer"], frozen["offers"][entry["arm"]]),
                 "price": frozen["currency"] + " " + frozen["offers"][entry["arm"]]["price"],
             }

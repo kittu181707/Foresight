@@ -1,3 +1,13 @@
+export function printReport(mode: "printBrief" | "printMarket") {
+  document.body.classList.remove("printBrief", "printMarket");
+  document.body.classList.add(mode);
+  window.addEventListener(
+    "afterprint",
+    () => document.body.classList.remove(mode),
+    { once: true },
+  );
+  window.print();
+}
 export const fields = {
   offer: "Product or offer",
   audience: "Audience",
@@ -13,7 +23,8 @@ export type Fact = { value: string; source?: string; part?: number };
 export type Suggestion = { field: Field; value: string; part: number };
 export type Source = {
   id: string;
-  kind: "text" | "file" | "url";
+  kind: "text" | "file" | "url" | "research";
+  research?: import("./research").Research;
   name: string;
   created: string;
   parts: { location: string; text: string }[];

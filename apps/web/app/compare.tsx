@@ -3,7 +3,12 @@ import { useEffect, useState } from "react";
 import { Plus, Save, X } from "lucide-react";
 import { date, request, type Project } from "./model";
 
-type Offer = { price: string; cost: string | null; capacity: number | null };
+type Offer = {
+  terms?: string;
+  price: string;
+  cost: string | null;
+  capacity: number | null;
+};
 type Inputs = {
   currency: string;
   units: number;
@@ -33,7 +38,7 @@ export type Snapshot = {
   inputs: Inputs;
   rows: Row[];
 };
-type Draft = { price: string; cost: string; capacity: string };
+type Draft = { terms?: string; price: string; cost: string; capacity: string };
 type Mode = "revenue" | "contribution";
 
 const keys = ["price", "cost", "capacity"] as const;
@@ -45,6 +50,7 @@ const num = (v: string | undefined) =>
       /^(?:[A-Z]{3}|[$€£₹¥])?\s*(\d+(?:\.\d{1,2})?)(?:\s*[A-Z]{3})?$/,
     )?.[1] || "";
 const draft = (x: Offer): Draft => ({
+  terms: x.terms,
   price: x.price,
   cost: x.cost ?? "",
   capacity: x.capacity?.toString() ?? "",
@@ -269,6 +275,7 @@ export default function Compare({
     variants: options.map(({ name, ...v }, i) => ({
       name: name.trim() || "Variant " + (i + 1),
       ...offer(v),
+      terms: v.terms?.trim() || "",
     })),
   };
   const key = JSON.stringify(params);
@@ -341,6 +348,14 @@ export default function Compare({
             {selected.offer}
           </b>
           <p>{selected.objective}</p>
+          {selected.inputs.variants.map(
+            (x) =>
+              x.terms && (
+                <p key={x.name}>
+                  {x.name} · {x.terms}
+                </p>
+              ),
+          )}
           <button className="secondary" onClick={() => inspect(0)}>
             Return to working copy
           </button>
@@ -348,9 +363,8 @@ export default function Compare({
       ) : (
         <>
           <p className="hint">
-            Review the numbers from your confirmed offer. Edits here are
-            planning assumptions for one sales period. Changes never alter the
-            source facts.
+            Model one sales period. Keep the same price to isolate a feature,
+            policy or packaging change.
           </p>
           <fieldset disabled={locked}>
             <div className="planInputs">
@@ -425,6 +439,17 @@ export default function Compare({
                 >
                   <X />
                 </button>
+              )}
+              {i > 0 && (
+                <label style={{ gridColumn: "1/-1" }}>
+                  Additional public terms (optional)
+                  <input
+                    maxLength={400}
+                    value={v.terms || ""}
+                    placeholder="Feature, plan, packaging or policy change"
+                    onChange={(e) => modify(i, { terms: e.target.value })}
+                  />
+                </label>
               )}
             </div>
           ))}
