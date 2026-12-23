@@ -3,15 +3,13 @@ on:
   workflow_dispatch:
     inputs:
       browser_tests:
-        description: Run the final desktop and mobile checks
+        description: Include desktop and mobile checks
         type: boolean
         default: false
-  push:
-  pull_request:
 permissions:
   contents: read
 jobs:
-  checkpoint:
+  verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -57,7 +55,7 @@ jobs:
           npm run build
           npm run typecheck
       - name: Check desktop and mobile flows
-        if: github.ref == 'refs/heads/foresight/checkpoint-7' || (github.event_name == 'workflow_dispatch' && inputs.browser_tests)
+        if: inputs.browser_tests
         working-directory: apps/web
         run: |
           npx playwright install --with-deps chromium

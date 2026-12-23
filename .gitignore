@@ -22,5 +22,4 @@ playwright-report/
 .DS_Store
 .vscode/
 .idea/
-evals/results/
 next-env.d.ts

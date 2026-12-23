@@ -1,4 +1,4 @@
-# Foresight · Local release
+# Architecture and local walkthrough
 
 A lower price can attract more buyers while leaving a business unable to cover costs. Foresight helps a team check the arithmetic first, identify the assumptions behind a proposed change and decide which question to put to real customers.
 
@@ -41,6 +41,6 @@ Follow the [setup instructions](../README.md). Choose an installed structured-ou
 
 ## Verification scope
 
-The automated test suites use isolated examples and controlled model failures. They exercise arithmetic, ownership, interrupted jobs, blind response handling, citations, sensitivity and rendering. Browser checks use new browser contexts. The local release review also exercised an actual Ollama model, public provider requests and browser downloads. Local inference can take minutes. A failed provider remains a visible gap. Do not treat a passing software test or a small synthetic trial as evidence of demand.
+The automated test suites use isolated examples and controlled model failures. They exercise arithmetic, ownership, interrupted jobs, blind response handling, citations, sensitivity and rendering. Browser checks use new browser contexts. The initial local review exercised Ollama, public provider requests and browser downloads. It predates the expanded market analysis and redesigned workspace. Local inference can take minutes. A failed provider remains a visible gap. Do not treat a passing software test or a small synthetic trial as evidence of demand.
 
 The release is intended for a local, single-process API. No public hosting is configured. Billing, real customer recruitment, paid search and external posting are outside this walkthrough.
