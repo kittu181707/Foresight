@@ -293,6 +293,8 @@ export default function Workspace({
         method: "POST",
         headers: {
           "X-Foresight": "workspace",
+          "X-Foresight-Access":
+            sessionStorage.getItem("foresight-access") || "",
           "Content-Type": "application/json",
         },
         body: JSON.stringify({

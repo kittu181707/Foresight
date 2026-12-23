@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { type Project, type Summary, request, date } from "./model";
+import Provider from "./provider";
 import Studio from "./studio";
 
 function Home({
@@ -23,15 +24,17 @@ function Home({
 }: {
   list: Summary[];
   open: (id: string) => void;
-  create: (q: string, o: string) => void;
+  create: (q: string, o: string, company: string, web: boolean) => void;
   busy: boolean;
 }) {
+  const [company, setCompany] = useState(""),
+    [web, ground] = useState(false);
   const [question, setQ] = useState(""),
     [objective, setO] = useState("");
   function submit(event: FormEvent) {
     event.preventDefault();
     if (question.trim() && objective.trim())
-      create(question.trim(), objective.trim());
+      create(question.trim(), objective.trim(), company.trim(), web);
   }
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
@@ -148,6 +151,33 @@ function Home({
           <SquarePen aria-hidden /> New project
         </h2>
         <label>
+          Company or product to research (optional)
+          <input
+            value={company}
+            maxLength={400}
+            onChange={(e) => setCompany(e.target.value)}
+            placeholder="Public company or product name"
+          />
+        </label>
+        {company.trim() && (
+          <>
+            <p className="hint">
+              Creating the project sends this name to Google News and public
+              excerpts to the configured AI provider. Charges may apply.
+            </p>
+            <div className="sourceChecks">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={web}
+                  onChange={(e) => ground(e.target.checked)}
+                />{" "}
+                Include paid OpenRouter web search
+              </label>
+            </div>
+          </>
+        )}
+        <label>
           What are you deciding?
           <input
             required
@@ -257,6 +287,7 @@ export default function Page() {
             Foresight
           </button>
           <div className="headActions">
+            <Provider />
             {project && (
               <button onClick={home} disabled={!!busy}>
                 <Folder /> All projects
@@ -333,11 +364,38 @@ export default function Page() {
               list={list}
               busy={!!busy}
               open={open}
-              create={(question, objective) =>
-                run("Creating project", async () =>
-                  show(
-                    await request<Project>("", "POST", { question, objective }),
-                  ),
+              create={(question, objective, company, web) =>
+                run(
+                  company ? "Researching company" : "Creating project",
+                  async () => {
+                    let doc = await request<Project>("", "POST", {
+                      question,
+                      objective,
+                    });
+                    if (company) {
+                      try {
+                        doc = await request<Project>(
+                          "/" + doc.id + "/discover",
+                          "POST",
+                          {
+                            query: company,
+                            url: "",
+                            country: "",
+                            revision: doc.revision,
+                            news: true,
+                            web,
+                            store: false,
+                            brave: false,
+                            demographics: false,
+                          },
+                        );
+                      } catch (error) {
+                        show(doc);
+                        throw error;
+                      }
+                    }
+                    show(doc);
+                  },
                 )
               }
             />

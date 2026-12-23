@@ -21,6 +21,7 @@ export function Discovery({ start }: { start: (body: object) => void }) {
     [url, link] = useState(""),
     [country, region] = useState("");
   const [ticker, symbol] = useState("");
+  const [web, W] = useState(false);
   const [news, N] = useState(true),
     [store, S] = useState(false),
     [brave, B] = useState(false),
@@ -63,6 +64,7 @@ export function Discovery({ start }: { start: (body: object) => void }) {
       <div className="sourceChecks">
         {(
           [
+            ["OpenRouter web search (paid)", web, W],
             ["Google News", news, N],
             ["App Store", store, S],
             ["World Bank age distribution", demographics, D],
@@ -80,21 +82,22 @@ export function Discovery({ start }: { start: (body: object) => void }) {
         ))}
       </div>
       <p className="hint">
-        Search terms and country go to selected services. The local model
-        reviews public excerpts. App Store and World Bank need a two-letter
-        country code.
+        Search terms and country go to selected services. The configured model
+        (charges may apply) reviews public excerpts. App Store and World Bank
+        need a two-letter country code.
       </p>
       <button
         type="button"
         className="secondary"
         disabled={
           !query.trim() ||
-          (!url.trim() && !news && !store && !brave && !ticker) ||
+          (!url.trim() && !news && !store && !brave && !web && !ticker) ||
           ((store || demographics) && country.length !== 2) ||
           country.length === 1
         }
         onClick={() =>
           start({
+            web,
             ticker,
             query: query.trim(),
             url: url.trim(),

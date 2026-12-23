@@ -13,6 +13,8 @@ from foresight.main import create_app
 
 @pytest.fixture
 def prepared(tmp_path, monkeypatch):
+    monkeypatch.setenv("FORESIGHT_PROVIDER", "ollama")
+    monkeypatch.delenv("FORESIGHT_ACCESS_CODE", raising=False)
     monkeypatch.setattr(
         market, "model_info", lambda: {"name": "test", "digest": "test", "prompt": market.PROMPT}
     )
@@ -535,3 +537,38 @@ def test_unverified_discovery_quotes_are_removed(prepared, monkeypatch):
     assert doc["confirmed"] is None
     assert doc["sources"][-1]["research"]["claims"] == []
     assert doc["sources"][-1]["research"]["gaps"]
+
+
+def test_concept_uses_no_price(prepared):
+    from foresight import insights
+
+    _, _, design, doc = prepared
+    design.update(version=0, proposal="Additional access", constraint="none")
+    run = filled(design, doc)
+    assert "price" not in market.payload(run, "0.0.0.1")[2]
+    assert market.payload(run, "0.0.0.1")[2]["offer"].endswith("Additional access")
+    assert insights.indicators(run)[1]["aboveBudget"] is None
+    assert market.analyze(run)["winner"] == 0
+
+
+def test_cloud_schema_keeps_maximum_and_one_attempt(prepared, monkeypatch):
+    from foresight import providers, jobs
+
+    _, _, design, doc = prepared
+    monkeypatch.setenv("FORESIGHT_PROVIDER", "openrouter")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "offline-unit-test")
+    monkeypatch.setattr(market, "model_info", lambda: providers.info("market", market.PROMPT))
+    assert "maximum" in providers.strict_schema(market.Profile.model_json_schema())["required"]
+    run = market.freeze(doc, market.Design(**design))
+
+    def answer(data, key):
+        if key.count(".") == 3:
+            assert key.rsplit(".", 2)[0] in data["records"]
+        return response(data, key)
+
+    monkeypatch.setattr(market, "infer", answer)
+    states = []
+    jobs.Worker(None, None).execute(run, lambda state: states.append(state) or True)
+    assert states[-1] == "complete"
+    assert run["attempts"] == run["steps"] == len(run["records"])
+    assert "offline-unit-test" not in str(run)

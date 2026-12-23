@@ -7,10 +7,16 @@ import {
 } from "@openuidev/react-lang";
 import { z } from "zod/v4";
 import { date, request } from "./model";
-import type { Run } from "./market";
+import type { Run, Advice } from "./market";
 import { Download, Printer, ScanSearch } from "lucide-react";
 
 const labels = {
+  sentimentMean: "Mean sentiment",
+  polarization: "Sentiment spread (SD)",
+  churnRisk: "Existing · leave or reduce",
+  acquisition: "Prospective · join",
+  winBack: "Former · return",
+  loyaltyParadox: "Existing · unhappy but staying",
   positive: "Positive",
   neutral: "Neutral",
   negative: "Negative",
@@ -64,6 +70,8 @@ function show(k: Field, value: number | null) {
       "budgetResponses",
       "recommendation",
       "ratingResponses",
+      "sentimentMean",
+      "polarization",
     ].includes(k)
       ? ""
       : ["trialSpread", "groupSpread", "net"].includes(k)
@@ -221,8 +229,9 @@ function Themes() {
   return (
     <div>
       <p>
-        Group non-buy reasons across trials using local embeddings. A response
-        joins a representative at cosine similarity of 0.78 or higher.
+        Group non-buy reasons across trials using the configured embedding
+        provider (charges may apply). A response joins a representative at
+        cosine similarity of 0.78 or higher.
       </p>
       <button
         className="secondary"
@@ -246,7 +255,7 @@ function Themes() {
         }}
       >
         <ScanSearch />
-        {busy ? "Grouping…" : "Group objections locally"}
+        {busy ? "Grouping…" : "Group objections"}
       </button>
       {error && <p role="alert">{error}</p>}
       {result && (
@@ -491,6 +500,54 @@ const library = createLibrary({
 });
 export default function Observatory(props: Props) {
   const { run, path } = props;
+  const [advice, record] = useState<Advice | undefined>(run.data.advice),
+    [pending, setPending] = useState(false),
+    [warning, message] = useState("");
+  async function advise() {
+    setPending(true);
+    message("");
+    try {
+      record(
+        await request<Advice>(path + "/" + run.id + "/playbook", "POST", {}),
+      );
+    } catch (e) {
+      message((e as Error).message);
+    } finally {
+      setPending(false);
+    }
+  }
+  const brief = advice && (
+    <article className="researchBox">
+      <h3>Decision playbook</h3>
+      <small>
+        {advice.model} · {date(advice.created)}
+      </small>
+      <p>{advice.diagnosis}</p>
+      <p>
+        <b>Counterargument</b> · {advice.counterargument}
+      </p>
+      {advice.actions.map((a) => (
+        <p key={a.group}>
+          <b>{run.data.design.groups[a.group].name}</b> · {a.action}
+          <br />
+          Risk · {a.risk}
+        </p>
+      ))}
+      <p>
+        <b>Next experiment</b> · {advice.next_test}
+      </p>
+      <p>
+        <b>Stopping rule</b> · {advice.stop_rule}
+      </p>
+      {advice.references.map((s) => (
+        <p key={s.id}>
+          <a href={s.url} target="_blank" rel="noreferrer">
+            [{s.id}] {s.url}
+          </a>
+        </p>
+      ))}
+    </article>
+  );
   const [question, ask] = useState(""),
     [choosing, wait] = useState(false),
     [issue, warn] = useState("");
@@ -580,7 +637,7 @@ export default function Observatory(props: Props) {
           disabled={choosing || !question.trim()}
           onClick={compose}
         >
-          {choosing ? "Selecting…" : "Build local view"}
+          {choosing ? "Selecting…" : "Build AI view"}
         </button>
       </div>
       {issue && <p role="alert">{issue}</p>}
@@ -617,7 +674,22 @@ export default function Observatory(props: Props) {
           />
         )}
       </Context.Provider>
+      {run.state === "complete" &&
+        (brief || (
+          <div className="researchBox">
+            <p>
+              Send the objective, offer details, simulated results, audience
+              assumptions and public excerpts to the analysis model. One model
+              call, saved with this run. Charges may apply.
+            </p>
+            <button className="secondary" disabled={pending} onClick={advise}>
+              {pending ? "Preparing playbook…" : "Generate decision playbook"}
+            </button>
+            {warning && <p role="alert">{warning}</p>}
+          </div>
+        ))}
       <div className="printedMarket">
+        {brief}
         <h1>Foresight · Simulated market</h1>
         <p>{run.data.snapshot.objective}</p>
         <p>{run.data.design.public_offer}</p>

@@ -58,14 +58,22 @@ function ProjectRail({ project }: { project: Project }) {
   const [active, setActive] = useState<string>("comparison");
   useEffect(() => {
     const locate = () => {
-      let current: string = "comparison";
+      let current: string = document.querySelector("#market + #comparison")
+        ? "market"
+        : "comparison";
+      let nearest = -Infinity;
       const bottom =
         window.innerHeight + window.scrollY >=
         document.documentElement.scrollHeight - 2;
       for (const [id] of sections) {
         const el = document.getElementById(id);
-        if (el && (bottom || el.getBoundingClientRect().top <= 104))
-          current = id;
+        if (el) {
+          const top = el.getBoundingClientRect().top;
+          if ((bottom || top <= 104) && top >= nearest) {
+            nearest = top;
+            current = id;
+          }
+        }
       }
       setActive(current);
     };
@@ -259,6 +267,9 @@ export default function Studio({
       <div className={locked ? "studioLayout" : "draftLayout"}>
         {locked && <ProjectRail project={p} />}
         <fieldset disabled={busy}>
+          {locked && !p.comparisons?.length && (
+            <Market key={p.id} project={p} />
+          )}
           {locked && (
             <Compare
               project={p}
@@ -268,7 +279,9 @@ export default function Studio({
               dirty={dirty}
             />
           )}
-          {locked && <Market key={p.id} project={p} />}
+          {locked && !!p.comparisons?.length && (
+            <Market key={p.id} project={p} />
+          )}
           {!locked && (
             <details className="editTitle">
               <summary>

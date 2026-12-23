@@ -77,7 +77,7 @@ type Lab = Summary & {
     run: string;
     stage: string;
     version: string;
-    model: { name: string; digest: string };
+    model: { name: string; digest: string; remote?: string };
     currency: string;
     seed: number;
     limit: number;
@@ -848,7 +848,7 @@ export default function Lab({
                   </p>
                 )}
                 <p>
-                  {d.stage} · {d.attempts} of {d.limit} maximum local calls
+                  {d.stage} · {d.attempts} of {d.limit} maximum model calls
                 </p>
                 <progress value={d.progress} max={d.steps} />
                 <details>
@@ -856,7 +856,7 @@ export default function Lab({
                   <p>
                     External services receive only the selected query, region or
                     indicator. Selected sites receive page requests. Brave
-                    requests can consume provider credits. The local model
+                    requests can consume provider credits. The configured model
                     receives public excerpts, prior findings, simulation context
                     and aggregate validation when available. No action publishes
                     a price.
@@ -870,8 +870,12 @@ export default function Lab({
               {lab.state === "ready" && (
                 <p>
                   Approval sends the query to selected providers and fetches the
-                  listed URLs. Brave Search may use paid credits. Each local
-                  decision can retry once.
+                  listed URLs. Brave Search may use paid credits.{" "}
+                  {d.model.remote
+                    ? "Inference via " +
+                      d.model.remote +
+                      " may incur charges. No automatic retries."
+                    : "Each local decision can retry once."}
                 </p>
               )}
               <div className="between">

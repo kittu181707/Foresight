@@ -1,31 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod/v4";
-import {
-  layoutRequest,
-  plan,
-  instructions,
-  names,
-  metric,
-} from "../../catalog";
+import { layoutRequest, plan } from "../../catalog";
 import type { Project } from "../../model";
 
 const fail = (detail: string, status: number) =>
   NextResponse.json({ detail }, { status });
-const format = {
-  type: "object",
-  additionalProperties: false,
-  properties: {
-    metric: { type: "string", enum: metric.options },
-    panels: {
-      type: "array",
-      minItems: 1,
-      maxItems: 3,
-      uniqueItems: true,
-      items: { type: "string", enum: names },
-    },
-  },
-  required: ["metric", "panels"],
-};
 const active = new Set<string>();
 export async function POST(req: NextRequest) {
   const cookie = req.cookies.get("foresight_workspace")?.value;
@@ -56,12 +35,6 @@ export async function POST(req: NextRequest) {
       (!version || doc.comparisons?.some((s) => s.version === version))
     );
   };
-  const model = process.env.FORESIGHT_MODEL?.trim();
-  if (!model)
-    return fail(
-      "Set FORESIGHT_MODEL to an installed Ollama model and restart the web server.",
-      503,
-    );
   if (active.has(cookie) || active.size >= 2)
     return fail("The model is busy. Try again shortly.", 429);
   active.add(cookie);
@@ -69,67 +42,53 @@ export async function POST(req: NextRequest) {
     if (!(await read()))
       return fail("Reopen the current comparison before asking.", 409);
     const signal = AbortSignal.any([req.signal, AbortSignal.timeout(90000)]);
-    const messages = [
-      { role: "system", content: instructions },
-      { role: "user", content: JSON.stringify(context) },
-    ];
-    for (let i = 0; i < 2; i++) {
-      const response = await fetch(
-        (process.env.OLLAMA_BASE_URL || "http://127.0.0.1:11434") + "/api/chat",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          cache: "no-store",
-          signal,
-          body: JSON.stringify({
-            model,
-            stream: false,
-            think: false,
-            format,
-            messages,
-            options: { temperature: 0, num_predict: 128 },
-          }),
+    const api = process.env.FORESIGHT_API || "http://127.0.0.1:8173";
+    const response = await fetch(
+      api + "/api/projects/" + project + "/comparison-layout",
+      {
+        method: "POST",
+        signal,
+        cache: "no-store",
+        redirect: "error",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Foresight": "workspace",
+          "X-Foresight-Access": req.headers.get("X-Foresight-Access") || "",
+          cookie: "foresight_workspace=" + cookie,
         },
+        body: JSON.stringify({ revision, ...context }),
+      },
+    );
+    if (!response.ok)
+      return fail(
+        "Check AI settings or choose a panel manually.",
+        response.status,
       );
-      if (!response.ok)
-        return fail(
-          "Ollama could not run the configured model. Check the model and structured output support.",
-          503,
-        );
-      const data = await response.json();
-      const content = z.string().max(1500).safeParse(data.message?.content);
-      const result =
-        content.success &&
-        data.done === true &&
-        data.done_reason !== "length" &&
-        plan.safeParse(
-          (() => {
-            try {
-              return JSON.parse(content.data);
-            } catch {
-              return null;
-            }
-          })(),
-        );
-      if (result && result.success) {
-        if (!(await read()))
-          return fail("The project changed. Reopen it to refresh.", 409);
-        return NextResponse.json(result.data, {
-          headers: { "Cache-Control": "private, no-store" },
-        });
-      }
-      messages.push({
-        role: "user",
-        content:
-          "Repair the response. Return a metric and one to three distinct catalog names in panels, with no other fields.",
+    const data = await response.json();
+    const content = z.string().max(1500).safeParse(data.message?.content);
+    const result =
+      content.success &&
+      data.done === true &&
+      data.done_reason !== "length" &&
+      plan.safeParse(
+        (() => {
+          try {
+            return JSON.parse(content.data);
+          } catch {
+            return null;
+          }
+        })(),
+      );
+    if (result && result.success) {
+      if (!(await read()))
+        return fail("The project changed. Reopen it to refresh.", 409);
+      return NextResponse.json(result.data, {
+        headers: { "Cache-Control": "private, no-store" },
       });
     }
-    return fail("The model returned an invalid layout twice.", 502);
+    return fail("The model returned an invalid layout.", 502);
   } catch {
-    return fail(
-      "Could not reach the project or local model in time. Check the API and Ollama.",
-      503,
-    );
+    return fail("Could not reach the API or model provider.", 503);
   } finally {
     active.delete(cookie);
   }

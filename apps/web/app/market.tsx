@@ -1,3 +1,4 @@
+import Concept from "./concept";
 import { Allocation } from "./research";
 import Observatory from "./observatory";
 import Lab from "./lab";
@@ -37,10 +38,21 @@ type Answer = {
   passage: string;
 };
 type Summary = { id: string; state: string; created: string };
+export type Advice = {
+  model: string;
+  created: string;
+  diagnosis: string;
+  counterargument: string;
+  next_test: string;
+  stop_rule: string;
+  references: { id: number; url: string }[];
+  actions: { group: number; action: string; risk: string }[];
+};
 export type Run = Summary & {
   revision: number;
   analysis: Analysis;
   data: {
+    advice?: Advice;
     snapshot: Snapshot;
     model: { remote?: string; name: string; digest: string; prompt: string };
     design: {
@@ -51,6 +63,8 @@ export type Run = Summary & {
       repeats: number;
     };
     seed: number;
+    cost_usd?: number;
+    cost_count?: number;
     inference_seconds?: number;
     steps: number;
     limit: number;
@@ -438,16 +452,7 @@ export default function Market({ project: p }: { project: Project }) {
     set(undefined);
     fail("");
   }
-  if (!snap && !history.length)
-    return (
-      <section id="market" className="card panel market">
-        <h2>Virtual market</h2>
-        <p className="hint">
-          Save a comparison to test offers with simulated customers.
-        </p>
-        {error}
-      </section>
-    );
+
   return (
     <section id="market" className="card panel market">
       <div className="between">
@@ -477,6 +482,13 @@ export default function Market({ project: p }: { project: Project }) {
         </p>
       )}
       <fieldset disabled={busy}>
+        {!run && (
+          <Concept
+            project={p}
+            submit={(body) => void open(path, body)}
+            expanded={!snap}
+          />
+        )}
         {!run && snap && (
           <div
             onChange={() => {
@@ -648,14 +660,20 @@ export default function Market({ project: p }: { project: Project }) {
           </div>
         )}
         {!run && !snap && (
-          <p>Save a comparison with the current baseline to begin.</p>
+          <p>
+            For financial constraints or competitor price scenarios, save a
+            priced comparison.
+          </p>
         )}
         {run && d && current && (
           <div key={run.id}>
             <div className="marketGroup">
               <div className="between">
                 <b>
-                  Version {current.version} · {run.state}
+                  {current.version
+                    ? "Version " + current.version
+                    : "Concept comparison"}{" "}
+                  · {run.state}
                 </b>
                 <span>
                   {d.model.name} · {d.design.repeats} trial(s)
@@ -716,8 +734,8 @@ export default function Market({ project: p }: { project: Project }) {
               <>
                 <p>
                   Check that the description matches the confirmed offer and has
-                  no embedded price or conflicting terms. Only price and public
-                  terms vary for customers.
+                  no conflicting terms. Only price and public terms vary for
+                  customers.
                 </p>
                 <p className="hint">
                   {d.model.remote
@@ -741,6 +759,13 @@ export default function Market({ project: p }: { project: Project }) {
               {d.attempts} / {d.limit} maximum model calls ·{" "}
               {Object.keys(d.errors).length} errors
             </p>
+            {d.cost_count !== undefined && (
+              <p>
+                Provider-reported simulation cost · USD {d.cost_usd?.toFixed(6)}{" "}
+                across {d.cost_count} of {d.attempts} attempts. Excludes other
+                services and unreported charges.
+              </p>
+            )}
             {d.notice && <p>{d.notice}</p>}
             <div className="between">
               <button onClick={fresh}>New experiment</button>
@@ -755,7 +780,7 @@ export default function Market({ project: p }: { project: Project }) {
               )}
               {live && (
                 <button className="secondary" onClick={() => control("cancel")}>
-                  Cancel after current call
+                  Cancel after current batch
                 </button>
               )}
               {["paused", "cancelled"].includes(run.state) && (
@@ -786,36 +811,44 @@ export default function Market({ project: p }: { project: Project }) {
                 <Responses run={run} />
                 {run.state === "complete" && (
                   <>
-                    <Stress run={run} path={path} />
-                    <Lab
-                      key={"lab" + run.id}
-                      path={path + "/" + run.id + "/lab"}
-                      snapshot={current}
-                      trials={d.design.repeats}
-                      profiles={run.analysis.profiles}
-                      useGroup={(name, brief) => {
-                        if (
-                          !eligible.some((s) => s.version === current.version)
-                        ) {
-                          fail(
-                            "Save a comparison for the current confirmed baseline before reusing this audience.",
-                          );
-                          return;
-                        }
-                        if (
-                          !window.confirm(
-                            "Start a new experiment draft with this proposed audience? This replaces any unsaved audience inputs.",
-                          )
-                        )
-                          return;
-                        select(current.version);
-                        write(d.design.public_offer);
-                        edit([{ ...blank(), name: name.slice(0, 60), brief }]);
-                        repeatSet("");
-                        requirement("");
-                        fresh();
-                      }}
-                    />
+                    {current.version > 0 && (
+                      <>
+                        <Stress run={run} path={path} />
+                        <Lab
+                          key={"lab" + run.id}
+                          path={path + "/" + run.id + "/lab"}
+                          snapshot={current}
+                          trials={d.design.repeats}
+                          profiles={run.analysis.profiles}
+                          useGroup={(name, brief) => {
+                            if (
+                              !eligible.some(
+                                (s) => s.version === current.version,
+                              )
+                            ) {
+                              fail(
+                                "Save a comparison for the current confirmed baseline before reusing this audience.",
+                              );
+                              return;
+                            }
+                            if (
+                              !window.confirm(
+                                "Start a new experiment draft with this proposed audience? This replaces any unsaved audience inputs.",
+                              )
+                            )
+                              return;
+                            select(current.version);
+                            write(d.design.public_offer);
+                            edit([
+                              { ...blank(), name: name.slice(0, 60), brief },
+                            ]);
+                            repeatSet("");
+                            requirement("");
+                            fresh();
+                          }}
+                        />
+                      </>
+                    )}
                     <Reality
                       key={run.id}
                       path={path + "/" + run.id + "/checks"}

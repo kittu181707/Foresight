@@ -6,15 +6,15 @@ Create a project with the question and success criterion. Open **Research a comp
 
 Public search can confuse similarly named companies. A quote check proves the text appeared in an excerpt. It cannot verify relevance, accuracy or commercial terms. National age distributions from the World Bank describe the country population. They do not measure the age distribution of a company's customers. The optional US ticker retrieves annual USD revenue and net income from supported SEC company concepts for 10-K filers. Confirm the company, fiscal period and filing. Missing filings and unavailable models appear as gaps.
 
-Use **Compare offers** to change price, plan features, packaging, eligibility or policy. Keep the common customer description neutral. Put the proposed difference under additional public terms. For an isolated non-price change, keep price and economics identical. The comparison still requires currency, price and a positive planning volume. Select purchase interest alone for a test that does not require financial feasibility. The outcome is always a customer purchase choice.
+Use **Compare offers** to change price, plan features, packaging, eligibility or policy. Keep the common customer description neutral. Put the proposed difference under additional public terms. For an isolated non-price change, keep price and economics identical. Financial comparisons require currency, price and a positive planning volume. For a qualitative comparison use **Test a decision without financial inputs**. Select purchase interest alone for a test that does not require financial feasibility. The outcome is always a customer purchase choice.
 
 Save the comparison. In **Virtual market**, review the latest audience proposal or create behavioral groups manually. Proposed weights are assumptions. Population allocation reserves at least one profile per group and distributes remaining places by target deficit. Edit the briefs, counts and weights before review. The model sees a group's brief before seeing any assigned offer. All arms share the same profiles. The customer sees only common public text, assigned terms and price. The same terms flow through later rounds and blind invitations.
 
 ## Limits and controls
 
 - Up to four groups, 100 profiles in total, seven offers including the baseline, and three trials. The market allows 1,000 steps. Steps equal profiles multiplied by one plus the product of offers and trials. The separate market lab allows 1,000 follow-up choices plus five agent roles.
-- Review the provider and maximum calls before approving. A 100-profile two-offer single-trial run requires 300 steps. The worker processes these sequentially. A larger cap makes no promise about throughput. Inference seconds measure recorded attempts, excluding queue time and database writes. An interrupted attempt may be missing timing information.
-- No live provider is called when reading saved indicators. Asking for a local report layout contacts the local model. Selecting an individual panel uses the saved run. Semantic grouping requires an explicit button press.
+- Review the provider and maximum calls before approving. A 100-profile two-offer single-trial run requires 300 steps. Cloud workers dispatch up to ten requests concurrently by default. A profile must exist before its decisions run. Local mode runs sequentially. A larger cap makes no promise about throughput. Inference seconds measure recorded attempts, excluding queue time and database writes. An interrupted attempt may be missing timing information.
+- No live provider is called when reading saved indicators. Asking for an AI report layout contacts the selected analysis model. Selecting an individual panel uses the saved run. Semantic grouping requires an explicit button press.
 - Previous completed records remain readable. Older runs without ratings or sentiment show unavailable metrics. An interrupted run with an earlier prompt fingerprint cannot resume under the new prompt. Start a fresh comparison for a new run.
 
 ## Server configuration
@@ -23,11 +23,12 @@ Keep secrets on the API server. Restart the API after changing environment varia
 
 | Setting | Use |
 | --- | --- |
-| FORESIGHT_MODEL | Local Ollama chat tag for discovery, report composition, lab agents and default market inference. The comparison composer also reads its own web server setting. |
-| FORESIGHT_EMBED_MODEL | Installed Ollama embedding tag for local objection grouping. |
+| OPENROUTER_API_KEY | API-side credential for the default cloud configuration. |
+| FORESIGHT_MODEL | Optional Ollama chat tag when local mode is explicitly selected. |
+| FORESIGHT_EMBED_MODEL | Embedding model override. For local mode, select an installed Ollama embedding tag. |
 | FORESIGHT_SEC_CONTACT | Identifiable contact email included in requests to SEC data services. |
 | BRAVE_SEARCH_API_KEY | Optional search subscription. The user must select Brave for a query. |
-| FORESIGHT_PROVIDER | Defaults to ollama. Set to compatible to use a remote chat provider for initial simulation only. |
+| FORESIGHT_PROVIDER | Defaults to openrouter. See the [provider guide](providers.md) for alternatives. |
 | FORESIGHT_CHAT_URL, FORESIGHT_CHAT_MODEL, FORESIGHT_CHAT_KEY | Complete HTTPS chat completions URL, model ID and bearer key. The service must accept JSON Schema response format, temperature, seed and max_tokens. |
 | FORESIGHT_ANALYTICS_URL, FORESIGHT_ANALYTICS_KEY | Operator-controlled HTTPS aggregate CSV endpoint and bearer key. |
 

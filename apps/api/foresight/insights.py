@@ -1,11 +1,11 @@
 """Read-only reports computed from recorded responses, never from generated scores."""
 
-import os
+from . import providers
 from typing import Literal
 from pydantic import Field
 from .comparison import Strict
 from collections import Counter
-from statistics import mean
+from statistics import mean, pstdev
 import numpy as np
 from fastapi import HTTPException, Request
 from . import market
@@ -47,9 +47,7 @@ def indicators(run):
             if full
             else []
         )
-        price = float(
-            ([snapshot["inputs"]["baseline"]] + snapshot["inputs"]["variants"])[a]["price"]
-        )
+        price = ([snapshot["inputs"]["baseline"]] + snapshot["inputs"]["variants"])[a]["price"]
         limits = [
             run["records"][pid]["maximum"]
             for pid, _, _ in pairs
@@ -58,6 +56,25 @@ def indicators(run):
         feelings = Counter(r[a].get("sentiment") for _, _, r in pairs)
         ratings = [
             r[a]["recommendation"] for _, _, r in pairs if r[a].get("recommendation") is not None
+        ]
+        scored = [
+            r[a]["sentiment_score"] for _, _, r in pairs if r[a].get("sentiment_score") is not None
+        ]
+
+        def behavior(relationship, actions):
+            pool = [
+                r[a].get("engagement", "unknown")
+                for pid, _, r in pairs
+                if run["records"][pid].get("relationship") == relationship
+            ]
+            return (
+                round(100 * sum(x in actions for x in pool) / len(pool), 2)
+                if pool and "unknown" not in pool
+                else None
+            )
+
+        retained = [
+            r[a] for pid, _, r in pairs if run["records"][pid].get("relationship") == "existing"
         ]
         metrics.append(
             {
@@ -69,6 +86,26 @@ def indicators(run):
                 if len(ratings) == n
                 else None,
                 "ratingResponses": len(ratings),
+                "sentimentMean": round(mean(scored), 3) if scored and len(scored) == n else None,
+                "polarization": round(pstdev(scored), 3) if n > 1 and len(scored) == n else None,
+                "churnRisk": behavior("existing", {"leave", "reduce"}),
+                "acquisition": behavior("prospective", {"join"}),
+                "winBack": behavior("former", {"return"}),
+                "loyaltyParadox": round(
+                    100
+                    * sum(
+                        x["sentiment"] == "negative" and x["engagement"] in ("maintain", "increase")
+                        for x in retained
+                    )
+                    / len(retained),
+                    2,
+                )
+                if retained
+                and all(
+                    x.get("sentiment") and x.get("engagement", "unknown") != "unknown"
+                    for x in retained
+                )
+                else None,
                 "offer": row["name"],
                 "matched": n,
                 "coverage": round(100 * n / (len(profiles) * d["repeats"]), 2),
@@ -87,8 +124,8 @@ def indicators(run):
                 "groupSpread": round(max(segments) - min(segments), 3)
                 if len(segments) > 1
                 else None,
-                "aboveBudget": round(100 * sum(price > x for x in limits) / len(limits), 2)
-                if limits
+                "aboveBudget": round(100 * sum(float(price) > x for x in limits) / len(limits), 2)
+                if limits and price
                 else None,
                 "budgetResponses": len(limits),
                 "feasibility": analysis["feasibility"][a],
@@ -98,11 +135,11 @@ def indicators(run):
 
 
 def themes(run, arm):
-    name = os.getenv("FORESIGHT_EMBED_MODEL", "").strip()
+    name = providers.model("embed")
     if not name:
         raise HTTPException(
             503,
-            "Configure FORESIGHT_EMBED_MODEL in local Ollama. Individual reasons remain available.",
+            "Configure FORESIGHT_EMBED_MODEL on the API. Individual reasons remain available.",
         )
     if arm < 0 or arm >= len(run["snapshot"]["rows"]):
         raise HTTPException(422, "Unknown offer.")
@@ -117,9 +154,13 @@ def themes(run, arm):
         vectors = []
         for start in range(0, len(reasons), 32):
             batch = [r for _, r in reasons[start : start + 32]]
-            raw = market.local("embed", {"model": name, "input": batch, "truncate": False})[
-                "embeddings"
-            ]
+            raw = (
+                providers.embed(name, batch)
+                if providers.provider() != "ollama"
+                else market.local("embed", {"model": name, "input": batch, "truncate": False})[
+                    "embeddings"
+                ]
+            )
             if len(raw) != len(batch):
                 raise ValueError
             vectors.extend(raw)
@@ -170,7 +211,7 @@ def install(app, worker, project, get):
     def layout(request: Request, pid: str, rid: str, body: Question):
         load(request, pid, rid)
         try:
-            response = market.local(
+            response = market.complete(
                 "chat",
                 {
                     "model": market.lab_info()["name"],
@@ -190,9 +231,7 @@ def install(app, worker, project, get):
             selection = Selection.model_validate_json(response["message"]["content"])
             return list(dict.fromkeys(selection.panels))
         except (KeyError, OSError, ValueError, TypeError) as exc:
-            raise HTTPException(
-                503, "Local layout model unavailable. Select a panel manually."
-            ) from exc
+            raise HTTPException(503, "Layout model unavailable. Select a panel manually.") from exc
 
     @app.get(base + "/indicators")
     def report(request: Request, pid: str, rid: str):

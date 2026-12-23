@@ -171,7 +171,7 @@ def report(row):
         first, second = human[:2]
         clear = all(arms[first]["interval"][0] > arms[j]["interval"][1] for j in human[1:])
         disagreement = first != predicted[0]
-        if len({(float(a["price"]), a.get("terms", "")) for a in arms}) < 2:
+        if len({(float(a["price"]) if a["price"] else None, a.get("terms", "")) for a in arms}) < 2:
             notes = "Identical customer-facing offers. Treat this as a consistency check."
         elif arms[predicted[0]]["prediction"] == arms[predicted[1]]["prediction"]:
             notes = "The model predicted a tie. There is no unique predicted leader."
@@ -448,5 +448,7 @@ def install(app, engine, checks, runs, project, now, identifier):
             frozen = d["frozen"]
             return {
                 "offer": visible(frozen["design"]["public_offer"], frozen["offers"][entry["arm"]]),
-                "price": frozen["currency"] + " " + frozen["offers"][entry["arm"]]["price"],
+                "price": (
+                    frozen["currency"] + " " + frozen["offers"][entry["arm"]]["price"]
+                ).strip(),
             }

@@ -1,0 +1,46 @@
+# AI providers and reference implementation
+
+## Start with one server credential
+
+Set OPENROUTER_API_KEY in the FastAPI process environment and restart that process. Use a restricted key with a provider-side credit limit. The default provider is openrouter. No provider key goes in Next.js. AI settings shows configuration and concurrency without sending a model request. Configured means the server found the settings. It does not establish account credit, provider health or successful inference.
+
+On a shared server set SECURE_COOKIES=1 and a strong, separate FORESIGHT_ACCESS_CODE before allowing access. Enter the access code under AI settings. It lives in this tab's session storage. Never enter the model API key there. This simple control is designed for a private demonstration. Public multi-user operation needs account-level authentication, quotas and abuse protection. Run one API worker process with the current persistent job queue.
+
+| API environment variable | Default or behavior |
+| --- | --- |
+| FORESIGHT_PROVIDER | openrouter, compatible or ollama |
+| FORESIGHT_MARKET_MODEL | openai/gpt-4.1-nano on OpenRouter for profiles and matched choices |
+| FORESIGHT_ANALYSIS_MODEL | openai/gpt-4.1-mini on OpenRouter for discovery, agent reports, playbooks, follow-up rounds and layout selection |
+| FORESIGHT_EMBED_MODEL | openai/text-embedding-3-small on OpenRouter for objection grouping |
+| FORESIGHT_CONCURRENCY | 10 concurrent remote requests per API process, clamped to 1–16 |
+| FORESIGHT_MAX_CALLS | Ceiling per approved market or lab job, 1–1005. Each market has a separate 1,000-step cap. Standalone actions such as layout, search and playbook requests are outside that budget. |
+| FORESIGHT_ACCESS_CODE | Server-selected code required for AI actions when configured. Required in hosted cloud mode with secure cookies. |
+
+For a compatible service set FORESIGHT_PROVIDER=compatible, FORESIGHT_CHAT_URL, FORESIGHT_CHAT_KEY and FORESIGHT_CHAT_MODEL. Supply FORESIGHT_EMBED_URL and FORESIGHT_EMBED_MODEL for embeddings. Both endpoints must be trusted HTTPS services using the same credential. Chat requires JSON Schema, a seed and the chat completions response shape. The OpenRouter search option is provider specific.
+
+For local use set FORESIGHT_PROVIDER=ollama, FORESIGHT_MODEL and FORESIGHT_EMBED_MODEL to installed tags. FORESIGHT_OLLAMA_PORT defaults to 11434. Local mode needs no OpenRouter key. Provider changes cannot silently resume frozen jobs with a different model identity.
+
+## Research and experiment flow
+
+1. Create a project with a public company name, a proposed decision and a measurable objective. Google News is queried for the supplied name. Paid web grounding is opt-in. The extraction model receives public excerpts. Review all proposed fields before confirmation. Only exact quotations prefill empty draft fields. If evidence is missing, use a direct source or a brief. Neither a headline nor a citation proves relevance.
+2. Review the source-linked behavioral segments. National demographic observations remain separate from hypothetical audience weights. The decision is withheld during profile creation. Use a neutral baseline and phrase the change as the proposed new terms. Use the priced comparison for financial constraints and competitor price dynamics.
+3. Review the model, inputs and call count. One hundred profiles, two arms and one trial require 300 market model calls. Every step is reserved before dispatch. Cancellation can leave a batch in flight. A remote failure pauses new batches. Resumption skips previously reserved calls to prevent duplicate charges, so results can be incomplete. The recorded cost covers only successful simulation responses with reported provider cost. Consult the provider ledger for billing.
+4. Inspect indicators and the population. Select objection grouping to send non-buy explanations to the embedding provider. Ask for an OpenUI view to send a layout question. Manual views and replay use stored responses. The optional saved playbook sends offer economics, the objective, group descriptions, aggregate simulation results and up to twelve public excerpts to the analysis provider. The server verifies group and source IDs. Interpretations still require review.
+5. Freeze the prediction and compare it with independent evidence. Survey data and observed counts are separate measures. The priced lab can include aggregate validation in the critic and strategy prompts. Individual survey comments are excluded.
+
+## Oracus comparison
+
+Reviewed [Oracus backend](https://github.com/ishan-kshirsagar0-7/Oracus-AI/tree/6786381081e4ae152ad34e78c5e90f2a1bb40f99/backend) as a workflow reference. The public API uses a ten-permit simulation semaphore. Foresight uses its own worker and measurement definitions.
+
+| Reference stage | Foresight implementation | Important difference |
+| --- | --- | --- |
+| Company intelligence | discovery.py, signals.py | Cited excerpts with manual confirmation and optional paid web search |
+| Persona generation | concept.tsx, market.py | Behavioral groups with assumed weights. No fabricated joint age and income distribution |
+| Simulation | jobs.py, market.py | Bounded two-phase cloud batches and isolated matched alternatives |
+| Analysis | insights.py, observatory.tsx | Matched profile-trials, ratings, sentiment spread, switching, relationship-specific engagement proxies and cosine neighborhoods |
+| Baseline | discovery.py, reality.py | Optional SEC ticker lookup and independent validation. No automatic private revenue or churn estimate |
+| Advisor | advisor.py, lab.py | Persisted playbook with counterargument, group actions and a stopping rule |
+
+Churn risk uses simulated existing customers choosing leave or reduce. Acquisition uses prospective customers choosing join. Win-back uses former customers choosing return. Loyalty paradox uses existing customers reporting negative sentiment while maintaining or increasing engagement. Missing group support or missing engagement within the relevant group suppresses the measure. Sentiment spread is the population standard deviation of complete simulated scores on a scale from −1 to 1. Repeated profile-trials are correlated. Income correlation and revenue-weighted sentiment are omitted without credible inputs. The results are not benchmarked against Oracus for speed, cost or accuracy.
+
+[OpenRouter structured outputs](https://openrouter.ai/docs/guides/features/structured-outputs) · [Embeddings](https://openrouter.ai/docs/api/api-reference/embeddings/create-embeddings) · [Web search](https://openrouter.ai/docs/guides/features/plugins/web-search)

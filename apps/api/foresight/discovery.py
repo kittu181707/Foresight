@@ -8,7 +8,7 @@ import secrets
 from typing import Literal
 from fastapi import HTTPException, Request
 from pydantic import Field
-from . import signals, market
+from . import signals, market, providers
 from .comparison import Strict
 from .imports import candidates
 
@@ -18,6 +18,7 @@ class Query(Strict):
     query: market.Text
     country: str = Field(pattern="^([A-Z]{2})?$")
     url: str = Field(max_length=2048)
+    web: bool = False
     news: bool
     store: bool
     brave: bool
@@ -99,6 +100,36 @@ def discover(q):
         indicator="",
     )
     items, gaps = signals.sources(settings)
+    if q.web:
+        from urllib.parse import urlsplit
+
+        try:
+            before = len(items)
+            for cite in providers.web(q.query + " " + q.country):
+                url = cite.get("url") or ""
+                if (
+                    urlsplit(url).scheme != "https"
+                    or not urlsplit(url).hostname
+                    or any(x["url"] == url for x in items)
+                ):
+                    continue
+                text = " ".join((cite.get("content") or cite.get("title") or "").split())[:850]
+                if text:
+                    items.append(
+                        dict(
+                            id=len(items) + 1,
+                            kind="Web citation",
+                            url=url,
+                            excerpt=text,
+                            captured=datetime.now(UTC).isoformat(),
+                            published=None,
+                            prices=[],
+                        )
+                    )
+            if len(items) == before:
+                gaps.append("Web grounding returned no new citations.")
+        except (OSError, KeyError, IndexError, TypeError, ValueError, AttributeError):
+            gaps.append("Web grounding unavailable. Check OpenRouter key, model and credits.")
     if q.ticker:
         try:
             statements = filings(q.ticker)
@@ -125,7 +156,7 @@ def discover(q):
     claims, segments = [], []
     try:
         name = market.lab_info()["name"]
-        response = market.local(
+        response = market.complete(
             "chat",
             {
                 "model": name,
@@ -171,7 +202,7 @@ def discover(q):
         ) != len(segments):
             segments = []
     except (ValueError, KeyError, TypeError, OSError, TransportError):
-        gaps.append("Local model unavailable or invalid output. Review raw sources.")
+        gaps.append("Model unavailable or invalid output. Review raw sources.")
     if not segments:
         gaps.append("No complete audience proposal. Define groups manually.")
     return {
@@ -219,6 +250,15 @@ def install(app, engine, project, store, now):
                 research=result,
             )
         )
+        # Only literal, cited excerpts can prefill empty DRAFT fields.
+        for claim in result["claims"]:
+            key = {"Product": "offer", "Audience": "audience", "Competition": "alternatives"}.get(
+                claim["topic"]
+            )
+            if key and key not in doc["facts"]:
+                doc["facts"][key] = dict(
+                    value=claim["quote"], part=claim["source"] - 1, source=doc["sources"][-1]["id"]
+                )
         doc["confirmed"] = None
         with engine.begin() as c:
             return store(c, owner, doc, body.revision)

@@ -8,13 +8,14 @@ A lower price can attract more buyers while leaving a business unable to cover c
 flowchart TD
     UI[Next.js decision workspace] --> API[FastAPI]
     UI --> Layout[OpenUI Lang layout route]
-    Layout --> Local[Local Ollama]
+    Layout --> API
+    API --> Models[OpenRouter, compatible API or Ollama]
     API --> DB[(SQLite or PostgreSQL)]
     API --> Math[Decimal comparisons and price search]
     API --> Market[Matched market worker]
     API --> Lab[Research and scenario worker]
-    Market --> Local
-    Lab --> Local
+    Market --> Models
+    Lab --> Models
     Lab --> Sources[Approved public data providers]
     API --> Checks[Frozen predictions and observed counts]
     Survey[Blind survey] --> Checks
@@ -30,7 +31,7 @@ flowchart TD
 
 ## Local walkthrough
 
-Follow the [setup instructions](../README.md). Choose an installed structured-output model and set `FORESIGHT_MODEL` in the API process and the web app. Keep Ollama running. A new browser workspace starts empty. No test project, price, customer profile or answer is included at startup.
+Follow the [setup instructions](../README.md). Configure the provider on the API server using the [provider guide](providers.md). A new browser workspace starts empty. No test project, price, customer profile or answer is included at startup.
 
 1. Create a decision. Import a public URL or a text brief, inspect the passage and confirm the offer. Use an unfamiliar product to check that the result follows the supplied material.
 2. Enter a currency, baseline sales, costs and capacities. Duplicate an offer, change a single price and save. Ask how many sales the new price needs. Compare OpenUI and the full table.

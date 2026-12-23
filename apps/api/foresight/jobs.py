@@ -11,7 +11,9 @@ from fastapi import HTTPException, Request
 from sqlalchemy import JSON, Column, Integer, String, Table, select, update
 from sqlalchemy.exc import IntegrityError
 
-from . import insights, market
+from . import insights, market, providers, advisor
+from concurrent.futures import ThreadPoolExecutor
+from itertools import batched
 
 
 def job_table(metadata, name="market_runs"):
@@ -95,7 +97,73 @@ class Worker:
 
         self.execute(data, checkpoint)
 
+    def parallel(self, data, checkpoint):
+        # Only this thread writes job state. Reserve each batch before dispatching it.
+        width = providers.parallelism()
+        with ThreadPoolExecutor(max_workers=width) as pool:
+            for phase in (1, 3):
+                pending = (
+                    k
+                    for k in market.schedule(data)
+                    if k.count(".") == phase
+                    and k not in data["records"]
+                    and not data["tries"].get(k)
+                    and (phase == 1 or k.rsplit(".", 2)[0] in data["records"])
+                )
+                for batch in batched(pending, width):
+                    try:
+                        if market.model_info() != data["model"]:
+                            raise ValueError
+                    except (ValueError, KeyError, OSError):
+                        data["notice"] = "Restore the original inference provider to resume."
+                        checkpoint("paused")
+                        return
+                    data.pop("notice", None)
+                    for key in batch:
+                        data["tries"][key] = 1
+                    data["attempts"] += len(batch)
+                    if not checkpoint("running"):
+                        return
+                    began = time.monotonic()
+                    futures = {k: pool.submit(market.infer, data, k) for k in batch}
+                    failure = None
+                    for k, f in futures.items():
+                        try:
+                            answer = f.result()
+                            cost = answer.pop("_usd", None)
+                            if cost is not None:
+                                data["cost_usd"] = round(data.get("cost_usd", 0) + cost, 9)
+                                data["cost_count"] = data.get("cost_count", 0) + 1
+                            data["records"][k] = answer
+                        except providers.RemoteFailure as exc:
+                            failure = str(exc)
+                            data["errors"][k] = failure
+                        except (
+                            ValueError,
+                            OSError,
+                            KeyError,
+                            TypeError,
+                            IndexError,
+                            AttributeError,
+                        ):
+                            data["errors"][k] = "Invalid response or inference failure"
+                    data["inference_seconds"] = round(
+                        data.get("inference_seconds", 0) + time.monotonic() - began, 3
+                    )
+                    if failure or not any(k in data["records"] for k in batch):
+                        data["notice"] = (
+                            failure or "No valid model responses in this batch."
+                        ) + " Paused to limit spend. Resume skips reserved calls."
+                        checkpoint("paused")
+                        return
+                    if not checkpoint("running"):
+                        return
+        count = len(data["records"])
+        checkpoint("complete" if count == data["steps"] else "partial" if count else "failed")
+
     def execute(self, data, checkpoint):
+        if data["model"].get("remote"):
+            return self.parallel(data, checkpoint)
         for key in market.schedule(data):
             if key in data["records"]:
                 continue
@@ -144,6 +212,7 @@ def install(app, worker, project, now):
         return dict(row)
 
     insights.install(app, worker, project, get)
+    advisor.install(app, worker, project, get)
 
     def view(row):
         return {**row, "analysis": market.analyze(row["data"])}
@@ -178,7 +247,7 @@ def install(app, worker, project, now):
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         except (OSError, KeyError) as exc:
-            raise HTTPException(503, "Start local Ollama before previewing.") from exc
+            raise HTTPException(503, "Check the configured inference provider.") from exc
         try:
             with worker.engine.begin() as conn:
                 if project(conn, owner, pid)["revision"] != body.revision:

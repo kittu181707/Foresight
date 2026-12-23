@@ -29,15 +29,15 @@ Files are limited to 16 MiB and each project supports 12 sources. Suggestions us
 
 ## Ask about a comparison
 
-Start Ollama, run `ollama list` and choose an installed chat model with structured output support. Set `FORESIGHT_MODEL` in `apps/web/.env.local` to its exact model tag and restart Next.js. Ollama defaults to `http://127.0.0.1:11434`. Set the server variable `OLLAMA_BASE_URL` to change the inference host. Only use a trusted host. The app never downloads a model automatically.
+Choose an AI provider in the [API configuration](providers.md). Manual panels do not require a model call.
 
 Confirm your offer, enter the comparison inputs and ask a question with **Build view**. You can also choose a panel manually, pin one across questions, switch metrics or return to the full table. Edit the working copy to recalculate without another model request. The browser remembers the latest panel selection, pinned panel, metric and table preference per project and comparison version in local storage. A newly saved version has its own view preferences. Clear site storage to remove preferences.
 
-The Next.js route checks project access and revision before and after inference. Ollama receives the question, selected metric, previous panel names and the panel catalog. Financial values and evidence stay out of the prompt unless you type them in your question. The model selects up to three distinct panels. Zod validates the selection and Foresight compiles those names into a bounded OpenUI Lang program. The React renderer reads the same calculation results as the table. It cannot invoke external tools. Invalid selections get one retry. Unavailable inference or an incompatible saved view leaves the comparison table accessible.
+The Next.js route checks project access and revision before and after inference. The analysis provider receives the question, selected metric, previous panel names and the panel catalog. Financial values and evidence stay out of the prompt unless you type them in your question. The model selects up to three distinct panels. Zod validates the selection and Foresight compiles those names into a bounded OpenUI Lang program. The React renderer reads the same calculation results as the table. It cannot invoke external tools. Invalid layouts fall back to manual controls. Unavailable inference or an incompatible saved view leaves the comparison table accessible.
 
 ## Run a virtual market
 
-Start Ollama with a local chat model that supports JSON schemas. Set the API process environment variable `FORESIGHT_MODEL` to the exact installed tag from `ollama list` before starting uvicorn. Set it separately in the web environment for OpenUI. The market worker uses loopback port 11434 by default, configurable using `FORESIGHT_OLLAMA_PORT`. Use **one API process per database**. It runs separate background workers for market simulations and research studies with durable job records. No Redis or paid inference service is required.
+After confirming your baseline, use **Test a decision without financial inputs** to compare the existing offer with a proposed change. The following steps describe the priced workflow.
 
 1. Confirm the facts and save a comparison. Select its version in **Virtual market**. Choose purchase interest alone or require each offer to match the baseline revenue or contribution within capacity.
 2. Write the public description once, omitting prices, internal figures and any identifying details. Check the description against the frozen offer. Price and optional public terms vary between variants. Unit costs and capacity affect the financial checks.
@@ -46,7 +46,7 @@ Start Ollama with a local chat model that supports JSON schemas. Set the API pro
 5. Read the valid counts and exclusions. Within each trial, only profiles with a response for every offer count. Weighted buy share is the sum of group buy rates times group weights. Capped units limit raw matched purchase choices to known capacity. Missing coverage, ties, disagreement, insufficient profiles or trials, and a lack of distinct feasible alternatives withhold a recommendation. A consistent lead is a hypothesis for a human test. The results describe sensitivity to the model and assumptions.
 6. Reopen runs through the history selector. Replay recalculates from saved responses. Change weights or contribution costs under the sensitivity controls to test a different assumption without writing over the original. Start a new experiment to generate independent profiles.
 
-A run freezes its version, reviewed facts and source references, audience assumptions, local model digest, prompt version and a fresh random seed. The database stores generated profiles and decisions until project deletion. Reloading or closing a tab leaves the worker running. Cancelling stops further requests and discards any answer still in flight. A call already dispatched counts against the budget. Interrupted jobs pause at service restart. Resume after restoring the same model and prompt version. Fully exhausted steps remain missing. A new approved run is needed for a fresh budget.
+A run freezes its version, reviewed facts and source references, audience assumptions, model identity and endpoint fingerprint, prompt version and a fresh random seed. The database stores generated profiles and decisions until project deletion. Reloading or closing a tab leaves the worker running. Cancelling stops further requests and discards any answer still in flight. A call already dispatched counts against the budget. Interrupted jobs pause at service restart. Resume after restoring the same model and prompt version. Fully exhausted steps remain missing. A new approved run is needed for a fresh budget.
 
 ## Check a prediction against independent evidence
 
@@ -62,7 +62,7 @@ Assignment randomly selects among the least-filled offers and stays fixed per br
 
 ## Research an offer and explore alternative scenarios
 
-Open **Market lab** on a completed virtual market run. Select a starting trial and provide a public query and at least one evidence source. Keep the round count at one for research without further customer calls. Review external requests, model identity and the inference limit before approving. Research and simulation require the API’s configured local Ollama model.
+Open **Market lab** on a completed virtual market run. Select a starting trial and provide a public query and at least one evidence source. Keep the round count at one for research without further customer calls. Review external requests, model identity and the inference limit before approving. Research and simulation require the API’s configured analysis model.
 
 | Source | Data requested | Interpretation |
 | --- | --- | --- |
@@ -76,7 +76,7 @@ The public feeds and direct pages require no configured search key. Use public t
 
 ### Agent workflow
 
-Five roles share the local model. Market research interprets public signals, competition identifies alternatives and audience intelligence proposes a behavioral segment. Each of those roles requires a reference to a retrieved excerpt. Inspect the source because a valid reference does not guarantee the interpretation. Accepting a segment starts an editable experiment draft. You still supply profile counts and audience weights.
+Five roles share the analysis model. Market research interprets public signals, competition identifies alternatives and audience intelligence proposes a behavioral segment. Each of those roles requires a reference to a retrieved excerpt. Inspect the source because a valid reference does not guarantee the interpretation. Accepting a segment starts an editable experiment draft. You still supply profile counts and audience weights.
 
 The critic reviews the findings, constraints and scenario results. Strategy uses that critique to propose another experiment and select OpenUI highlights. Both receive a snapshot of the latest reality check for this run when available, including aggregate survey counts and up to two recent imported outcome sets. Individual survey comments are excluded. The model receives bounded excerpts from up to eight sources and a subset of large price searches. The full stored results remain inspectable. No agent can change a public price or contact customers.
 
@@ -84,7 +84,7 @@ The critic reviews the findings, constraints and scenario results. Strategy uses
 
 - Choose up to five rounds, including the saved first exposure. Customer order, profiles and random streams are matched across paths. Each later round re-exposes nonbuyers. A fulfilled buyer counts once. A customer blocked by known capacity stays waitlisted. Unknown capacity leaves buy choices uncapped.
 - The control repeats the original offer. A hypothetical competitor can hold price, match a cheaper offer or undercut it by a chosen percentage. This rule applies separately to each offer. The competitor price is a scenario assumption.
-- Peer exposure defaults to zero. A reproducible directed connection from each viewer to each other member of their group is drawn per round using the selected probability. The viewer sees only aggregate prior purchases among connected peers. Enabling both mechanisms evaluates control, competitor alone, peers alone and both. There are at most 1,000 follow-up decisions and five agent steps, each with one retry. A missing decision suppresses the corresponding share and path lead.
+- Peer exposure defaults to zero. A reproducible directed connection from each viewer to each other member of their group is drawn per round using the selected probability. The viewer sees only aggregate prior purchases among connected peers. Enabling both mechanisms evaluates control, competitor alone, peers alone and both. There are at most 1,000 follow-up decisions and five agent steps, with a retry allowed only in local mode. A missing decision suppresses the corresponding share and path lead.
 - Shares combine group purchase rates using the original hypothetical weights. A reversal compares the final leader with the control in the same round. These are conditional simulations. They do not establish real causal effects. Use independent evidence before acting.
 - Optional price search uses each offer’s unit cost and capacity with user-supplied fixed costs, profit target, price bounds, increment and up to 20 sales volumes. It enumerates up to 32 grid prices per combination. Larger grids use the monotonic profit threshold and evaluate the bounding prices and endpoints. Inspect the evaluated prices and net amounts. Missing costs or capacity block that combination. Volumes are assumptions.
 - Study history persists separately from the original simulation. Cancel stops subsequent model calls. A request already in flight can finish. Interrupted studies can resume with the same model and pipeline version. Deleting the project deletes its studies.

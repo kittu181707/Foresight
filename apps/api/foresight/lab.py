@@ -9,11 +9,11 @@ from pydantic import Field, model_validator
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
-from . import jobs, market, reality, scenarios, signals
+from . import jobs, market, reality, scenarios, signals, providers
 from .comparison import Strict
 from .market import Text
 
-VERSION = "lab-2"
+VERSION = "lab-3"
 ROLES = {
     "Market research": "Identify one relevant, dated market signal and its limits. Distinguish headlines, context and actual demand.",
     "Competition": "Identify a real competing offer named in the evidence, describe positioning and any explicit price with its units. Never treat app download price as subscription price. If unsupported say so.",
@@ -68,15 +68,20 @@ class Audience(Finding):
 
 def freeze(run, body):
     settings = body.model_dump()
+    model = market.lab_info()
     s = run["snapshot"]
+    if not s["version"]:
+        raise ValueError("Market lab requires priced offers.")
     sim = scenarios.initialize(run, settings)
     size = len(sim["order"]) * len(sim["arms"]) * (body.rounds - 1) * len(scenarios.paths(settings))
+    if model.get("remote") and size + len(ROLES) > providers.max_calls():
+        raise ValueError("Reduce scenario calls to fit the server cloud call limit.")
     if size > 1000:
         raise ValueError("Reduce rounds or mechanisms to stay within 1,000 follow-up decisions.")
     return {
         "settings": settings,
         "version": VERSION,
-        "model": market.lab_info(),
+        "model": model,
         "seed": run["seed"],
         "currency": s["inputs"]["currency"],
         "offer": run["design"]["public_offer"],
@@ -91,7 +96,7 @@ def freeze(run, body):
         "attempts": 0,
         "tries": {},
         "errors": {},
-        "limit": 2 * (size + len(ROLES)),
+        "limit": (1 if model.get("remote") else 2) * (size + len(ROLES)),
         "stage": "Awaiting approval",
         "steps": size + len(ROLES),
         "progress": 0,
@@ -99,7 +104,7 @@ def freeze(run, body):
 
 
 def ask(data, schema, task, context, seed):
-    response = market.local(
+    response = market.complete(
         "chat",
         {
             "model": data["model"]["name"],
@@ -210,12 +215,12 @@ class Worker(jobs.Worker):
                 return
 
         def perform(key, fn):
-            while data["tries"].get(key, 0) < 2:
+            while data["tries"].get(key, 0) < (1 if data["model"].get("remote") else 2):
                 try:
                     if market.lab_info() != data["model"]:
                         raise ValueError
                 except (ValueError, OSError, KeyError):
-                    data["stage"] = "Restore the original local model to resume"
+                    data["stage"] = "Restore the original model to resume"
                     checkpoint("paused")
                     raise InterruptedError
                 n = data["tries"].get(key, 0)
@@ -339,7 +344,7 @@ def install(app, worker, runs, checks, project, now):
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         except (OSError, KeyError) as exc:
-            raise HTTPException(503, "Local model unavailable.") from exc
+            raise HTTPException(503, "Model unavailable.") from exc
         data["run"] = rid
         with worker.engine.connect() as conn:
             if body.citation:
