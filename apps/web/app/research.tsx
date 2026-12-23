@@ -3,9 +3,23 @@ import { Search, ExternalLink } from "lucide-react";
 import { date } from "./model";
 type Segment = { name: string; brief: string; weight: number; source: number };
 export type Research = {
+  industry?: {
+    sector: string;
+    source: number;
+    quote: string;
+    purchase_cycle: string;
+    decision_factors: string;
+    barriers: string;
+  } | null;
   items: {
     id: number;
     kind: string;
+    measure?: string;
+    amount?: number;
+    unit?: string;
+    issuer?: string;
+    period?: string;
+    start?: string;
     url: string;
     excerpt: string;
     published?: string;
@@ -20,6 +34,7 @@ export function Discovery({ start }: { start: (body: object) => void }) {
   const [query, set] = useState(""),
     [url, link] = useState(""),
     [country, region] = useState("");
+  const [industry, sector] = useState("");
   const [ticker, symbol] = useState("");
   const [web, W] = useState(false);
   const [news, N] = useState(true),
@@ -52,6 +67,14 @@ export function Discovery({ start }: { start: (body: object) => void }) {
         />
       </label>
       <label>
+        Industry or buying context (optional)
+        <input
+          maxLength={100}
+          value={industry}
+          onChange={(e) => sector(e.target.value)}
+        />
+      </label>
+      <label>
         US ticker for SEC annual financials (optional)
         <input
           value={ticker}
@@ -67,7 +90,7 @@ export function Discovery({ start }: { start: (body: object) => void }) {
             ["OpenRouter web search (paid)", web, W],
             ["Google News", news, N],
             ["App Store", store, S],
-            ["World Bank age distribution", demographics, D],
+            ["World Bank age and income distributions", demographics, D],
             ["Brave Search (may incur fees)", brave, B],
           ] as const
         ).map(([title, on, toggle]) => (
@@ -82,16 +105,16 @@ export function Discovery({ start }: { start: (body: object) => void }) {
         ))}
       </div>
       <p className="hint">
-        Search terms and country go to selected services. The configured model
-        (charges may apply) reviews public excerpts. App Store and World Bank
-        need a two-letter country code.
+        Company lookup uses Wikipedia and eligible SEC filings. Search terms and
+        country go to selected services. The configured model (charges may
+        apply) reviews public excerpts. App Store and World Bank need a
+        two-letter country code.
       </p>
       <button
         type="button"
         className="secondary"
         disabled={
           !query.trim() ||
-          (!url.trim() && !news && !store && !brave && !web && !ticker) ||
           ((store || demographics) && country.length !== 2) ||
           country.length === 1
         }
@@ -99,6 +122,8 @@ export function Discovery({ start }: { start: (body: object) => void }) {
           start({
             web,
             ticker,
+            industry,
+            company: true,
             query: query.trim(),
             url: url.trim(),
             country,
@@ -115,10 +140,79 @@ export function Discovery({ start }: { start: (body: object) => void }) {
     </details>
   );
 }
+function Benchmarks({ data }: { data: Research }) {
+  const facts = data.items.filter(
+    (x) => x.measure && typeof x.amount === "number",
+  );
+  const sales = facts.filter((x) => x.measure === "revenue");
+  const current = sales[0],
+    prior = sales[1];
+  if (!current?.amount) return null;
+  const ratio = (amount: number, base: number) =>
+    ((100 * amount) / base).toFixed(2) + "%";
+  return (
+    <section>
+      <h3>Company benchmarks · {current.period}</h3>
+      {prior?.amount && prior.amount > 0 && (
+        <p>
+          Annual revenue growth ·{" "}
+          {ratio(current.amount - prior.amount, prior.amount)} [{current.id},{" "}
+          {prior.id}]
+        </p>
+      )}
+      {facts
+        .filter(
+          (x) =>
+            x.measure !== "revenue" &&
+            x.period === current.period &&
+            x.start === current.start &&
+            x.issuer === current.issuer,
+        )
+        .map((x) => (
+          <p key={x.id}>
+            {x.measure} margin · {ratio(x.amount!, current.amount!)} [{x.id},{" "}
+            {current.id}]
+          </p>
+        ))}
+      <p className="hint">
+        Annual filing figures are company-wide. Compare product results
+        separately.
+      </p>
+    </section>
+  );
+}
 export function Findings({ data }: { data: Research }) {
   return (
     <div className="researchBox">
       <h3>Research notes</h3>
+      {data.industry && (
+        <article>
+          <strong>
+            {data.industry.sector} · [{data.industry.source}]
+          </strong>
+          <p>{data.industry.quote}</p>
+          <p>Industry hypotheses · {data.industry.purchase_cycle}</p>
+          <p>{data.industry.decision_factors}</p>
+          <p>Barriers · {data.industry.barriers}</p>
+        </article>
+      )}
+      <Benchmarks data={data} />
+      {data.items.some((x) => x.measure) && (
+        <>
+          <h3>Reported financials</h3>
+          {data.items
+            .filter((x) => x.measure)
+            .map((x) => (
+              <p key={x.id}>
+                <a href={x.url} target="_blank" rel="noreferrer">
+                  {x.issuer} · {x.measure}
+                </a>
+                <br />
+                {x.unit} {x.amount?.toLocaleString()} · {x.start} – {x.period}
+              </p>
+            ))}
+        </>
+      )}
       {data.gaps.map((x, i) => (
         <p className="caution" key={i}>
           {x}

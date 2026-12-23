@@ -32,6 +32,9 @@ def generate(data):
     analysis = market.analyze(data)
     context = dict(
         objective=data["snapshot"]["objective"],
+        behavior=data["design"].get("behavior", "purchase"),
+        industry=data["design"].get("industry"),
+        rival=data["design"].get("competitor"),
         public_offer=data["design"]["public_offer"],
         offers=data["snapshot"]["inputs"],
         groups=[dict(g, id=i) for i, g in enumerate(groups)],

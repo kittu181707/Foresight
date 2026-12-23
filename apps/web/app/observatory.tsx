@@ -1,3 +1,5 @@
+import { observedSummary } from "./cohorts";
+import Executive from "./executive";
 import { printReport } from "./model";
 import { createContext, useContext, useState, useEffect } from "react";
 import {
@@ -11,6 +13,8 @@ import type { Run, Advice } from "./market";
 import { Download, Printer, ScanSearch } from "lucide-react";
 
 const labels = {
+  incomeCorrelation: "Income × sentiment (r)",
+  revenueSentiment: "Revenue-weighted sentiment",
   sentimentMean: "Mean sentiment",
   polarization: "Sentiment spread (SD)",
   churnRisk: "Existing · leave or reduce",
@@ -24,16 +28,16 @@ const labels = {
   ratingResponses: "Ratings",
   matched: "Matched responses",
   coverage: "Matched coverage",
-  weighted: "Weighted buy share",
-  buy: "Buy",
+  weighted: "Weighted intent share",
+  buy: "Selected action",
   defer: "Defer",
   decline: "Decline",
   competitor: "Competitor",
   uncertain: "Uncertain",
   changed: "Changed choice",
-  gained: "New buyers",
-  lost: "Lost buyers",
-  net: "Net buyer change",
+  gained: "Gained intent",
+  lost: "Lost intent",
+  net: "Net intent change",
   groupSpread: "Group spread",
   trialSpread: "Trial spread",
   aboveBudget: "Over stated limit",
@@ -49,12 +53,13 @@ type Clusters = { model: string; groups: { keys: string[]; quote: string }[] };
 type Props = {
   run: Run;
   path: string;
-  history: Pick<Run, "id" | "created" | "state">[];
+  history: Pick<Run, "id" | "created" | "state" | "behavior" | "competitor">[];
 };
 type Data = Props & { arm: number; rows: Metric[] };
 const Context = createContext<Data | null>(null);
 const choices = [
   "buy",
+  "accept",
   "defer",
   "decline",
   "competitor",
@@ -70,6 +75,8 @@ function show(k: Field, value: number | null) {
       "budgetResponses",
       "recommendation",
       "ratingResponses",
+      "incomeCorrelation",
+      "revenueSentiment",
       "sentimentMean",
       "polarization",
     ].includes(k)
@@ -90,6 +97,9 @@ function download(data: Data) {
   const head = [
     "run",
     "date",
+    "behavior",
+    "rival",
+    "industry",
     "offer",
     "terms",
     "constraint",
@@ -98,6 +108,9 @@ function download(data: Data) {
   const lines = data.rows.map((r, i) => [
     data.run.id,
     data.run.created,
+    data.run.data.design.behavior ?? "purchase",
+    data.run.data.design.competitor ?? "",
+    data.run.data.design.industry ?? "",
     r.offer,
     data.run.data.snapshot.inputs.variants[i - 1]?.terms ?? "",
     r.feasibility,
@@ -229,9 +242,9 @@ function Themes() {
   return (
     <div>
       <p>
-        Group non-buy reasons across trials using the configured embedding
-        provider (charges may apply). A response joins a representative at
-        cosine similarity of 0.78 or higher.
+        Group objections across trials using the configured embedding provider
+        (charges may apply). A response joins a representative at cosine
+        similarity of 0.78 or higher.
       </p>
       <button
         className="secondary"
@@ -309,11 +322,15 @@ function Scorecard() {
           {history
             .filter(
               (h) =>
-                h.id !== run.id && ["partial", "complete"].includes(h.state),
+                h.id !== run.id &&
+                (h.behavior ?? "purchase") ===
+                  (run.data.design.behavior ?? "purchase") &&
+                ["partial", "complete"].includes(h.state),
             )
             .map((h) => (
               <option key={h.id} value={h.id}>
-                {date(h.created)} · {h.id.slice(0, 6)}
+                {date(h.created)} · {h.behavior ?? "purchase"} ·{" "}
+                {h.competitor?.slice(0, 50) || "Focal"} · {h.id.slice(0, 6)}
               </option>
             ))}
         </select>
@@ -351,12 +368,16 @@ function Scorecard() {
         </table>
       </div>
       <p className="hint">
-        Matched profile-trials only. Shares are unweighted except weighted buy
-        share. Gained, lost and changed use the matched baseline. Spreads show
-        maximum minus minimum. Budget comparisons exclude unknown limits.
+        Matched profile-trials only. Shares are unweighted except weighted
+        intent share. Gained, lost and changed use the matched baseline. Spreads
+        show maximum minus minimum. Budget comparisons exclude unknown limits.
         Sentiment and ratings are simulated. NPS subtracts the percentage rating
         0–6 from the percentage rating 9–10 and requires complete ratings. A
-        dash means insufficient evidence.
+        dash means insufficient evidence. Pearson r compares observed band
+        income with mean simulated sentiment across at least three bands.
+        Revenue weights use observed count times revenue per customer. Both
+        require complete scores and every band represented. These associations
+        do not establish causation.
       </p>
     </>
   );
@@ -368,6 +389,21 @@ function Strategy() {
     [cap, limit] = useState("");
   const { snapshot, design } = run.data;
   const best = run.analysis.winner;
+  const effects = Object.keys(design.levers ?? {}).map((key) => {
+    const deltas: number[] = [];
+    snapshot.rows.forEach(({ changes }, i) => {
+      if (!changes.includes(key)) return;
+      const j = snapshot.rows.findIndex(
+        (x) =>
+          x.changes.length === changes.length - 1 &&
+          x.changes.every((k) => k !== key && changes.includes(k)),
+      );
+      const on = rows[i].weighted,
+        off = rows[j]?.weighted;
+      if (on != null && off != null) deltas.push(on - off);
+    });
+    return { key, deltas };
+  });
   const options = rows
     .map((r, i) => ({ r, i, changes: snapshot.rows[i].changes }))
     .filter(
@@ -383,8 +419,42 @@ function Strategy() {
         a.changes.length - b.changes.length ||
         Number(b.r.weighted) - Number(a.r.weighted),
     );
+  const frontier = options.filter(
+    ({ r, changes }) =>
+      !options.some(
+        (o) =>
+          o.changes.length <= changes.length &&
+          Number(o.r.weighted) >= Number(r.weighted) &&
+          Number(o.r.competitor) <= Number(r.competitor) &&
+          (o.changes.length < changes.length ||
+            Number(o.r.weighted) > Number(r.weighted) ||
+            Number(o.r.competitor) < Number(r.competitor)),
+      ),
+  );
   return (
     <>
+      {effects.length > 0 && (
+        <>
+          <h3>Isolated change in weighted intent</h3>
+          <p>
+            Each comparison toggles one dimension and holds the others fixed.
+            Average across combinations, in percentage points.
+          </p>
+          {effects.map(({ key, deltas }) => (
+            <p key={key}>
+              <b>{key}</b> ·{" "}
+              {deltas.length === rows.length / 2
+                ? (deltas.reduce((a, b) => a + b, 0) / deltas.length).toFixed(
+                    2,
+                  ) +
+                  " pp · " +
+                  deltas.length +
+                  " pairs"
+                : "Awaiting complete trials"}
+            </p>
+          ))}
+        </>
+      )}
       <p>
         <strong>
           {best === null ? "No stable recommendation" : rows[best].offer}
@@ -393,7 +463,7 @@ function Strategy() {
       </p>
       <div className="marketFields">
         <label>
-          Minimum simulated buy share (%)
+          Minimum simulated intent share (%)
           <input
             type="number"
             min={0}
@@ -418,6 +488,13 @@ function Strategy() {
         constraint, ordered by number of changed fields and then weighted
         interest.
       </p>
+      {frontier.length > 0 && (
+        <p>
+          Best trade-offs among qualifying changes for higher intent, lower
+          competitor choice and fewer edits ·{" "}
+          {frontier.map((o) => o.r.offer).join(" / ")}
+        </p>
+      )}
       {options.map(({ r, i, changes }) => (
         <div className="strategyLine" key={i}>
           <span>
@@ -551,7 +628,11 @@ export default function Observatory(props: Props) {
   const [question, ask] = useState(""),
     [choosing, wait] = useState(false),
     [issue, warn] = useState("");
-  const [layout, showPanels] = useState<Panel[]>(["MarketUniverse"]);
+  const [layout, showPanels] = useState<Panel[]>(
+    Object.keys(run.data.design.levers ?? {}).length
+      ? ["InterventionExplorer", "MarketUniverse"]
+      : ["MarketUniverse"],
+  );
   async function compose() {
     wait(true);
     warn("");
@@ -598,7 +679,123 @@ export default function Observatory(props: Props) {
   return (
     <section className="observatory">
       <div className="between">
-        <h2>Market analysis</h2>
+        <h2>Market analysis · {run.data.design.behavior ?? "purchase"}</h2>
+        <Executive
+          id={run.id.slice(0, 12)}
+          title={run.data.snapshot.objective}
+          summary={run.analysis.verdict}
+          table={[
+            ["Offer", "Intent", "Net shift", "Rival", "Coverage"],
+            ...rows.map((r) => [
+              r.offer,
+              show("weighted", r.weighted),
+              show("net", r.net),
+              show("competitor", r.competitor),
+              show("coverage", r.coverage),
+            ]),
+          ]}
+          sections={[
+            [
+              "Decision",
+              [
+                run.data.design.public_offer,
+                ...run.data.snapshot.inputs.variants.map((v, i) =>
+                  [
+                    rows[i + 1].offer,
+                    run.data.snapshot.inputs.currency,
+                    v.price,
+                    v.terms,
+                  ]
+                    .filter(Boolean)
+                    .join(" · "),
+                ),
+              ],
+            ],
+            [
+              "Audience",
+              [
+                run.data.design.industry || "",
+                run.data.design.competitor
+                  ? "Current customers of " + run.data.design.competitor
+                  : "",
+                ...run.data.design.groups.map(
+                  (g) =>
+                    g.name +
+                    " · " +
+                    g.size +
+                    " profiles · " +
+                    g.weight +
+                    "% assumed · " +
+                    g.brief,
+                ),
+              ],
+            ],
+            [
+              "Method",
+              [
+                (run.data.design.behavior ?? "purchase") +
+                  " intent · " +
+                  run.data.model.name +
+                  " · " +
+                  run.data.design.repeats +
+                  " trial(s) · " +
+                  date(run.created),
+                "Intent uses assumed group weights. Net shift and rival choice use matched responses without weights. Simulated decisions require validation with real customers.",
+              ],
+            ],
+            [
+              "Audience evidence",
+              run.data.design.evidence
+                ? [
+                    run.data.design.evidence.source +
+                      " · " +
+                      run.data.design.evidence.period +
+                      " · " +
+                      run.data.design.evidence.currency,
+                    ...observedSummary(run.data.design.evidence),
+                    ...rows.map(
+                      (r) =>
+                        r.offer +
+                        " · Income correlation " +
+                        show("incomeCorrelation", r.incomeCorrelation) +
+                        " · Revenue-weighted sentiment " +
+                        show("revenueSentiment", r.revenueSentiment),
+                    ),
+                  ]
+                : [],
+            ],
+            [
+              "Playbook",
+              advice
+                ? [
+                    advice.diagnosis,
+                    ...advice.actions.map(
+                      (x) =>
+                        run.data.design.groups[x.group].name +
+                        " · " +
+                        x.action +
+                        " · Risk · " +
+                        x.risk,
+                    ),
+                    advice.counterargument,
+                    advice.next_test,
+                    advice.stop_rule,
+                  ]
+                : [],
+            ],
+            [
+              "Research sources",
+              Array.from(
+                new Set([
+                  ...(run.data.audience_sources ?? []).flatMap((s) =>
+                    s.sources.map((x) => x.url),
+                  ),
+                  ...(advice?.references ?? []).map((x) => x.url),
+                ]),
+              ),
+            ],
+          ]}
+        />
         <button onClick={() => download(data)}>
           <Download /> CSV
         </button>

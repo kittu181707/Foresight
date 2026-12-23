@@ -224,7 +224,13 @@ def install(app, worker, project, now):
             return [
                 dict(r)
                 for r in conn.execute(
-                    select(t.c.id, t.c.created, t.c.state)
+                    select(
+                        t.c.id,
+                        t.c.created,
+                        t.c.state,
+                        t.c.data["design"]["behavior"].as_string().label("behavior"),
+                        t.c.data["design"]["competitor"].as_string().label("competitor"),
+                    )
                     .where(t.c.project == pid)
                     .order_by(t.c.created.desc())
                 ).mappings()

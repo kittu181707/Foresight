@@ -162,8 +162,9 @@ function Home({
         {company.trim() && (
           <>
             <p className="hint">
-              Creating the project sends this name to Google News and public
-              excerpts to the configured AI provider. Charges may apply.
+              Creating the project sends this name to Google News, Wikipedia and
+              eligible SEC lookups and public excerpts to the configured AI
+              provider. Charges may apply.
             </p>
             <div className="sourceChecks">
               <label>
@@ -379,6 +380,7 @@ export default function Page() {
                           "POST",
                           {
                             query: company,
+                            company: true,
                             url: "",
                             country: "",
                             revision: doc.revision,

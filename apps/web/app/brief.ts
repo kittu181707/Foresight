@@ -23,6 +23,7 @@ export type Check = {
     model: { name: string; digest: string; prompt: string };
     snapshot: import("./compare").Snapshot;
     design: {
+      behavior?: string;
       public_offer: string;
       groups: { name: string; weight: number; brief: string; size: number }[];
       constraint: string;
@@ -81,7 +82,9 @@ export function briefText(c: Check) {
       c.state,
     "Exported " + new Date().toISOString(),
     "Audience eligibility · " + p.eligibility,
-    "Primary measure · Buy choices divided by submitted responses. All other choices count as non-buy. Unanswered assignments remain missing.",
+    "Primary measure · " +
+      (f.design.behavior ?? "purchase") +
+      " intent. Positive choices divided by submitted responses. All other choices count as negative for this measure. Unanswered assignments remain missing.",
     "Stopping rule · Up to " +
       p.target +
       " consenting browsers or " +
@@ -118,7 +121,8 @@ export function briefText(c: Check) {
         g.brief,
     ),
     "",
-    "PURCHASE INTENT · MEAN SIMULATION VS HUMAN SAMPLE",
+    (f.design.behavior ?? "purchase").toUpperCase() +
+      " INTENT · MEAN SIMULATION VS HUMAN SAMPLE",
     ...c.arms.map((a) =>
       [
         a.id +

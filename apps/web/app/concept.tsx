@@ -1,3 +1,4 @@
+import { AudienceForm, initialAudience } from "./cohorts";
 import { useState, useRef } from "react";
 import type { Project } from "./model";
 import { ArrowRight } from "lucide-react";
@@ -19,6 +20,20 @@ export default function Concept({
   const [count, set] = useState(100);
   const [trials, repeat] = useState(1);
   const [manual, write] = useState(project.facts.audience?.value || "");
+  const [audience, update] = useState(() => initialAudience(project));
+  const [behavior, measure] = useState("purchase");
+  const [optimize, mode] = useState(false);
+  const [inputs, adjust] = useState({
+    price: "",
+    features: "",
+    positioning: "",
+    subscription: "",
+  });
+  const levers = Object.fromEntries(
+    Object.entries(inputs).filter(([, v]) => v.trim()),
+  );
+  const arms = optimize ? 2 ** Object.keys(levers).length : 2;
+  const steps = count * (1 + arms * trials);
   const nonce = useRef("");
   const segments = source?.research?.segments ?? [];
   const groups = segments.length
@@ -39,8 +54,10 @@ export default function Concept({
     count >= groups.length &&
     count <= 100 &&
     !!offer.trim() &&
-    !!proposal.trim() &&
-    proposal.trim() !== offer.trim();
+    steps <= 1000 &&
+    (optimize
+      ? arms > 1
+      : !!proposal.trim() && proposal.trim() !== offer.trim());
   const sizes = groups.map((g) =>
     Math.max(1, Math.floor((count * g.weight) / 100)),
   );
@@ -67,8 +84,8 @@ export default function Concept({
     >
       <summary>Test a decision without financial inputs</summary>
       <p>
-        Compare the same audience before and after a proposed change. A buy
-        choice represents simulated willingness to choose the offer.
+        Compare the same people under each set of terms. Positive choices
+        measure simulated intent for the selected action.
       </p>
       <label>
         Public baseline
@@ -79,13 +96,55 @@ export default function Concept({
         />
       </label>
       <label>
-        Proposed change
-        <textarea
-          maxLength={400}
-          value={proposal}
-          onChange={(e) => change(e.target.value)}
-        />
+        Primary action
+        <select value={behavior} onChange={(ev) => measure(ev.target.value)}>
+          {[
+            "purchase",
+            "adoption",
+            "retention",
+            "referral",
+            "reactivation",
+          ].map((k) => (
+            <option key={k}>{k}</option>
+          ))}
+        </select>
       </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={optimize}
+          onChange={(ev) => mode(ev.target.checked)}
+        />{" "}
+        Optimize combinations
+      </label>
+      {optimize ? (
+        <>
+          <p>
+            Enter one independent change per dimension. Specify currency and
+            billing interval in any price. Leave unused dimensions empty. All
+            combinations are tested against the baseline.
+          </p>
+          {Object.entries(inputs).map(([key, v]) => (
+            <label key={key}>
+              {key}
+              <input
+                maxLength={400}
+                value={v}
+                onChange={(ev) => adjust({ ...inputs, [key]: ev.target.value })}
+              />
+            </label>
+          ))}
+        </>
+      ) : (
+        <label>
+          Proposed change
+          <textarea
+            maxLength={400}
+            value={proposal}
+            onChange={(e) => change(e.target.value)}
+          />
+        </label>
+      )}
       {segments.length ? (
         <>
           <strong>Suggested audience · {source?.name}</strong>
@@ -108,6 +167,15 @@ export default function Concept({
           />
         </label>
       )}
+      <AudienceForm
+        project={project}
+        groups={groups}
+        value={audience}
+        update={(v) => {
+          nonce.current = "";
+          update(v);
+        }}
+      />
       <div className="marketFields">
         <label>
           Simulated profiles
@@ -134,8 +202,14 @@ export default function Concept({
       <div className="between">
         <span className="hint">
           {valid
-            ? count * (1 + 2 * trials) + " model steps · Review before approval"
-            : "Complete the offer, change and audience."}
+            ? arms +
+              " offers · " +
+              steps +
+              " model steps · Review before approval"
+            : steps > 1000
+              ? steps +
+                " steps exceeds 1,000. Reduce profiles, trials or dimensions."
+              : "Complete the offer, change and audience."}
         </span>
         <button
           className="primary"
@@ -147,7 +221,9 @@ export default function Concept({
               version: 0,
               nonce: nonce.current,
               public_offer: offer,
-              proposal,
+              ...audience,
+              behavior,
+              ...(optimize ? { levers } : { proposal }),
               groups: groups.map((g, i) => ({
                 name: g.name,
                 brief: g.brief,

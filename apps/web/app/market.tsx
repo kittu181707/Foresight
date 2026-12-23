@@ -1,3 +1,9 @@
+import {
+  AudienceForm,
+  initialAudience,
+  AudienceSummary,
+  type Audience,
+} from "./cohorts";
 import Concept from "./concept";
 import { Allocation } from "./research";
 import Observatory from "./observatory";
@@ -27,6 +33,8 @@ type Analysis = {
 };
 type Answer = {
   goal: string;
+  current_provider?: string;
+  relationship?: string;
   constraint: string;
   maximum: number | null;
   alternative: string;
@@ -37,7 +45,13 @@ type Answer = {
   evidence: string;
   passage: string;
 };
-type Summary = { id: string; state: string; created: string };
+type Summary = {
+  behavior?: string | null;
+  competitor?: string | null;
+  id: string;
+  state: string;
+  created: string;
+};
 export type Advice = {
   model: string;
   created: string;
@@ -55,7 +69,9 @@ export type Run = Summary & {
     advice?: Advice;
     snapshot: Snapshot;
     model: { remote?: string; name: string; digest: string; prompt: string };
-    design: {
+    design: Audience & {
+      behavior?: string;
+      levers?: Record<string, string>;
       revision: number;
       groups: Group[];
       public_offer: string;
@@ -103,7 +119,7 @@ function Results({ a, s }: { a: Analysis; s: Snapshot }) {
                 <tr>
                   <th>Offer</th>
                   <th>Missing</th>
-                  <th>Buy choices</th>
+                  <th>Positive choices</th>
                   <th>Weighted share</th>
                   <th>Capped units</th>
                   <th>Constraint</th>
@@ -151,9 +167,9 @@ function Results({ a, s }: { a: Analysis; s: Snapshot }) {
       ))}
       <p className="hint">
         Each trial uses profiles with a valid choice for every offer. Weighted
-        share sums each group’s buy rate times its assumed weight. Capped units
-        count matched buy choices up to capacity. These hypothetical choices do
-        not estimate population demand.
+        share sums each group’s positive rate times its assumed weight. Capped
+        units count matched positive choices up to capacity. These hypothetical
+        choices do not estimate population demand.
       </p>
     </>
   );
@@ -302,7 +318,10 @@ function Responses({ run }: { run: Run }) {
                   </summary>
                   {p && (
                     <p>
-                      {p.constraint} · Alternative {p.alternative} · Maximum{" "}
+                      {p.relationship}{" "}
+                      {p.current_provider &&
+                        " · Current provider " + p.current_provider}{" "}
+                      · {p.constraint} · Alternative {p.alternative} · Maximum{" "}
                       {p.maximum == null
                         ? "unspecified"
                         : s.inputs.currency + " " + p.maximum}
@@ -359,6 +378,7 @@ export default function Market({ project: p }: { project: Project }) {
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
   const seq = useRef(0);
+  const [audience, updateAudience] = useState(() => initialAudience(p));
   const nonce = useRef("");
   const d = run?.data;
   const current = d?.snapshot;
@@ -389,7 +409,13 @@ export default function Market({ project: p }: { project: Project }) {
     set(r);
     list((prev) =>
       [
-        { id: r.id, state: r.state, created: r.created },
+        {
+          behavior: r.data.design.behavior,
+          competitor: r.data.design.competitor,
+          id: r.id,
+          state: r.state,
+          created: r.created,
+        },
         ...prev.filter((x) => x.id !== r.id),
       ].sort((a, b) => b.created.localeCompare(a.created)),
     );
@@ -471,7 +497,9 @@ export default function Market({ project: p }: { project: Project }) {
           <option value="">New experiment</option>
           {history.map((h) => (
             <option key={h.id} value={h.id}>
-              {date(h.created)} · {h.state} · {h.id.slice(0, 5)}
+              {date(h.created)} · {h.behavior ?? "purchase"} ·{" "}
+              {h.competitor?.slice(0, 40) || "Focal"} · {h.state} ·{" "}
+              {h.id.slice(0, 5)}
             </option>
           ))}
         </select>
@@ -555,6 +583,14 @@ export default function Market({ project: p }: { project: Project }) {
                 data={proposal}
                 apply={(next) => {
                   nonce.current = "";
+                  if (
+                    audience.evidence &&
+                    !window.confirm(
+                      "Replacing groups clears aggregate rows. Continue?",
+                    )
+                  )
+                    return;
+                  updateAudience({ ...audience, evidence: null });
                   edit(next);
                 }}
               />
@@ -610,7 +646,33 @@ export default function Market({ project: p }: { project: Project }) {
                   </label>
                   {groups.length > 1 && (
                     <button
-                      onClick={() => edit(groups.filter((_, j) => i !== j))}
+                      onClick={() => {
+                        nonce.current = "";
+                        const evidence = audience.evidence;
+                        if (evidence) {
+                          if (
+                            evidence.bands.some((b) => b.group === i) &&
+                            !window.confirm(
+                              "Remove this group and its aggregate rows?",
+                            )
+                          )
+                            return;
+                          updateAudience({
+                            ...audience,
+                            evidence: {
+                              ...evidence,
+                              bands: evidence.bands
+                                .filter((b) => b.group !== i)
+                                .map((b) =>
+                                  b.group > i
+                                    ? { ...b, group: b.group - 1 }
+                                    : b,
+                                ),
+                            },
+                          });
+                        }
+                        edit(groups.filter((_, j) => j !== i));
+                      }}
                     >
                       Remove group
                     </button>
@@ -630,6 +692,15 @@ export default function Market({ project: p }: { project: Project }) {
                 profiles maximum
               </span>
             </div>
+            <AudienceForm
+              project={p}
+              groups={groups}
+              value={audience}
+              update={(v) => {
+                nonce.current = "";
+                updateAudience(v);
+              }}
+            />
             <div className="controls between">
               <span className="hint">
                 Review the run before approving any inference.
@@ -642,6 +713,7 @@ export default function Market({ project: p }: { project: Project }) {
                   void open(path, {
                     revision: p.revision,
                     version: snap.version,
+                    ...audience,
                     nonce: nonce.current,
                     groups: groups.map((g) => ({
                       ...g,
@@ -680,6 +752,7 @@ export default function Market({ project: p }: { project: Project }) {
                 </span>
               </div>
               <p>{d.design.public_offer}</p>
+              <AudienceSummary design={d.design} />
               {current.rows.map((row, i) => (
                 <p key={i}>
                   <b>{row.name}</b> · {current.inputs.currency}{" "}
@@ -689,8 +762,8 @@ export default function Market({ project: p }: { project: Project }) {
                 </p>
               ))}
               <p>
-                Primary outcome · Weighted buy share · Constraint{" "}
-                {d.design.constraint}
+                Primary outcome · Weighted {d.design.behavior ?? "purchase"}{" "}
+                intent · Constraint {d.design.constraint}
               </p>
               {d.design.groups.map((g, i) => (
                 <p key={i}>
@@ -837,6 +910,7 @@ export default function Market({ project: p }: { project: Project }) {
                               )
                             )
                               return;
+                            updateAudience(initialAudience(p));
                             select(current.version);
                             write(d.design.public_offer);
                             edit([

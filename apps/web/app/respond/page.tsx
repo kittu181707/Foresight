@@ -2,6 +2,8 @@
 import { useEffect, useState } from "react";
 
 type View = {
+  behavior?: string;
+  rival?: boolean;
   eligibility?: string;
   offer?: string;
   price?: string;
@@ -135,9 +137,28 @@ export default function Respond() {
                   onChange={(e) => choose(e.target.value)}
                 >
                   <option value="">Choose one</option>
-                  <option value="buy">Buy this offer</option>
+                  {view.behavior && view.behavior !== "purchase" ? (
+                    <option value="accept">
+                      {
+                        (
+                          {
+                            adoption: "Start using it",
+                            referral: "Recommend it",
+                            retention: "Continue using it",
+                            reactivation: "Return to using it",
+                          } as Record<string, string>
+                        )[view.behavior]
+                      }
+                    </option>
+                  ) : (
+                    <option value="buy">Buy this offer</option>
+                  )}
                   <option value="defer">Decide later</option>
-                  <option value="competitor">Choose another provider</option>
+                  <option value="competitor">
+                    {view.rival
+                      ? "Keep my current provider"
+                      : "Choose another provider"}
+                  </option>
                   <option value="decline">Decline</option>
                   <option value="uncertain">I’m unsure</option>
                 </select>

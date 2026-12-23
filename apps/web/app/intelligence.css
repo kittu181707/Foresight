@@ -126,6 +126,7 @@
   border-radius: 50%;
   background: var(--dot, #a7b2c4);
 }
+.personLane button[data-choice="accept"],
 .personLane button[data-choice="buy"] {
   --dot: #087c65;
 }

@@ -8,7 +8,7 @@ from collections import Counter
 from statistics import mean, pstdev
 import numpy as np
 from fastapi import HTTPException, Request
-from . import market
+from . import market, cohorts
 
 
 def indicators(run):
@@ -26,20 +26,29 @@ def indicators(run):
     metrics = []
     for a, row in enumerate(rows):
         counts = Counter(r[a]["choice"] for _, _, r in pairs)
+        counts["buy"] += counts["accept"]
         n = len(pairs)
 
         def rate(k):
             return round(100 * k / n, 2) if n else None
 
-        gained = sum(r[0]["choice"] != "buy" and r[a]["choice"] == "buy" for _, _, r in pairs)
-        lost = sum(r[0]["choice"] == "buy" and r[a]["choice"] != "buy" for _, _, r in pairs)
+        gained = sum(
+            r[0]["choice"] not in ("buy", "accept") and r[a]["choice"] in ("buy", "accept")
+            for _, _, r in pairs
+        )
+        lost = sum(
+            r[0]["choice"] in ("buy", "accept") and r[a]["choice"] not in ("buy", "accept")
+            for _, _, r in pairs
+        )
         shares = [r["shares"][a] for r in analysis["rounds"] if r["shares"] is not None]
         full = len(shares) == d["repeats"]
         segments = (
             [
                 100
                 * sum(
-                    r[a]["choice"] == "buy" for pid, t, r in pairs if pid.startswith(str(i) + ".")
+                    r[a]["choice"] in ("buy", "accept")
+                    for pid, t, r in pairs
+                    if pid.startswith(str(i) + ".")
                 )
                 / (group["size"] * d["repeats"])
                 for i, group in enumerate(d["groups"])
@@ -86,6 +95,7 @@ def indicators(run):
                 if len(ratings) == n
                 else None,
                 "ratingResponses": len(ratings),
+                **cohorts.statistics(run, pairs, a),
                 "sentimentMean": round(mean(scored), 3) if scored and len(scored) == n else None,
                 "polarization": round(pstdev(scored), 3) if n > 1 and len(scored) == n else None,
                 "churnRisk": behavior("existing", {"leave", "reduce"}),
@@ -146,7 +156,9 @@ def themes(run, arm):
     reasons = [
         (key, v["reason"])
         for key, v in run["records"].items()
-        if key.count(".") == 3 and int(key.split(".")[-1]) == arm and v["choice"] != "buy"
+        if key.count(".") == 3
+        and int(key.split(".")[-1]) == arm
+        and v["choice"] not in ("buy", "accept")
     ]
     if not reasons:
         return {"model": name, "groups": []}

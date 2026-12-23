@@ -40,21 +40,22 @@ class Protocol(Strict):
 
 
 class Window(Strict):
+    connector: Literal["csv", "ga4", "posthog"] = "csv"
     start: date
     end: date
-    outcome: Literal["purchases", "signups"]
+    outcome: Literal["purchases", "signups", "adoption", "retention", "referral", "reactivation"]
 
 
 class Import(Strict):
     source: Text
     start: date
     end: date
-    outcome: Literal["purchases", "signups"]
+    outcome: Literal["purchases", "signups", "adoption", "retention", "referral", "reactivation"]
     csv_text: str = Field(min_length=1, max_length=32768)
 
 
 class Feedback(Strict):
-    choice: Literal["buy", "defer", "competitor", "decline", "uncertain"]
+    choice: Literal["buy", "accept", "defer", "competitor", "decline", "uncertain"]
     understood: Text
     unclear: Text
 
@@ -127,7 +128,7 @@ def report(row):
         assigned = [v for v in participants if v["arm"] == i]
         answers = [v["answer"] for v in assigned if "answer" in v]
         n = len(answers)
-        k = sum(a["choice"] == "buy" for a in answers)
+        k = sum(a["choice"] in ("buy", "accept") for a in answers)
         rate = round(100 * k / n, 3) if n else None
         gap = round(abs(arm["prediction"] - rate), 3) if n and spec["comparable"] else None
         arms.append(
@@ -186,7 +187,7 @@ def report(row):
         elif disagreement:
             notes = "The human sample disagrees with the predicted leader. Review objections and retest with a fresh audience."
         else:
-            notes = "The human sample favors the predicted leader. Validate actual purchases before scaling."
+            notes = "The human sample favors the predicted leader. Validate observed behavior before scaling."
     return {
         "id": row["id"],
         "run": row["run"],
@@ -282,6 +283,7 @@ def install(app, engine, checks, runs, project, now, identifier):
                         "name": snap["rows"][i]["name"],
                         "price": o["price"],
                         "terms": o.get("terms", ""),
+                        "overrides": o.get("overrides", False),
                         "prediction": round(mean(shares), 3),
                         "trials": shares,
                         "feasibility": result["feasibility"][i],
@@ -333,6 +335,20 @@ def install(app, engine, checks, runs, project, now, identifier):
             row = load(conn, request, pid, rid, cid)
             if row["revision"] != revision:
                 raise HTTPException(409, "Refresh this check.")
+        if body.end < body.start or body.end > datetime.now(UTC).date():
+            raise HTTPException(422, "Choose a completed period.")
+        if body.connector != "csv":
+            from .analytics import read
+
+            source, csv_text = read(cid, body)
+            return ingest(
+                request,
+                pid,
+                rid,
+                cid,
+                revision,
+                Import(**body.model_dump(exclude={"connector"}), source=source, csv_text=csv_text),
+            )
         endpoint = os.getenv("FORESIGHT_ANALYTICS_URL", "")
         key = os.getenv("FORESIGHT_ANALYTICS_KEY", "")
         url = urlsplit(endpoint)
@@ -347,7 +363,7 @@ def install(app, engine, checks, runs, project, now, identifier):
             raise HTTPException(503, "Configure the server analytics URL and key first.")
         if body.end < body.start or body.end > datetime.now(UTC).date():
             raise HTTPException(422, "Choose a completed period.")
-        params = urlencode(dict(body.model_dump(mode="json"), check_id=cid))
+        params = urlencode(dict(body.model_dump(mode="json", exclude={"connector"}), check_id=cid))
         req = Remote(endpoint + "?" + params, headers={"Accept": "text/csv"})
         req.add_unredirected_header("Authorization", "Bearer " + key)
         try:
@@ -356,7 +372,9 @@ def install(app, engine, checks, runs, project, now, identifier):
             if len(raw) > 32768:
                 raise ValueError
             payload = Import(
-                **body.model_dump(), source=url.hostname, csv_text=raw.decode("utf-8-sig")
+                **body.model_dump(exclude={"connector"}),
+                source=url.hostname,
+                csv_text=raw.decode("utf-8-sig"),
             )
         except (OSError, ValueError) as exc:
             raise HTTPException(502, "The analytics connection returned no usable CSV.") from exc
@@ -442,11 +460,20 @@ def install(app, engine, checks, runs, project, now, identifier):
             if action == "answer":
                 if not body:
                     raise HTTPException(422, "Complete all questions.")
+                positive = (
+                    "buy"
+                    if d["frozen"]["design"].get("behavior", "purchase") == "purchase"
+                    else "accept"
+                )
+                if body.choice in ("buy", "accept") and body.choice != positive:
+                    raise HTTPException(422, "Choice does not match the study objective.")
                 entry.update(answer=body.model_dump(), submitted=now())
                 save(conn, row, row["revision"])
                 return {"submitted": True}
             frozen = d["frozen"]
             return {
+                "behavior": frozen["design"].get("behavior", "purchase"),
+                "rival": bool(frozen["design"].get("competitor")),
                 "offer": visible(frozen["design"]["public_offer"], frozen["offers"][entry["arm"]]),
                 "price": (
                     frozen["currency"] + " " + frozen["offers"][entry["arm"]]["price"]

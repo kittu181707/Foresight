@@ -132,6 +132,7 @@ def create_app(database_url=None):
         chargeable = (
             path.endswith(
                 (
+                    "/analytics",
                     "/discover",
                     "/comparison-layout",
                     "/report/layout",
@@ -148,7 +149,11 @@ def create_app(database_url=None):
                 code.encode(), request.headers.get("x-foresight-access", "").encode()
             ):
                 return JSONResponse({"detail": "Enter the server access code in AI settings."}, 403)
-            if not code and providers.provider() != "ollama" and os.getenv("SECURE_COOKIES") == "1":
+            if (
+                not code
+                and (path.endswith("/analytics") or providers.provider() != "ollama")
+                and os.getenv("SECURE_COOKIES") == "1"
+            ):
                 return JSONResponse(
                     {
                         "detail": "Set FORESIGHT_ACCESS_CODE on the API server before hosted inference."
@@ -185,6 +190,23 @@ def create_app(database_url=None):
         if "/checks" in request.url.path or "/blind/" in request.url.path:
             return JSONResponse({"detail": "Check the required fields, dates and limits."}, 422)
         if "/market" in request.url.path:
+            keys = {str(k) for error in exc.errors() for k in error["loc"]}
+            if "evidence" in keys:
+                return JSONResponse(
+                    {
+                        "detail": "Supply a source, period, three-letter currency and observations with positive whole counts. Leave unknown income and revenue blank."
+                    },
+                    422,
+                )
+            if "competitor" in keys or any(
+                "focal customer" in error["msg"] for error in exc.errors()
+            ):
+                return JSONResponse(
+                    {
+                        "detail": "Enter the rival and terms. For retention or reactivation, choose the focal audience."
+                    },
+                    422,
+                )
             return JSONResponse(
                 {
                     "detail": "Check offer, group names, profiles and weights. Weights must total 100%."

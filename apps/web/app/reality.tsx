@@ -1,3 +1,4 @@
+import Executive from "./executive";
 import { printReport } from "./model";
 import { useEffect, useState, useRef } from "react";
 import { Download, Link2, RefreshCw } from "lucide-react";
@@ -26,14 +27,14 @@ function Findings({ c }: { c: Check }) {
           <div key={w}>{w}</div>
         ))}
       </div>
-      <h3>Willingness to buy</h3>
+      <h3>Stated intent · {c.frozen.design.behavior ?? "purchase"}</h3>
       <div className="resultTable" tabIndex={0}>
         <table>
           <thead>
             <tr>
               <th>ID · Offer</th>
               <th>Predicted</th>
-              <th>Buy / answered</th>
+              <th>Positive / answered</th>
               <th>Missing</th>
               <th>Survey</th>
               <th>95% interval</th>
@@ -90,9 +91,9 @@ function Findings({ c }: { c: Check }) {
           {c.protocol.target} assignments within {c.protocol.days} days.
         </p>
         <p>
-          Predictions average weighted buy shares across trials. Only “buy”
-          counts as positive. Missing answers stay outside survey rates. The
-          comparison uses the highest stated interest across all offers,
+          Predictions average weighted intent across trials. Only the selected
+          action counts as positive. Missing answers stay outside survey rates.
+          The comparison uses the highest stated interest across all offers,
           independent of financial constraints. Directional support requires the
           response target and non-overlapping 95% Wilson intervals.
         </p>
@@ -161,6 +162,7 @@ export default function Reality({
   const [source, origin] = useState("");
   const [start, from] = useState("");
   const [end, to] = useState("");
+  const [connector, connect] = useState("csv");
   const [outcome, metric] = useState("");
   const [file, attach] = useState<File>();
   const input = useRef<HTMLInputElement>(null);
@@ -353,10 +355,10 @@ export default function Reality({
             <p className="hint">
               Random assignment balances offers. Each consenting browser uses
               one place, even if it leaves early. Only submitted answers count
-              toward buy rates. The prediction is the average simulated buy
-              share per offer. A directional result requires the target, minimum
-              lead and separated 95% intervals. The cutoff is a declaration and
-              cannot remove prior model knowledge.
+              toward intent rates. The prediction is the average simulated
+              positive share per offer. A directional result requires the
+              target, minimum lead and separated 95% intervals. The cutoff is a
+              declaration and cannot remove prior model knowledge.
             </p>
             <button
               className="primary"
@@ -450,7 +452,7 @@ export default function Reality({
             )}
             <Findings c={c} />
             <details className="explain">
-              <summary>Import purchase or signup counts</summary>
+              <summary>Import observed outcomes</summary>
               <p>
                 Use one row per offer ID above. Count unique eligible exposures
                 and at most one event per exposure. These records are stored
@@ -475,6 +477,11 @@ export default function Reality({
                     <option value="">Choose outcome</option>
                     <option value="purchases">Purchases</option>
                     <option value="signups">Signups</option>
+                    {["adoption", "retention", "referral", "reactivation"].map(
+                      (v) => (
+                        <option key={v}>{v}</option>
+                      ),
+                    )}
                   </select>
                 </label>
                 <label>
@@ -499,6 +506,34 @@ export default function Reality({
                 configured server connector. It appends validated aggregate
                 counts. Check ID · {c.id}
               </p>
+              <label>
+                Analytics source
+                <select
+                  value={connector}
+                  onChange={(e) => connect(e.target.value)}
+                >
+                  <option value="csv">Custom CSV service</option>
+                  <option value="ga4">Google Analytics 4</option>
+                  <option value="posthog">PostHog</option>
+                </select>
+              </label>
+              {connector !== "csv" && (
+                <p>
+                  Use check ID <code>{c.id}</code> and the numeric offer IDs
+                  above. Track foresight_exposure and{" "}
+                  {outcome === "purchases"
+                    ? "purchase"
+                    : outcome === "signups"
+                      ? "sign_up"
+                      : outcome
+                        ? "foresight_" + outcome
+                        : "the selected event"}{" "}
+                  with foresight_check and foresight_variant.{" "}
+                  {connector === "ga4"
+                    ? "Only tag eligible conversions after exposure. GA4 reports distinct users per event."
+                    : "PostHog counts single-arm participants and conversions after exposure."}
+                </p>
+              )}
               <button
                 className="secondary"
                 disabled={!start || !end || !outcome}
@@ -508,7 +543,12 @@ export default function Reality({
                       "Import aggregate counts from the configured analytics service?",
                     )
                   )
-                    void action("analytics", { start, end, outcome });
+                    void action("analytics", {
+                      start,
+                      end,
+                      outcome,
+                      connector,
+                    });
                 }}
               >
                 Sync from analytics
@@ -530,6 +570,22 @@ export default function Reality({
                 Save observed counts
               </button>
             </details>
+            <Executive
+              id={c.id}
+              title={c.frozen.snapshot.objective}
+              summary={c.verdict}
+              table={[
+                ["Offer", "Predicted", "Answered", "Observed", "Gap"],
+                ...c.arms.map((a) => [
+                  a.name,
+                  pct(a.prediction),
+                  String(a.answered),
+                  pct(a.rate),
+                  a.gap === null ? "—" : a.gap + " pp",
+                ]),
+              ]}
+              sections={[["Decision brief", briefText(c).split("\n").slice(2)]]}
+            />
             <button className="primary" onClick={() => download(c)}>
               <Download /> Export decision brief
             </button>
