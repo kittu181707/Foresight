@@ -517,9 +517,7 @@ def reactions(run, keys):
     schema = prompts[0][0]
     if any(item[0] is not schema for item in prompts):
         return {key: infer(run, key) for key in keys}
-    entries = [
-        {"slot": f"member_{i}", **data} for i, (_, _, data) in enumerate(prompts)
-    ]
+    entries = [{"slot": f"member_{i}", **data} for i, (_, _, data) in enumerate(prompts)]
     reply = complete(
         "chat",
         {
@@ -539,9 +537,7 @@ def reactions(run, keys):
             ],
             "format": {
                 "type": "object",
-                "properties": {
-                    f"member_{i}": output_schema(schema) for i in range(len(keys))
-                },
+                "properties": {f"member_{i}": output_schema(schema) for i in range(len(keys))},
                 "required": [f"member_{i}" for i in range(len(keys))],
                 "additionalProperties": False,
             },
