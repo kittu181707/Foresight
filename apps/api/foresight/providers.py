@@ -45,7 +45,7 @@ def max_calls():
 
 
 def parallelism():
-    return max(1, min(100, int(os.getenv("FORESIGHT_CONCURRENCY", "10"))))
+    return max(1, min(100, int(os.getenv("FORESIGHT_CONCURRENCY", "4"))))
 
 
 def refill_threshold(width):
@@ -111,7 +111,7 @@ def measure():
 def pace():
     global _next_start
     try:
-        rpm = int(os.getenv("FORESIGHT_REQUESTS_PER_MINUTE", "40"))
+        rpm = int(os.getenv("FORESIGHT_REQUESTS_PER_MINUTE", "180"))
     except ValueError as exc:
         raise Deferred("Set FORESIGHT_REQUESTS_PER_MINUTE to a nonnegative integer.") from exc
     if rpm < 0:

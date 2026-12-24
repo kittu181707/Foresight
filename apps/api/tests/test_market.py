@@ -725,7 +725,7 @@ def test_batch_repair_preserves_successful_members_and_call_limit(prepared, monk
     monkeypatch.setenv("OPENROUTER_API_KEY", "offline-unit-test")
     monkeypatch.setenv("FORESIGHT_EMBED_MODEL", "")
     monkeypatch.setattr(market, "model_info", lambda: providers.info("market", market.PROMPT))
-    monkeypatch.setenv("FORESIGHT_BATCH_PROFILES", "1")
+    monkeypatch.delenv("FORESIGHT_BATCH_PROFILES", raising=False)
     design["groups"][0]["size"] = 3
     frozen = market.freeze(doc, market.Design(**design))
     calls = []

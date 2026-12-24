@@ -13,9 +13,9 @@ On a shared server set SECURE_COOKIES=1. Run one API worker process with the cur
 | FORESIGHT_ANALYSIS_MODEL | us.amazon.nova-2-lite-v1:0 on Bedrock, or openai/gpt-4.1-mini on OpenRouter, for discovery, agent reports, playbooks, follow-up rounds and layout selection |
 | FORESIGHT_EMBED_MODEL | amazon.titan-embed-text-v2:0 on Bedrock, or openai/text-embedding-3-small on OpenRouter, for objection grouping |
 | AWS_REGION | Bedrock region. Defaults to us-east-1. Nova web grounding is available in US regions. |
-| FORESIGHT_BATCH_PROFILES | Off by default. Set to 1 to generate pairs within groups when the chosen model reliably completes both profiles. |
-| FORESIGHT_CONCURRENCY | 10 concurrent remote requests per API process, clamped to 1–100 |
-| FORESIGHT_REQUESTS_PER_MINUTE | Nonnegative integer. Default 40. Zero disables pacing. Positive values space remote request starts evenly within each API process. |
+| FORESIGHT_BATCH_PROFILES | On by default. Set to 0 to generate one profile per call. |
+| FORESIGHT_CONCURRENCY | 4 concurrent remote requests per API process, clamped to 1–100. Adaption currently rejects bursts above 4. |
+| FORESIGHT_REQUESTS_PER_MINUTE | Nonnegative integer. Default 180. Zero disables pacing. Positive values space remote request starts evenly within each API process. |
 | FORESIGHT_MAX_CALLS | Ceiling per approved market or lab job, 1–1005. Automated markets include one embedding request per batch of up to 32 reactions on the selected offer plus two analysis requests. Each market has a separate 1,000-step cap. Standalone actions such as layout, search and playbook requests are outside that budget. |
 
 A provider rate limit starts a cooldown for the process. Inspect the saved run before resuming. Resume retries the rate-limited steps and skips completed work. Retry missing analysis stages manually after the cooldown. When no embedding model is configured, reaction themes use wording overlap instead of semantic vectors.

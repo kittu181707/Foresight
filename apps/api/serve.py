@@ -26,6 +26,10 @@ def start():
         "FORESIGHT_EMBED_MODEL",
         "FORESIGHT_MARKET_MODEL",
         "FORESIGHT_ANALYSIS_MODEL",
+        "FORESIGHT_CONCURRENCY",
+        "FORESIGHT_REQUESTS_PER_MINUTE",
+        "FORESIGHT_BATCH_PROFILES",
+        "FORESIGHT_MAX_CALLS",
     ):
         if config.get(name):
             os.environ[name] = config[name]

@@ -143,7 +143,7 @@ async function automatic(
       evidence: ["purchase", "retention"].includes(launch.behavior)
         ? (research?.customer_mix?.evidence ?? null)
         : null,
-      repeats: 2,
+      repeats: 1,
       constraint: version ? "contribution" : "none",
       automate: true,
       behavior: launch.behavior,
@@ -683,8 +683,8 @@ function Home({
               )}
               <p className="launchMeta">
                 <span>{count} profiles</span>
-                <span>Two matched trials</span>
-                <span>{5 * count} simulation steps</span>
+                <span>One matched trial</span>
+                <span>{3 * count} simulation steps</span>
                 <span>Playbook after the run</span>
               </p>
             </>
