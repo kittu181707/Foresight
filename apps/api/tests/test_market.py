@@ -777,3 +777,33 @@ def test_retry_report_never_replays_simulation_or_duplicate_request(prepared, mo
     assert failed["data"]["report_retry"]["status"] == "failed"
     assert failed["data"]["records"] == before
     assert c.post(second).json() == failed
+
+
+def test_remote_incomplete_profile_repairs_twice_without_replaying_valid_work(prepared, monkeypatch):
+    from foresight import jobs, providers
+
+    _, _, design, doc = prepared
+    monkeypatch.setenv("FORESIGHT_PROVIDER", "openrouter")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "offline-test-placeholder")
+    monkeypatch.setenv("FORESIGHT_EMBED_MODEL", "")
+    monkeypatch.setattr(providers, "parallelism", lambda: 4)
+    monkeypatch.setattr(market, "model_info", lambda: providers.info("market", market.PROMPT))
+    calls = []
+
+    def infer(run, key):
+        calls.append(key)
+        if key == "0.0" and calls.count(key) < 3:
+            raise ValueError("invalid returned profile fixture")
+        return response(run, key)
+
+    monkeypatch.setattr(market, "infer", infer)
+    data = market.freeze(doc, market.Design(**design))
+    # Model a run whose confirmed plan reserved two spare calls for repairs.
+    data["limit"] += 2
+    states = []
+    jobs.Worker(None, None).execute(data, lambda state: states.append(state) or True)
+    assert states[-1] == "complete"
+    assert data["tries"]["0.0"] == calls.count("0.0") == 3
+    assert all(calls.count(key) == 1 for key in set(calls) - {"0.0"})
+    assert data["attempts"] == len(calls) <= data["limit"]
+    assert not data["errors"]

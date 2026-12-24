@@ -13,3 +13,9 @@ Register all `scheduled` rows before running: each has `run_id`, `engine` and a 
 Start with the existing refill behavior. Optionally vary `FORESIGHT_REFILL_THRESHOLD` in a local experiment: unset uses half the worker width; zero drains a whole wave; width minus one refills after each completion. Keep concurrency fixed. Check rate limits, readiness, and billed attempts before adopting a faster setting. No production change follows from replay speed.
 
 Predictive superiority requires matching the specific real-world outcome and evaluating frozen forecasts against independently observed events on entire held-out campaigns. Do not treat synthetic acceptance as an estimate of paid conversion without calibration. Replay and creator-reported numbers cannot establish a performance or predictive win.
+
+## Observed outcomes
+
+`python -m foresight.holdout manifest.json predictions.json reveal.json` scores registered forecasts and preserves missing engines and incompatible outcomes. Commit to the canonical observation reveal with a fresh secret nonce before giving the brief to a forecaster, then exclude the reveal, nonce and outcome sources from that brief. The commitment checks the data, not the authenticity of timestamps. Keep retrospective cases labeled and use multiple prospectively frozen studies to claim an accuracy advantage.
+
+A useful retrospective check is the published randomized [ZipRecruiter field experiments](https://knowledge.uchicago.edu/records/tksta-hvw75): 24% and 17% prior first-month paid conversion at the two prices, 23% and 15% in the held-out period. The prior-by-arm baseline is about 1 point of lift error. These are rounded aggregate rates, not invented customer counts. Simulated intent is not paid conversion.

@@ -160,7 +160,10 @@ class Worker:
             checkpoint("paused")
             return
         with ThreadPoolExecutor(max_workers=width) as pool:
-            for phase, stage in ((1, "profiles"), (2, "profiles"), (3, "decisions")):
+            # Two targeted repair waves for returned invalid profile data, never for
+            # ambiguous dispatched requests. Each wave recalculates available calls.
+            phases = ((1, "profiles"), (2, "profiles"), (2, "profiles"), (3, "decisions"))
+            for phase, stage in phases:
                 if phase == 3 and not data.get("previous") and not data.get("diversity"):
                     try:
                         if market.model_info() != data["model"] or (
@@ -192,7 +195,7 @@ class Worker:
                             for k, msg in data["errors"].items()
                             if msg == "Invalid profile slot"
                             and k not in data["records"]
-                            and data["tries"].get(k) == 1
+                            and 0 < data["tries"].get(k, 0) < 3
                         ][: max(0, available)]
                     )
                 else:
@@ -216,7 +219,7 @@ class Worker:
                                 data.pop("notice", None)
                                 for keys in batch:
                                     for key in keys:
-                                        data["tries"][key] = 2 if phase == 2 else 1
+                                        data["tries"][key] = data["tries"].get(key, 0) + 1
                                 data["attempts"] += len(batch)
                                 if not checkpoint("running"):
                                     return
@@ -248,7 +251,7 @@ class Worker:
                                 # Gateway confirms no outbound request took place.
                                 for key in keys:
                                     if phase == 2:
-                                        data["tries"][key] = 1
+                                        data["tries"][key] -= 1
                                     else:
                                         data["tries"].pop(key, None)
                                 data["attempts"] -= 1
@@ -257,9 +260,12 @@ class Worker:
                                 failure = str(exc)
                                 for key in keys:
                                     data["errors"][key] = failure
+                            except OSError:
+                                failure = "Inference outcome could not be confirmed."
+                                for key in keys:
+                                    data["errors"][key] = failure
                             except (
                                 ValueError,
-                                OSError,
                                 KeyError,
                                 TypeError,
                                 IndexError,
@@ -268,7 +274,7 @@ class Worker:
                                 for key in keys:
                                     data["errors"][key] = (
                                         "Invalid profile slot"
-                                        if phase == 1
+                                        if phase in (1, 2)
                                         else "Invalid response or inference failure"
                                     )
                                 invalid += 1
