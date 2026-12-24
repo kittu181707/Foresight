@@ -1,4 +1,6 @@
-from foresight import bedrock, providers
+import pytest
+
+from foresight import bedrock, insights, providers
 
 
 def test_bedrock_chat_returns_structured_text(monkeypatch):
@@ -91,6 +93,30 @@ def test_compatible_chat_disables_reasoning_budget(monkeypatch):
     assert reply["message"]["content"] == '{"ok":true}'
 
 
+def test_rate_limit_is_retryable(monkeypatch):
+    class Reply:
+        status = 429
+
+        def __init__(self):
+            self.headers = {"Retry-After": "2"}
+
+        def close(self):
+            return None
+
+        def release_conn(self):
+            return None
+
+    monkeypatch.setenv("FORESIGHT_PROVIDER", "compatible")
+    monkeypatch.setenv("FORESIGHT_CHAT_URL", "https://example.test/v1/chat/completions")
+    monkeypatch.setenv("FORESIGHT_CHAT_KEY", "test-key")
+    monkeypatch.setattr(providers._pool, "request", lambda *_, **__: Reply())
+    try:
+        with pytest.raises(providers.Deferred, match="rate limit"):
+            providers.post("chat", {"model": "demo"})
+    finally:
+        providers._cooldown = 0.0
+
+
 def test_converse_messages_keep_system_and_user_turns():
     system, turns = bedrock.converse_messages(
         [
@@ -129,3 +155,20 @@ def test_grounding_citations_keep_https_sources():
     )
     assert text == "Apple sells devices."
     assert citations[0]["url"] == "https://www.apple.com/"
+
+
+def test_themes_fall_back_to_wording_without_embeddings(monkeypatch):
+    monkeypatch.delenv("FORESIGHT_EMBED_MODEL", raising=False)
+    monkeypatch.setenv("FORESIGHT_PROVIDER", "compatible")
+    monkeypatch.setenv("FORESIGHT_CHAT_MODEL", "demo")
+    run = {
+        "snapshot": {"rows": [{}, {}]},
+        "records": {
+            "0.0.0.1": {"choice": "decline", "reason": "The monthly price is too high"},
+            "0.1.0.1": {"choice": "decline", "reason": "Price is too high for me"},
+            "1.0.0.1": {"choice": "buy", "reason": "The catalog is worth the fee"},
+        },
+    }
+    result = insights.themes(run, 1, all_choices=True)
+    assert result["model"] == "wording"
+    assert sum(len(group["keys"]) for group in result["groups"]) == 3

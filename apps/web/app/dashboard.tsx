@@ -1281,8 +1281,7 @@ export default function Dashboard({
           ) : (
             <>
               <p className="fd-note">
-                Group this offer’s simulated feedback using the configured
-                embedding model.
+                Group this offer’s simulated feedback by wording or embeddings.
               </p>
               <button
                 className="secondary"

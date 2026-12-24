@@ -304,13 +304,26 @@ def _kmeans(matrix, reasons):
     return result
 
 
+def _wording(reasons):
+    """Bag-of-words vectors when the provider has no embedding endpoint."""
+    vocab = {}
+    rows = []
+    for _, text in reasons:
+        counts = Counter(re.findall(r"[\w]+", text.casefold()))
+        if not counts:
+            raise ValueError
+        for token in counts:
+            vocab.setdefault(token, len(vocab))
+        rows.append(counts)
+    matrix = np.zeros((len(reasons), len(vocab)))
+    for i, counts in enumerate(rows):
+        for token, count in counts.items():
+            matrix[i, vocab[token]] = count
+    return matrix
+
+
 def themes(run, arm, *, all_choices=False):
     name = providers.model("embed")
-    if not name:
-        raise HTTPException(
-            503,
-            "Configure FORESIGHT_EMBED_MODEL on the API. Individual reasons remain available.",
-        )
     if arm < 0 or arm >= len(run["snapshot"]["rows"]):
         raise HTTPException(422, "Unknown offer.")
     reasons = [
@@ -323,22 +336,26 @@ def themes(run, arm, *, all_choices=False):
     if all_choices:
         reasons.sort(key=lambda item: item[0])
     if not reasons:
-        return {"model": name, "groups": []}
+        return {"model": name or "wording", "groups": []}
     try:
-        vectors = []
-        for start in range(0, len(reasons), providers.EMBED_BATCH):
-            batch = [r for _, r in reasons[start : start + providers.EMBED_BATCH]]
-            raw = (
-                providers.embed(name, batch)
-                if providers.provider() != "ollama"
-                else market.local("embed", {"model": name, "input": batch, "truncate": False})[
-                    "embeddings"
-                ]
-            )
-            if len(raw) != len(batch):
-                raise ValueError
-            vectors.extend(raw)
-        matrix = np.asarray(vectors, dtype=float)
+        if name:
+            vectors = []
+            for start in range(0, len(reasons), providers.EMBED_BATCH):
+                batch = [r for _, r in reasons[start : start + providers.EMBED_BATCH]]
+                raw = (
+                    providers.embed(name, batch)
+                    if providers.provider() != "ollama"
+                    else market.local("embed", {"model": name, "input": batch, "truncate": False})[
+                        "embeddings"
+                    ]
+                )
+                if len(raw) != len(batch):
+                    raise ValueError
+                vectors.extend(raw)
+            matrix = np.asarray(vectors, dtype=float)
+        else:
+            name = "wording"
+            matrix = _wording(reasons)
         if matrix.ndim != 2 or matrix.shape[0] != len(reasons):
             raise ValueError
         norms = np.linalg.norm(matrix, axis=1)

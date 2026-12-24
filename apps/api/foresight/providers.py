@@ -223,7 +223,7 @@ def post(kind, payload):
                     )
                     with _gate:
                         _cooldown = max(_cooldown, time.monotonic() + seconds)
-                    raise RemoteFailure(
+                    raise Deferred(
                         f"Provider rate limit. Wait {seconds} seconds before resuming."
                     )
                 if not 200 <= response.status < 300:

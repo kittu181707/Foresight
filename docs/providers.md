@@ -18,7 +18,7 @@ On a shared server set SECURE_COOKIES=1. Run one API worker process with the cur
 | FORESIGHT_REQUESTS_PER_MINUTE | Nonnegative integer. Zero disables pacing. Positive values space remote request starts evenly within each API process. |
 | FORESIGHT_MAX_CALLS | Ceiling per approved market or lab job, 1–1005. Automated markets include one embedding request per batch of up to 32 reactions on the selected offer plus two analysis requests. Each market has a separate 1,000-step cap. Standalone actions such as layout, search and playbook requests are outside that budget. |
 
-A provider rate limit starts a cooldown for the process. Inspect the saved run before resuming. Retry missing analysis stages manually after the cooldown.
+A provider rate limit starts a cooldown for the process. Inspect the saved run before resuming. Resume retries the rate-limited steps and skips completed work. Retry missing analysis stages manually after the cooldown. When no embedding model is configured, reaction themes use wording overlap instead of semantic vectors.
 
 For a compatible service set FORESIGHT_PROVIDER=compatible, FORESIGHT_CHAT_URL, FORESIGHT_CHAT_KEY and FORESIGHT_CHAT_MODEL. Supply FORESIGHT_EMBED_URL and FORESIGHT_EMBED_MODEL for embeddings. Both endpoints must be trusted HTTPS services using the same credential. Chat requires JSON Schema, a seed and the chat completions response shape. The OpenRouter search option is provider specific.
 

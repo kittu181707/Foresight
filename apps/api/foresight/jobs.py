@@ -248,7 +248,7 @@ class Worker:
                                     data["errors"].pop(key, None)
                                 invalid = 0
                             except providers.Deferred as exc:
-                                # Gateway confirms no outbound request took place.
+                                # No usable completion: blocked before dispatch, or a rate limit.
                                 for key in keys:
                                     if phase == 2:
                                         data["tries"][key] -= 1
