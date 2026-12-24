@@ -127,6 +127,9 @@ def indicators(run):
                 **cohorts.statistics(run, pairs, a),
                 "sentimentMean": round(mean(scored), 3) if scored and len(scored) == n else None,
                 "polarization": round(pstdev(scored), 3) if n > 1 and len(scored) == n else None,
+                "bimodal": modes(scored) if scored and len(scored) == n else None,
+                **behavior_rates(pairs, a, n, rate),
+                **segment_summary(run, pairs, a),
                 "churnRisk": behavior("existing", {"leave", "reduce"}),
                 "acquisition": behavior("prospective", {"join"}),
                 "winBack": behavior("former", {"return"}),
@@ -171,6 +174,74 @@ def indicators(run):
             }
         )
     return metrics
+
+
+def modes(scores):
+    if len(scores) < 8:
+        return None
+    values = np.asarray(scores, dtype=float)
+    low, high = float(values.min()), float(values.max())
+    if high - low < 0.4:
+        return 0
+    centers = np.array([low, high])
+    labels = np.zeros(len(values), dtype=int)
+    for _ in range(16):
+        labels = np.abs(values[:, None] - centers).argmin(axis=1)
+        if (labels == 0).sum() == 0 or (labels == 1).sum() == 0:
+            return 0
+        centers = np.array([values[labels == k].mean() for k in (0, 1)])
+    share = min(float((labels == 0).mean()), float((labels == 1).mean()))
+    return int(share >= 0.25 and abs(float(centers[1] - centers[0])) >= 0.5)
+
+
+def behavior_rates(pairs, arm, n, rate):
+    labels = [market.behavior_label(r[arm]) for _, _, r in pairs]
+    counts = Counter(labels)
+    return {
+        name: rate(counts[name])
+        for name in ("adopt", "abandon", "increase", "decrease", "maintain")
+    }
+
+
+def segment_summary(run, pairs, arm):
+    rows = []
+    repeats = run["design"]["repeats"]
+    for i, group in enumerate(run["design"]["groups"]):
+        subset = [r[arm] for pid, _, r in pairs if pid.startswith(str(i) + ".")]
+        expected = group["size"] * repeats
+        if len(subset) != expected:
+            continue
+        buy = 100 * sum(x["choice"] in ("buy", "accept") for x in subset) / expected
+        ratings = [x["recommendation"] for x in subset if x.get("recommendation") is not None]
+        nps = (
+            round(100 * sum((v >= 9) - (v <= 6) for v in ratings) / len(ratings), 2)
+            if len(ratings) == expected
+            else None
+        )
+        flight = 100 * sum(x.get("engagement") in ("leave", "reduce") for x in subset) / expected
+        risk = "high" if buy < 35 or (nps is not None and nps <= -20) or flight >= 40 else (
+            "medium" if buy < 55 or flight >= 20 else "low"
+        )
+        rows.append(
+            {
+                "group": i,
+                "name": group["name"],
+                "buy": round(buy, 2),
+                "nps": nps,
+                "flight": round(flight, 2),
+                "risk": risk,
+            }
+        )
+    high = sum(row["risk"] == "high" for row in rows)
+    return {
+        "segmentAtRisk": high if rows else None,
+        "segmentRisk": (
+            "high" if high else "medium" if any(row["risk"] == "medium" for row in rows) else "low"
+        )
+        if rows
+        else None,
+        "segment_risk": rows,
+    }
 
 
 def all_themes(run, arm):
@@ -342,13 +413,7 @@ def themes(run, arm, *, all_choices=False):
             vectors = []
             for start in range(0, len(reasons), providers.EMBED_BATCH):
                 batch = [r for _, r in reasons[start : start + providers.EMBED_BATCH]]
-                raw = (
-                    providers.embed(name, batch)
-                    if providers.provider() != "ollama"
-                    else market.local("embed", {"model": name, "input": batch, "truncate": False})[
-                        "embeddings"
-                    ]
-                )
+                raw = providers.embed(name, batch)
                 if len(raw) != len(batch):
                     raise ValueError
                 vectors.extend(raw)

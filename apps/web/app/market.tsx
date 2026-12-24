@@ -1009,9 +1009,7 @@ export default function Market({ project: p }: { project: Project }) {
                   customers.
                 </p>
                 <p className="hint">
-                  {d.model.remote
-                    ? "External provider " + d.model.remote + " receives"
-                    : "Local Ollama receives"}{" "}
+                  {"External provider " + (d.model.remote || "configured") + " receives"}{" "}
                   the audience brief, public company excerpts, currency and
                   optional aggregate income, then one profile and assigned terms
                   and price per decision.{" "}

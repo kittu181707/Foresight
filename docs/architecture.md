@@ -9,7 +9,7 @@ flowchart TD
     UI[Next.js decision workspace] --> API[FastAPI]
     UI --> Layout[OpenUI Lang layout route]
     Layout --> API
-    API --> Models[OpenRouter, compatible API or Ollama]
+    API --> Models[OpenRouter, compatible API or Bedrock]
     API --> DB[(SQLite or PostgreSQL)]
     API --> Math[Decimal comparisons and price search]
     API --> Market[Matched market worker]
@@ -47,7 +47,7 @@ Follow the [setup instructions](../README.md). Configure the provider on the API
 
 ## Verification scope
 
-The automated test suites use isolated examples and controlled model failures. They exercise arithmetic, ownership, interrupted jobs, blind response handling, citations, sensitivity and rendering. Browser checks use new browser contexts. The initial local review exercised Ollama, public provider requests and browser downloads. It predates the expanded market analysis and redesigned workspace. Local inference can take minutes. A failed provider remains a visible gap. Do not treat a passing software test or a small synthetic trial as evidence of demand.
+The automated test suites use isolated examples and controlled model failures. They exercise arithmetic, ownership, interrupted jobs, blind response handling, citations, sensitivity and rendering. Browser checks use new browser contexts. The initial local review exercised public provider requests and browser downloads. It predates the expanded market analysis and redesigned workspace. Local inference can take minutes. A failed provider remains a visible gap. Do not treat a passing software test or a small synthetic trial as evidence of demand.
 
 ## Hosted deployment
 

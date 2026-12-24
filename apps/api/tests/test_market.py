@@ -13,7 +13,8 @@ from foresight.main import create_app
 
 @pytest.fixture
 def prepared(tmp_path, monkeypatch):
-    monkeypatch.setenv("FORESIGHT_PROVIDER", "ollama")
+    monkeypatch.setenv("FORESIGHT_PROVIDER", "openrouter")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "offline-unit-test")
     monkeypatch.delenv("FORESIGHT_ACCESS_CODE", raising=False)
     monkeypatch.setattr(
         market, "model_info", lambda: {"name": "test", "digest": "test", "prompt": market.PROMPT}
@@ -70,13 +71,19 @@ def response(run, key):
             "maximum": None,
         }
     group, _, _, arm = key.split(".")
+    bought = group == arm
     return {
-        "choice": "buy" if group == arm else "decline",
+        "choice": "buy" if bought else "decline",
         "reason": "Test choice",
         "passage": "Public trial",
         "evidence": "offer",
         "understood": "Included",
         "unclear": "None",
+        "concern": "None" if bought else "Price",
+        "sentiment": "positive" if bought else "negative",
+        "sentiment_score": 0.6 if bought else -0.6,
+        "recommendation": 9 if bought else 3,
+        "engagement": "maintain",
     }
 
 
@@ -120,14 +127,32 @@ def test_isolated_inputs_and_rejected_outputs(prepared, monkeypatch):
     assert set(first) == {"price", "offer", "customer"} and "private" not in str(first)
     with pytest.raises(ValidationError):
         market.Choice(
-            choice="buy", understood="ok", reason="ok", unclear="none", evidence="invented"
+            choice="buy",
+            understood="ok",
+            reason="ok",
+            unclear="none",
+            concern="none",
+            evidence="invented",
+            sentiment="neutral",
+            sentiment_score=0,
+            recommendation=5,
         )
     run["records"]["0.0"]["maximum"] = 10
     answer = market.Choice(
-        choice="buy", understood="ok", reason="ok", unclear="none", evidence="price"
+        choice="buy",
+        understood="ok",
+        reason="ok",
+        unclear="none",
+        concern="none",
+        evidence="price",
+        sentiment="neutral",
+        sentiment_score=0,
+        recommendation=5,
     )
     monkeypatch.setattr(
-        market, "local", lambda *_: {"done": True, "message": {"content": answer.model_dump_json()}}
+        market,
+        "complete",
+        lambda *_: {"done": True, "message": {"content": answer.model_dump_json()}},
     )
     with pytest.raises(ValueError, match="maximum"):
         market.infer(run, "0.0.0.0")
@@ -477,7 +502,9 @@ def test_offer_terms_persist_across_equal_price_trials(prepared):
     assert metrics[1]["weighted"] == 35
     assert metrics[1]["changed"] == 100
     assert metrics[1]["net"] == 0
-    assert metrics[1]["recommendation"] is None
+    assert metrics[1]["recommendation"] == 0
+    assert metrics[1]["adopt"] == 50
+    assert metrics[1]["abandon"] == 50
     del run["records"]["0.0.0.1"]
     assert insights.indicators(run)[0]["weighted"] is None
     assert insights.indicators(run)[0]["coverage"] == 75
@@ -486,6 +513,7 @@ def test_offer_terms_persist_across_equal_price_trials(prepared):
 def test_population_ceiling_and_remote_budget(prepared, monkeypatch):
     _, _, design, doc = prepared
     monkeypatch.setattr(market, "model_info", lambda: {"remote": "example.invalid"})
+    monkeypatch.setenv("FORESIGHT_EMBED_MODEL", "")
     design["groups"][0]["size"] = 99
     data = market.freeze(doc, market.Design(**design))
     assert data["steps"] == data["limit"] == len(list(market.schedule(data))) == 500
@@ -518,7 +546,7 @@ def test_unverified_discovery_quotes_are_removed(prepared, monkeypatch):
     )
     monkeypatch.setattr(
         market,
-        "local",
+        "complete",
         lambda *_: {
             "message": {
                 "content": json.dumps(
@@ -807,3 +835,31 @@ def test_remote_incomplete_profile_repairs_twice_without_replaying_valid_work(pr
     assert all(calls.count(key) == 1 for key in set(calls) - {"0.0"})
     assert data["attempts"] == len(calls) <= data["limit"]
     assert not data["errors"]
+
+
+def test_assumed_scaffold_keeps_preview_inputs_and_skips_income_correlation(prepared):
+    from foresight import insights
+
+    _, _, design, doc = prepared
+    frozen = market.Design(**design)
+    run = market.freeze(doc, frozen)
+    assert run["design"] == frozen.model_dump()
+    assert run["design"]["evidence"] is None
+    assert run["evidence"]["provenance"] == "assumed"
+    assert all(band["income"] is None for band in run["evidence"]["bands"])
+    assert set(run["calibration"]) == {"0.0", "1.0"}
+    filled_run = filled(design, doc)
+    assert insights.indicators(filled_run)[0]["incomeCorrelation"] is None
+    customer = market.payload(filled_run, "0.0.0.0")[2]["customer"]
+    assert "annual_income" not in customer and "demographic_provenance" not in customer
+
+
+def test_bimodal_sentiment_and_segment_risk_are_deterministic():
+    from foresight import insights
+
+    assert insights.modes([-0.8] * 4 + [0.8] * 4) == 1
+    assert insights.modes([0.1] * 8) == 0
+    assert insights.modes([-0.8, 0.8]) is None
+    assert market.behavior_label({"choice": "decline", "engagement": "maintain"}) == "abandon"
+    assert market.behavior_label({"choice": "buy", "engagement": "increase"}) == "increase"
+    assert market.behavior_label({"choice": "buy", "engagement": "join"}) == "adopt"

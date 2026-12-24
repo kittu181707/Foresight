@@ -200,11 +200,7 @@ def create_app(database_url=None):
     def inference():
         kind = providers.provider()
         try:
-            configured = (
-                bool(providers.target("market"))
-                if kind != "ollama"
-                else bool(os.getenv("FORESIGHT_MODEL"))
-            )
+            configured = bool(providers.target("market"))
         except ValueError:
             configured = False
         missing = analytics.configuration()
@@ -220,32 +216,23 @@ def create_app(database_url=None):
                 "FORESIGHT_CHAT_KEY",
                 "FORESIGHT_CHAT_MODEL",
             ]
-        if kind == "ollama":
-            missing["Ollama"] = [] if configured else ["FORESIGHT_MODEL"]
-            if not os.getenv("FORESIGHT_EMBED_MODEL", "").strip():
-                missing["Ollama"].append("FORESIGHT_EMBED_MODEL")
         if kind == "bedrock":
             missing["Bedrock"] = (
                 [] if configured else ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"]
             )
             if os.getenv("OPENROUTER_API_KEY", "").strip():
                 missing["OpenRouter"] = []
-        if kind != "ollama":
-            configured = configured and all(
-                providers.model(role) for role in ("market", "analysis")
-            )
+        configured = configured and all(
+            providers.model(role) for role in ("market", "analysis")
+        )
         return {
             "missing": missing,
             "provider": kind,
             "configured": configured,
             "access": False,
-            "parallel": providers.parallelism() if kind != "ollama" else 1,
-            "market": providers.model("market")
-            if kind != "ollama"
-            else os.getenv("FORESIGHT_MODEL"),
-            "analysis": providers.model("analysis")
-            if kind != "ollama"
-            else os.getenv("FORESIGHT_MODEL"),
+            "parallel": providers.parallelism(),
+            "market": providers.model("market"),
+            "analysis": providers.model("analysis"),
             "embedding": providers.model("embed"),
         }
 

@@ -15,7 +15,15 @@ OVERLAP = 0.85
 def description(profile):
     return " | ".join(
         str(profile.get(k) or "").casefold().strip()
-        for k in ("goal", "constraint", "alternative", "habits", "pain_point")
+        for k in (
+            "goal",
+            "constraint",
+            "alternative",
+            "habits",
+            "pain_point",
+            "familiarity",
+            "price_sensitivity",
+        )
     )
 
 

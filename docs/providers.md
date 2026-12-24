@@ -8,21 +8,21 @@ On a shared server set SECURE_COOKIES=1. Run one API worker process with the cur
 
 | API environment variable | Default or behavior |
 | --- | --- |
-| FORESIGHT_PROVIDER | bedrock, openrouter, compatible or ollama. Unset prefers OpenRouter, then a compatible chat endpoint, then Bedrock. |
+| FORESIGHT_PROVIDER | bedrock, openrouter or compatible. Unset prefers OpenRouter, then a compatible chat endpoint, then Bedrock. |
 | FORESIGHT_MARKET_MODEL | us.amazon.nova-2-lite-v1:0 on Bedrock, or openai/gpt-4.1-nano on OpenRouter, for profiles and matched choices |
 | FORESIGHT_ANALYSIS_MODEL | us.amazon.nova-2-lite-v1:0 on Bedrock, or openai/gpt-4.1-mini on OpenRouter, for discovery, agent reports, playbooks, follow-up rounds and layout selection |
 | FORESIGHT_EMBED_MODEL | amazon.titan-embed-text-v2:0 on Bedrock, or openai/text-embedding-3-small on OpenRouter, for objection grouping |
 | AWS_REGION | Bedrock region. Defaults to us-east-1. Nova web grounding is available in US regions. |
 | FORESIGHT_BATCH_PROFILES | Off by default. Set to 1 to generate pairs within groups when the chosen model reliably completes both profiles. |
 | FORESIGHT_CONCURRENCY | 10 concurrent remote requests per API process, clamped to 1–100 |
-| FORESIGHT_REQUESTS_PER_MINUTE | Nonnegative integer. Zero disables pacing. Positive values space remote request starts evenly within each API process. |
+| FORESIGHT_REQUESTS_PER_MINUTE | Nonnegative integer. Default 40. Zero disables pacing. Positive values space remote request starts evenly within each API process. |
 | FORESIGHT_MAX_CALLS | Ceiling per approved market or lab job, 1–1005. Automated markets include one embedding request per batch of up to 32 reactions on the selected offer plus two analysis requests. Each market has a separate 1,000-step cap. Standalone actions such as layout, search and playbook requests are outside that budget. |
 
 A provider rate limit starts a cooldown for the process. Inspect the saved run before resuming. Resume retries the rate-limited steps and skips completed work. Retry missing analysis stages manually after the cooldown. When no embedding model is configured, reaction themes use wording overlap instead of semantic vectors.
 
 For a compatible service set FORESIGHT_PROVIDER=compatible, FORESIGHT_CHAT_URL, FORESIGHT_CHAT_KEY and FORESIGHT_CHAT_MODEL. Supply FORESIGHT_EMBED_URL and FORESIGHT_EMBED_MODEL for embeddings. Both endpoints must be trusted HTTPS services using the same credential. Chat requires JSON Schema, a seed and the chat completions response shape. The OpenRouter search option is provider specific.
 
-For local use set FORESIGHT_PROVIDER=ollama, FORESIGHT_MODEL and FORESIGHT_EMBED_MODEL to installed tags. FORESIGHT_OLLAMA_PORT defaults to 11434. Local mode needs no OpenRouter key. Provider changes cannot silently resume frozen jobs with a different model identity.
+Provider changes cannot silently resume frozen jobs with a different model identity.
 
 ## Research and experiment flow
 
@@ -39,9 +39,9 @@ Reviewed [Oracus backend](https://github.com/ishan-kshirsagar0-7/Oracus-AI/tree/
 | Reference stage | Foresight implementation | Important difference |
 | --- | --- | --- |
 | Company intelligence | discovery.py, signals.py | Cited excerpts with manual confirmation and optional paid web search |
-| Persona generation | concept.tsx, market.py | Behavioral groups with assumed weights. No fabricated joint age and income distribution |
+| Persona generation | concept.tsx, market.py, cohorts.py | Behavioral groups plus a labeled assumed age scaffold when no observed mix is supplied. Assumed income is never invented, and assumed bands never drive income correlation |
 | Simulation | jobs.py, market.py | Bounded two-phase cloud batches and isolated matched alternatives |
-| Analysis | insights.py, observatory.tsx | Matched profile-trials, ratings, sentiment spread, switching, relationship-specific engagement proxies and cosine neighborhoods |
+| Analysis | insights.py, observatory.tsx | Matched profile-trials, required ratings, sentiment spread, bimodal detection, segment risk, Oracus-style behavior labels, switching, relationship-specific engagement proxies and cosine or wording neighborhoods |
 | Baseline | discovery.py, reality.py | Optional SEC ticker lookup and independent validation. No automatic private revenue or churn estimate |
 | Advisor | advisor.py, lab.py | Persisted playbook with counterargument, group actions and a stopping rule |
 

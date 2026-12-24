@@ -31,6 +31,9 @@ def test_bedrock_chat_returns_structured_text(monkeypatch):
 
 def test_provider_defaults_to_openrouter_without_aws(monkeypatch):
     monkeypatch.delenv("FORESIGHT_PROVIDER", raising=False)
+    monkeypatch.delenv("FORESIGHT_CHAT_KEY", raising=False)
+    monkeypatch.delenv("FORESIGHT_CHAT_URL", raising=False)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.setattr(bedrock, "ready", lambda: False)
     assert providers.provider() == "openrouter"
 
@@ -110,6 +113,7 @@ def test_rate_limit_is_retryable(monkeypatch):
     monkeypatch.setenv("FORESIGHT_CHAT_URL", "https://example.test/v1/chat/completions")
     monkeypatch.setenv("FORESIGHT_CHAT_KEY", "test-key")
     monkeypatch.setattr(providers._pool, "request", lambda *_, **__: Reply())
+    monkeypatch.setattr(providers.time, "sleep", lambda *_: None)
     try:
         with pytest.raises(providers.Deferred, match="rate limit"):
             providers.post("chat", {"model": "demo"})

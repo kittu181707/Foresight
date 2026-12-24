@@ -111,7 +111,7 @@ def measure():
 def pace():
     global _next_start
     try:
-        rpm = int(os.getenv("FORESIGHT_REQUESTS_PER_MINUTE", "0"))
+        rpm = int(os.getenv("FORESIGHT_REQUESTS_PER_MINUTE", "40"))
     except ValueError as exc:
         raise Deferred("Set FORESIGHT_REQUESTS_PER_MINUTE to a nonnegative integer.") from exc
     if rpm < 0:
@@ -119,14 +119,13 @@ def pace():
     while True:
         with _gate:
             now = time.monotonic()
-            if now < _cooldown:
-                raise Deferred(
-                    f"Provider throttled requests. Retry after {int(_cooldown - now) + 1} seconds."
-                )
-            if not rpm or now >= _next_start:
+            wait_until = _cooldown
+            if rpm and now < _next_start:
+                wait_until = max(wait_until, _next_start)
+            if now >= wait_until:
                 _next_start = now + 60 / rpm if rpm else now
                 return
-            delay = _next_start - now
+            delay = wait_until - now
         time.sleep(delay)
 
 
@@ -144,7 +143,7 @@ def target(kind):
         url = os.getenv("FORESIGHT_EMBED_URL" if kind == "embed" else "FORESIGHT_CHAT_URL", "")
         key = os.getenv("FORESIGHT_CHAT_KEY", "").strip()
     else:
-        raise ValueError("Choose bedrock, openrouter, compatible or ollama.")
+        raise ValueError("Choose bedrock, openrouter or compatible.")
     host = urlsplit(url)
     if host.scheme != "https" or not host.hostname or host.username or host.query or host.fragment:
         raise ValueError("Configure a fixed HTTPS provider endpoint.")
@@ -200,43 +199,52 @@ def post(kind, payload):
     body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
     try:
         with slots:
-            pace()
-            meter = _meter.get()
-            if meter is not None:
-                meter["calls"] += 1
-            response = pool.request(
-                "POST",
-                url,
-                body=body,
-                headers={"Content-Type": "application/json", "Authorization": "Bearer " + key},
-                retries=False,
-                redirect=False,
-                preload_content=False,
-                timeout=urllib3.Timeout(connect=15, read=100),
-            )
-            try:
-                if response.status == 429:
-                    global _cooldown
-                    delay = response.headers.get("Retry-After", "")
-                    seconds = (
-                        int(delay) if delay.isascii() and delay.isdigit() and len(delay) < 9 else 30
-                    )
-                    with _gate:
-                        _cooldown = max(_cooldown, time.monotonic() + seconds)
-                    raise Deferred(
-                        f"Provider rate limit. Wait {seconds} seconds before resuming."
-                    )
-                if not 200 <= response.status < 300:
-                    raise RemoteFailure(
-                        f"Provider returned HTTP {response.status}. Check credentials, credits, model support and rate limits."
-                    )
-                raw = response.read(12_000_001)
-                if len(raw) > 12_000_000:
-                    raise RemoteFailure("Provider response exceeded the size limit.")
-                result = json.loads(raw)
-            finally:
-                response.close()
-                response.release_conn()
+            result = None
+            for attempt in range(4):
+                pace()
+                meter = _meter.get()
+                if meter is not None:
+                    meter["calls"] += 1
+                response = pool.request(
+                    "POST",
+                    url,
+                    body=body,
+                    headers={"Content-Type": "application/json", "Authorization": "Bearer " + key},
+                    retries=False,
+                    redirect=False,
+                    preload_content=False,
+                    timeout=urllib3.Timeout(connect=15, read=100),
+                )
+                try:
+                    if response.status == 429:
+                        global _cooldown
+                        delay = response.headers.get("Retry-After", "")
+                        seconds = (
+                            int(delay)
+                            if delay.isascii() and delay.isdigit() and len(delay) < 9
+                            else 30
+                        )
+                        with _gate:
+                            _cooldown = max(_cooldown, time.monotonic() + seconds)
+                        if attempt == 3:
+                            raise Deferred(
+                                f"Provider rate limit. Wait {seconds} seconds before resuming."
+                            )
+                        continue
+                    if not 200 <= response.status < 300:
+                        raise RemoteFailure(
+                            f"Provider returned HTTP {response.status}. Check credentials, credits, model support and rate limits."
+                        )
+                    raw = response.read(12_000_001)
+                    if len(raw) > 12_000_000:
+                        raise RemoteFailure("Provider response exceeded the size limit.")
+                    result = json.loads(raw)
+                    break
+                finally:
+                    response.close()
+                    response.release_conn()
+            if result is None:
+                raise Deferred("Provider rate limit. Wait before resuming.")
     except RemoteFailure:
         raise
     except (urllib3.exceptions.HTTPError, HTTPException, OSError, ValueError) as exc:

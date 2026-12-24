@@ -1,8 +1,8 @@
-"""Sample observed aggregate strata without inventing customer attributes."""
+"""Sample aggregate strata. Assumed scaffolds stay labeled and never invent income."""
 
 from random import Random
 from statistics import correlation, mean
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field, StringConstraints, model_validator
 
@@ -27,6 +27,7 @@ class Evidence(Strict):
     period: Label
     currency: str | None = Field(pattern="^[A-Z]{3}$")
     bands: list[Band] = Field(min_length=1, max_length=200)
+    provenance: Literal["observed", "assumed"] = "observed"
 
     @model_validator(mode="after")
     def consistent_scope(self):
@@ -37,6 +38,28 @@ class Evidence(Strict):
         if len({b.group is None for b in self.bands}) > 1:
             raise ValueError("Do not mix market-wide shares with group observations.")
         return self
+
+
+def scaffold(country, currency):
+    location = country.strip() if isinstance(country, str) and country.strip() else None
+    code = currency if isinstance(currency, str) and len(currency) == 3 else None
+    return Evidence(
+        source="Assumed adult age scaffold. This is not a customer census.",
+        period="assumed",
+        currency=code,
+        provenance="assumed",
+        bands=[
+            Band(
+                group=None,
+                location=location,
+                count=1,
+                age_band=age,
+                income=None,
+                revenue=None,
+            )
+            for age in ("18-24", "25-34", "35-44", "45-54", "55-64", "65+")
+        ],
+    )
 
 
 def allocate(design, seed):
@@ -69,9 +92,14 @@ def allocate(design, seed):
 
 def statistics(run, pairs, arm):
     result = {"incomeCorrelation": None, "revenueSentiment": None}
-    evidence = run["design"].get("evidence")
+    evidence = run.get("evidence") or run["design"].get("evidence")
     assigned = run.get("calibration", {})
-    if not evidence or not assigned or len(pairs) != len(assigned) * run["design"]["repeats"]:
+    if (
+        not evidence
+        or evidence.get("provenance") == "assumed"
+        or not assigned
+        or len(pairs) != len(assigned) * run["design"]["repeats"]
+    ):
         return result
     scores = {pid: [] for pid in assigned}
     for pid, _, responses in pairs:
