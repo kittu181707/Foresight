@@ -190,14 +190,19 @@ class Worker:
                     # Retry only validated-invalid decisions. Ambiguous provider
                     # failures stay paused so a dispatched call is never replayed.
                     available = data["limit"] - data["attempts"]
+                    retry = [
+                        k
+                        for k, msg in data["errors"].items()
+                        if msg == "Invalid response or inference failure"
+                        and k.count(".") == 3
+                        and k not in data["records"]
+                        and data["tries"].get(k, 0) < 3
+                    ]
+                    size = 1 if data.get("batch_size", 1) == 1 else market.PROFILE_BATCH
                     pending = iter(
                         [
-                            (k,)
-                            for k, msg in data["errors"].items()
-                            if msg == "Invalid response or inference failure"
-                            and k.count(".") == 3
-                            and k not in data["records"]
-                            and data["tries"].get(k, 0) < 3
+                            tuple(retry[start : start + size])
+                            for start in range(0, len(retry), size)
                         ][: max(0, available)]
                     )
                 elif phase == 2:
@@ -261,8 +266,13 @@ class Worker:
                             keys, usage = active.pop(f)
                             try:
                                 results = f.result()
+                                missing_label = (
+                                    "Invalid profile slot"
+                                    if keys[0].count(".") == 1
+                                    else "Invalid response or inference failure"
+                                )
                                 for missing in set(keys) - results.keys():
-                                    data["errors"][missing] = "Invalid profile slot"
+                                    data["errors"][missing] = missing_label
                                 for key, answer in results.items():
                                     answer.pop("_usd", None)
                                     data["records"][key] = answer

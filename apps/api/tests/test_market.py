@@ -755,6 +755,47 @@ def test_batch_repair_preserves_successful_members_and_call_limit(prepared, monk
     assert frozen["attempts"] <= frozen["limit"]
 
 
+def test_decision_batch_repair_retries_missing_slots(prepared, monkeypatch):
+    from foresight import jobs, providers
+
+    _, _, design, doc = prepared
+    monkeypatch.setenv("FORESIGHT_PROVIDER", "openrouter")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "offline-unit-test")
+    monkeypatch.setenv("FORESIGHT_EMBED_MODEL", "")
+    monkeypatch.setattr(market, "model_info", lambda: providers.info("market", market.PROMPT))
+    monkeypatch.delenv("FORESIGHT_BATCH_PROFILES", raising=False)
+    design["groups"][0]["size"] = 2
+    design["groups"][1]["size"] = 2
+    design["repeats"] = 1
+    frozen = market.freeze(doc, market.Design(**design))
+    calls = []
+
+    def reactions(run, keys):
+        calls.append(keys)
+        result = {}
+        for key in keys:
+            if len(keys) > 1 and key == "0.0.0.0":
+                continue
+            result[key] = response(run, key)
+        return result
+
+    monkeypatch.setattr(
+        market,
+        "panel",
+        lambda run, keys: {
+            key: {**response(run, key), "goal": key.replace(".", "x")} for key in keys
+        },
+    )
+    monkeypatch.setattr(market, "infer", response)
+    monkeypatch.setattr(market, "reactions", reactions)
+    states = []
+    jobs.Worker(None, None).execute(frozen, lambda state: states.append(state) or True)
+    assert states[-1] == "complete"
+    assert not frozen["errors"]
+    assert ("0.0.0.0",) in calls
+    assert frozen["attempts"] <= frozen["limit"]
+
+
 def test_playbook_requires_one_action_per_group():
     from foresight import advisor, providers
 
