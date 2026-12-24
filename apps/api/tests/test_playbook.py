@@ -32,7 +32,8 @@ def run(winner, leader, repeats=1, matched=8, profiles=8):
                 "inputs": {
                     "variants": [{"terms": "Add a family plan", "price": "", "name": "Proposed"}]
                 }
-            }
+            },
+            "design": {"public_offer": "Current premium plan"},
         },
     )
 
@@ -59,10 +60,13 @@ def test_single_trial_loss_can_pivot_when_revised_terms_exist():
     assert "family plan" in result.revision_terms
 
 
-def test_single_trial_loss_without_terms_stays_insufficient():
+def test_single_trial_loss_without_terms_still_offers_a_pivot():
     analysis, data = run(None, 0)
     result = qualify(advice(recommendation="Pivot"), analysis, data)
-    assert result.recommendation == "Insufficient evidence"
+    assert result.recommendation == "Pivot"
+    assert result.revision_arm == 1
+    assert result.revision_terms
+    assert "price" in result.revision_terms.casefold()
 
 
 def test_repeatable_proposed_win_can_proceed():

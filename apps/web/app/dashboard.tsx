@@ -280,7 +280,13 @@ function Company({ run, sources }: { run: Run; sources: Dossier[] }) {
                 claims.length > 0 ? (
                   <article key={k}>
                     <b>{k.replaceAll("_", " ")}</b>
-                    {claims.map((c, i) => (
+                    {claims
+                      .filter(
+                        (c) =>
+                          k !== "nps" ||
+                          /\b(nps|net promoter)\b/i.test(c.quote),
+                      )
+                      .map((c, i) => (
                       <p key={i}>
                         {c.quote}{" "}
                         <Ref
