@@ -569,8 +569,16 @@ function People({
         .map(({ profile: p, group: g, id, response: r }) => (
           <details key={id} className="fd-person">
             <summary>
-              <span>
-                <strong>{p?.name || "Profile " + id}</strong> · {groups[g].name}
+              <span className="fd-personCard">
+                <span>
+                  <strong>{p?.name || "Profile " + id}</strong> · {groups[g].name}
+                </span>
+                <span className="fd-note">
+                  {[p?.age_band, p?.location, p?.relationship]
+                    .filter(Boolean)
+                    .join(" · ") || "Profile details pending"}
+                </span>
+                {results && r?.reason && <blockquote>{r.reason}</blockquote>}
               </span>{" "}
               {results ? (
                 <span>
@@ -583,7 +591,6 @@ function People({
             </summary>
             {results && r && (
               <>
-                <blockquote>{r.reason}</blockquote>
                 <p>
                   Willing to pay · {money(r.willingness_to_pay, r.wtp_currency)}{" "}
                   · Recommendation · {r.recommendation ?? "—"} / 10 · Engagement
@@ -996,6 +1003,36 @@ export default function Dashboard({
           </span>
         </button>
       )}
+      <div className="edge" aria-label="What this report adds">
+        <article>
+          <b>Matched offers</b>
+          <p>
+            The same profiles judge the current offer and the proposed change,
+            so a switch is visible.
+          </p>
+        </article>
+        <article>
+          <b>Cited research</b>
+          <p>
+            Company claims stay attached to sources. Missing evidence is shown
+            as a gap.
+          </p>
+        </article>
+        <article>
+          <b>Repeat trials</b>
+          <p>
+            {design.repeats} trial{design.repeats === 1 ? "" : "s"} check
+            whether the same audience keeps the same conclusion.
+          </p>
+        </article>
+        <article>
+          <b>Reality check</b>
+          <p>
+            Freeze this prediction, then compare it with a blind survey or
+            observed signups and purchases.
+          </p>
+        </article>
+      </div>
       <div className="fd-tabs" role="tablist" aria-label="Report sections">
         {sections.map((s, i) => (
           <button

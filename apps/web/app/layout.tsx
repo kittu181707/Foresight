@@ -1,10 +1,11 @@
 import "@fontsource-variable/inter/index.css";
 import "./style.css";
 import "./intelligence.css";
+import "./launch.css";
 export const metadata = {
   title: "Foresight · Market decisions",
   description:
-    "Compare offers, simulate customer choices and check predictions against real outcomes.",
+    "Build a company profile, simulate the market and check the prediction before you launch.",
 };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (

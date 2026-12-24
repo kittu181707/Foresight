@@ -880,7 +880,7 @@ export default function Observatory(props: Props) {
             disabled={props.busy}
             onClick={() => props.iterate()}
           >
-            Run revised proposal
+            Re-simulate revised strategy
           </button>
         </section>
       )}

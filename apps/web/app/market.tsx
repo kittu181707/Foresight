@@ -9,6 +9,7 @@ import Concept from "./concept";
 import { Allocation } from "./research";
 import Observatory from "./observatory";
 import Dashboard from "./dashboard";
+import Theater from "./theater";
 import Lab from "./lab";
 import Reality from "./reality";
 import { useEffect, useState, useRef } from "react";
@@ -664,6 +665,15 @@ export default function Market({ project: p }: { project: Project }) {
           {error}
         </p>
       )}
+      {live && run && (
+        <Theater
+          stage={d?.stage}
+          completed={d?.progress?.completed ?? Object.keys(d?.records ?? {}).length}
+          total={d?.steps ?? 1}
+          profiles={run.analysis.profiles}
+          company={d?.audience_sources?.at(-1)?.query}
+        />
+      )}
       <fieldset disabled={busy}>
         {!run && (
           <Concept
@@ -1214,8 +1224,11 @@ export default function Market({ project: p }: { project: Project }) {
                     />
                   </Dashboard>
                 )}
+                <details className="researchBox">
+                  <summary>Matched trial tables and recorded responses</summary>
                 <Results a={run.analysis} s={current} />
                 <Responses run={run} />
+                </details>
                 {run.state === "complete" && (
                   <>
                     {current.version > 0 && (

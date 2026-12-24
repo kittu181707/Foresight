@@ -14,7 +14,7 @@ We took inspiration from [Oracus AI](https://devpost.com/software/oracus-ai) and
 
 ## Suggested live walkthrough
 
-1. Bring a public product page that permits research. Inspect one source and confirm the actual offer.
+1. Enter a company name and build the profile. Inspect one source, then describe the decision and run the simulation. Use **Start from a brief, URL or file** when the study needs a manual evidence review.
 2. Create one controlled alternative. Explain the financial threshold before using a simulated audience.
 3. Review the proposed groups and assumptions. Show model identity, workload and data disclosure.
 4. Inspect a completed run. Use the population panel to explain a changed choice. If no one switched, show that result. Open a recorded objection and compare weighted interest with feasibility.

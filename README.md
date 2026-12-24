@@ -1,6 +1,6 @@
 # Foresight
 
-Foresight helps teams compare business decisions before a launch. Review sources, change an offer, and see how much demand it would take to cover costs. Then simulate customer choices and check the prediction against independent feedback or observed outcomes.
+Foresight helps teams test a launch before they spend on it. Enter a company, review the public profile, simulate how a target audience would react, then check that prediction against independent feedback or observed outcomes.
 
 Simulated choices represent hypotheses. Foresight keeps them separate from survey answers, purchases and signups.
 

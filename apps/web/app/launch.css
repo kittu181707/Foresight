@@ -1,0 +1,239 @@
+.launch {
+  max-width: 1120px;
+  margin: 8px auto 40px;
+}
+.launchHero {
+  background: #10182c;
+  color: #f4f7ff;
+  border-radius: 20px;
+  padding: clamp(28px, 5vw, 56px);
+  box-shadow: 0 24px 60px #10182c33;
+}
+.launchHero small {
+  display: inline-block;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 700;
+  color: #9db4ff;
+}
+.launchHero h1 {
+  margin: 12px 0 10px;
+  font-size: clamp(32px, 5vw, 52px);
+  letter-spacing: -0.045em;
+  line-height: 1.05;
+  max-width: 16ch;
+}
+.launchHero > p {
+  max-width: 54ch;
+  color: #c5d0ea;
+  font-size: 16px;
+}
+.launchCard {
+  margin-top: 28px;
+  background: #18233d;
+  border: 1px solid #2b3b61;
+  border-radius: 14px;
+  padding: 18px;
+}
+.launchCard label {
+  color: #d7e1f7;
+}
+.launchCard input,
+.launchCard textarea,
+.launchCard select {
+  background: #0d1528;
+  border-color: #33456d;
+  color: #f4f7ff;
+}
+.launchCard input::placeholder,
+.launchCard textarea::placeholder {
+  color: #8ea0c4;
+}
+.launchRow {
+  display: flex;
+  gap: 10px;
+  align-items: end;
+  flex-wrap: wrap;
+}
+.launchRow > label {
+  flex: 1;
+  min-width: min(100%, 240px);
+}
+.launchHero .primary {
+  min-height: 46px;
+  padding: 10px 18px;
+}
+.launchHint,
+.launchMeta {
+  margin-top: 10px;
+  color: #9aabc9;
+  font-size: 13px;
+}
+.launchMeta {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.launchChecks {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  color: #c5d0ea;
+  font-size: 13px;
+}
+.launchChecks label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+.launchChecks input {
+  width: auto;
+  margin: 0;
+}
+.launchProfile {
+  margin-top: 18px;
+  display: grid;
+  gap: 12px;
+}
+.launchPills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.launchPills span {
+  background: #24345a;
+  color: #e8eeff;
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+.launch .researchBox {
+  background: #10182c;
+  border-color: #2b3b61;
+  color: #d7e1f7;
+}
+.launchBelow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr);
+  gap: 24px;
+  margin-top: 28px;
+  align-items: start;
+}
+.launchProjects,
+.launchAdvanced {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 20px;
+}
+.launchProjects h2,
+.launchAdvanced h2 {
+  font-size: 18px;
+}
+.launchAdvanced summary {
+  font-weight: 620;
+}
+.theater {
+  margin: 8px 0 24px;
+  padding: 28px;
+  border-radius: 16px;
+  background: #10182c;
+  color: #f4f7ff;
+}
+.theater small {
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-size: 11px;
+  color: #9db4ff;
+  font-weight: 700;
+}
+.theater h2 {
+  margin: 8px 0 6px;
+  font-size: 28px;
+}
+.theater p {
+  color: #c5d0ea;
+}
+.theater ol {
+  list-style: none;
+  margin: 22px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.theater li {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #18233d;
+  color: #c5d0ea;
+}
+.theater li[data-state="active"] {
+  background: #243868;
+  color: white;
+}
+.theater li[data-state="done"] {
+  color: #9be7c4;
+}
+.theater i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #4d5d82;
+}
+.theater li[data-state="active"] i {
+  background: #7ba0ff;
+  box-shadow: 0 0 0 6px #7ba0ff33;
+}
+.theater li[data-state="done"] i {
+  background: #3dba86;
+}
+.theater progress {
+  width: 100%;
+  margin-top: 18px;
+  height: 8px;
+}
+.edge {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  margin: 0 0 18px;
+}
+.edge article {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: #f8faff;
+}
+.edge b {
+  display: block;
+  font-size: 13px;
+}
+.edge p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.fd-personCard {
+  display: grid;
+  gap: 6px;
+}
+.fd-personCard blockquote {
+  margin: 8px 0 0;
+  font-size: 15px;
+}
+@media (max-width: 860px) {
+  .launchBelow {
+    grid-template-columns: 1fr;
+  }
+  .launchRow {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

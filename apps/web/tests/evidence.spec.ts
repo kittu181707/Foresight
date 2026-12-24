@@ -21,9 +21,10 @@ test("blank workspace to sourced and confirmed decision", async ({
     page.getByRole("button", { name, exact: true });
   await page.goto("/");
   await expect(
-    page.getByText("Your saved projects will appear here."),
+    page.getByRole("heading", { name: "Test the market before you launch." }),
   ).toBeVisible();
   await shot("home");
+  await page.getByText("Start from a brief, URL or file").click();
   await page
     .getByLabel("What are you deciding?")
     .fill("Should we expand " + name + "?");
@@ -81,11 +82,12 @@ test("blank workspace to sourced and confirmed decision", async ({
   page.on("dialog", (d) => d.accept());
   await button("Delete project").click();
   await expect(
-    page.getByText("Your saved projects will appear here."),
+    page.getByRole("heading", { name: "Test the market before you launch." }),
   ).toBeVisible();
 });
 test("blocked public source falls back to a user file", async ({ page }) => {
   await page.goto("/");
+  await page.getByText("Start from a brief, URL or file").click();
   await page
     .getByLabel("What are you deciding?")
     .fill("Evaluate " + randomUUID());
@@ -116,7 +118,7 @@ test("blocked public source falls back to a user file", async ({ page }) => {
   page.on("dialog", (d) => d.accept());
   await click("Delete project");
   await expect(
-    page.getByText("Your saved projects will appear here."),
+    page.getByRole("heading", { name: "Test the market before you launch." }),
   ).toBeVisible();
 });
 
@@ -124,6 +126,7 @@ test("price comparison with two persistent versions", async ({
   page,
 }, info) => {
   await page.goto("/");
+  await page.getByText("Start from a brief, URL or file").click();
   await page
     .getByLabel("What are you deciding?")
     .fill("Evaluate " + randomUUID());
@@ -184,6 +187,6 @@ test("price comparison with two persistent versions", async ({
   page.on("dialog", (d) => d.accept());
   await click("Delete project");
   await expect(
-    page.getByText("Your saved projects will appear here."),
+    page.getByRole("heading", { name: "Test the market before you launch." }),
   ).toBeVisible();
 });

@@ -121,7 +121,7 @@ function Home({
   busy: boolean;
 }) {
   const [company, setCompany] = useState(""),
-    [web, ground] = useState(false);
+    [web, ground] = useState(true);
   const [question, setQ] = useState(""),
     [objective, setO] = useState("");
   const [auto, automaticMode] = useState(false),
@@ -132,10 +132,11 @@ function Home({
   const [draft, keep] = useState<Project>();
   const [priced, setPriced] = useState(false);
   const quick = auto && !!company.trim();
-  function submit(event: FormEvent) {
+  function submit(event: FormEvent, sourced = false) {
     event.preventDefault();
+    const runNow = !sourced && quick;
     let pricing: Launch["pricing"];
-    if (quick && priced && behavior === "purchase") {
+    if (runNow && priced && behavior === "purchase") {
       const data = new FormData(event.currentTarget as HTMLFormElement);
       const field = (key: string) => String(data.get(key) ?? "").trim();
       pricing = {
@@ -157,15 +158,15 @@ function Home({
         ],
       };
     }
-    if (question.trim() && (quick || objective.trim()))
+    if (question.trim() && (runNow || objective.trim()))
       create(
         question.trim(),
-        quick ? behavior + " intent vs current offer" : objective.trim(),
+        runNow ? behavior + " intent vs current offer" : objective.trim(),
         company.trim(),
         web,
         { country, url: url.trim() },
-        quick ? { count, behavior, pricing } : undefined,
-        draft,
+        runNow ? { count, behavior, pricing } : undefined,
+        sourced ? undefined : draft,
       );
   }
   const [search, setSearch] = useState("");
@@ -179,404 +180,405 @@ function Home({
         text.toLocaleLowerCase().includes(needle),
       ),
   );
+  const research = draft?.sources.at(-1)?.research;
   return (
-    <div className="library">
-      <section className="directory">
-        <div className="libraryTitle">
-          <h1>Your projects</h1>
-          <span className="count">{list.length}</span>
-        </div>
-        {list.length > 0 ? (
-          <>
-            <div className="filters">
+    <div className="launch">
+      <section className="launchHero">
+        <small>Foresight</small>
+        <h1>Test the market before you launch.</h1>
+        <p>
+          Enter a company, inspect the public profile, then simulate how a
+          target audience would react to your decision. Simulated choices stay
+          separate from surveys and real outcomes.
+        </p>
+        <form
+          className="launchCard"
+          onSubmit={(event) => {
+            if (draft && question.trim()) submit(event);
+            else event.preventDefault();
+          }}
+        >
+          {!draft ? (
+            <>
               <label>
-                <Search aria-hidden />
+                Enter your company name
                 <input
-                  type="search"
-                  aria-label="Search projects"
-                  placeholder="Search questions or objectives"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  disabled={busy}
+                  value={company}
+                  maxLength={400}
+                  onChange={(e) => setCompany(e.target.value)}
+                  placeholder="e.g. Apple, Spotify, a product page name"
+                  autoComplete="off"
                 />
               </label>
-              <select
-                aria-label="Project status"
-                value={status}
-                onChange={(e) => setStatus(e.target.value)}
-              >
-                <option value="all">All statuses</option>
-                <option value="draft">Draft</option>
-                <option value="confirmed">Confirmed</option>
-              </select>
-            </div>
-            <div className="directoryRows">
-              {results.map((row) => (
+              <details className="researchBox">
+                <summary>Market and evidence sources</summary>
+                <label>
+                  Market country · optional
+                  <input
+                    disabled={busy}
+                    value={country}
+                    maxLength={2}
+                    pattern="[A-Z]{2}"
+                    onChange={(e) =>
+                      region(
+                        e.target.value.toUpperCase().replace(/[^A-Z]/g, ""),
+                      )
+                    }
+                    placeholder="Two-letter country code"
+                  />
+                </label>
+                <label>
+                  Official product or pricing page · optional
+                  <input
+                    type="url"
+                    disabled={busy}
+                    value={url}
+                    onChange={(e) => link(e.target.value)}
+                    placeholder="https://"
+                  />
+                </label>
+              </details>
+              <div className="launchChecks">
+                <label>
+                  <input
+                    type="checkbox"
+                    disabled={busy}
+                    checked={web}
+                    onChange={(e) => ground(e.target.checked)}
+                  />
+                  Include live web search
+                </label>
+              </div>
+              <div className="launchRow" style={{ marginTop: 16 }}>
                 <button
-                  key={row.id}
-                  disabled={busy}
-                  className="project"
-                  onClick={() => open(row.id)}
+                  type="button"
+                  className="primary"
+                  disabled={
+                    busy ||
+                    !company.trim() ||
+                    country.length === 1 ||
+                    (!!url.trim() && !/^https?:\/\//i.test(url.trim()))
+                  }
+                  onClick={() =>
+                    create(
+                      company.trim(),
+                      ("Research " + company.trim()).slice(0, 400),
+                      company.trim(),
+                      web,
+                      { country, url: url.trim() },
+                      undefined,
+                      undefined,
+                      (p) => {
+                        keep(p);
+                        automaticMode(true);
+                      },
+                    )
+                  }
                 >
-                  <Files aria-hidden />
-                  <div>
-                    <strong>{row.question}</strong>
-                    <span>{row.objective}</span>
-                    <time dateTime={row.updated}>{date(row.updated)}</time>
-                  </div>
-                  <span className={row.confirmed ? "tag ok" : "tag"}>
-                    {row.confirmed ? "Confirmed" : "Draft"}
-                  </span>
-                  <ChevronRight aria-hidden />
+                  Build profile
                 </button>
-              ))}
-              {!results.length && (
-                <div className="empty">
-                  No matching projects.
-                  <button
-                    onClick={() => {
-                      setSearch("");
-                      setStatus("all");
-                    }}
-                  >
-                    Clear filters
-                  </button>
+              </div>
+              <p className="launchHint">
+                Foresight pulls public company context, audience clues and
+                cited sources before any simulation starts.
+              </p>
+            </>
+          ) : (
+            <>
+              <div className="between">
+                <div>
+                  <b>Profile ready · {company}</b>
+                  <p className="launchHint">
+                    Review the saved research, then describe the decision.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    keep(undefined);
+                    setCompany("");
+                    region("");
+                    link("");
+                    automaticMode(false);
+                    ground(true);
+                    setQ("");
+                  }}
+                >
+                  Use another company
+                </button>
+              </div>
+              {research && (
+                <div className="launchProfile">
+                  <div className="launchPills">
+                    {research.industry?.sector && (
+                      <span>{research.industry.sector}</span>
+                    )}
+                    {research.segments.map((segment) => (
+                      <span key={segment.name}>
+                        {segment.name} · {segment.weight}%
+                      </span>
+                    ))}
+                    {research.benchmarks?.nps != null && (
+                      <span>Reported NPS {research.benchmarks.nps}</span>
+                    )}
+                  </div>
+                  <details className="researchBox">
+                    <summary>Review company intelligence and audience</summary>
+                    <Findings data={research} />
+                  </details>
                 </div>
               )}
-            </div>
-          </>
-        ) : (
-          <div className="firstProject">
-            <svg viewBox="0 0 220 126" fill="none" aria-hidden>
-              <path
-                d="M12 101h194M30 112h160M30 30h160M12 42h194"
-                stroke="#dfe5ef"
-                strokeDasharray="2 4"
-              />
-              <g stroke="#8295b9" strokeLinejoin="round">
-                <path fill="#edf2fb" d="M41 94V27h50l8 9h77v58z" />
-                <path fill="white" d="M58 84l-7-61L146 12l8 61z" />
-                <path fill="white" d="M70 86l7-66 91 9-7 66z" />
-                <path d="M88 34l41 4m-42 4 63 6m-64 2 47 5" />
-              </g>
-              <path
-                d="M41 99l12-40h51l10-8h77l-13 48z"
-                fill="#dce8ff"
-                stroke="#305ad7"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M63 86l14-14 9 8 16-16m-9 0h9v9"
-                stroke="#305ad7"
-                strokeWidth="2"
-              />
-            </svg>
-            <h2>Your saved projects will appear here.</h2>
-            <p>
-              Start a project to compare offers, check your assumptions and
-              collect customer feedback.
-            </p>
-          </div>
-        )}
-      </section>
-      <form className="new card" onSubmit={submit} id="new">
-        <h2>
-          <SquarePen aria-hidden /> New project
-        </h2>
-        <label>
-          Company or product to research (optional)
-          <input
-            disabled={busy || !!draft}
-            value={company}
-            maxLength={400}
-            onChange={(e) => setCompany(e.target.value)}
-            placeholder="Public company or product name"
-          />
-        </label>
-        {company.trim() && (
-          <>
-            <p className="hint">
-              Creating the project sends this name to Google News, Wikipedia and
-              eligible SEC lookups and public excerpts to the configured AI
-              provider for company and audience analysis.
-            </p>
-            <details className="researchBox">
-              <summary>Market and evidence sources</summary>
               <label>
-                Market country · optional
-                <input
-                  disabled={busy || !!draft}
-                  value={country}
-                  maxLength={2}
-                  pattern="[A-Z]{2}"
-                  onChange={(e) =>
-                    region(e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))
-                  }
-                  placeholder="Two-letter country code"
-                />
-              </label>
-              <label>
-                Official product or pricing page · optional
-                <input
-                  type="url"
-                  disabled={busy || !!draft}
-                  value={url}
-                  onChange={(e) => link(e.target.value)}
-                  placeholder="https://"
-                />
-              </label>
-              <p className="hint">
-                The public page is read for evidence. Selecting a country adds
-                World Bank context. Country statistics describe the market
-                population.
-              </p>
-            </details>
-            <p className="hint">
-              {draft
-                ? "The saved profile will be reused."
-                : "Build a profile to inspect sources before choosing a scenario."}
-            </p>
-            <div className="sourceChecks">
-              <label>
-                <input
-                  type="checkbox"
-                  disabled={busy || !!draft}
-                  checked={web}
-                  onChange={(e) => ground(e.target.checked)}
-                />{" "}
-                Include OpenRouter web search
-              </label>
-            </div>
-            {draft ? (
-              <>
-                <div className="between">
-                  <b>Profile saved</b>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => {
-                      keep(undefined);
-                      setCompany("");
-                      region("");
-                      link("");
-                      automaticMode(false);
-                      ground(false);
-                    }}
-                  >
-                    Use another company
-                  </button>
-                </div>
-                <details className="researchBox">
-                  <summary>Review company intelligence and audience</summary>
-                  {draft.sources.at(-1)?.research && (
-                    <Findings data={draft.sources.at(-1)!.research!} />
-                  )}
-                </details>
-              </>
-            ) : (
-              <button
-                type="button"
-                className="secondary"
-                disabled={
-                  busy ||
-                  country.length === 1 ||
-                  (!!url.trim() && !/^https?:\/\//i.test(url.trim()))
-                }
-                onClick={() =>
-                  create(
-                    company.trim(),
-                    ("Research " + company.trim()).slice(0, 400),
-                    company.trim(),
-                    web,
-                    { country, url: url.trim() },
-                    undefined,
-                    undefined,
-                    (p) => {
-                      keep(p);
-                      automaticMode(true);
-                    },
-                  )
-                }
-              >
-                Build company profile first
-              </button>
-            )}
-          </>
-        )}
-        <label>
-          What are you deciding?
-          <input
-            required
-            maxLength={400}
-            placeholder="Describe the choice you’re weighing"
-            value={question}
-            onChange={(e) => setQ(e.target.value)}
-          />
-        </label>
-        {company.trim() && (
-          <div className="sourceChecks">
-            <label>
-              <input
-                type="checkbox"
-                checked={auto}
-                onChange={(e) => automaticMode(e.target.checked)}
-              />{" "}
-              Run through to a decision playbook
-            </label>
-          </div>
-        )}
-        {quick ? (
-          <>
-            <div className="marketFields">
-              <label>
-                Customers
-                <input
-                  type="number"
-                  min={2}
-                  max={100}
+                Describe the decision to simulate
+                <textarea
                   required
-                  value={count || ""}
-                  onChange={(e) => number(Number(e.target.value))}
+                  maxLength={400}
+                  placeholder="e.g. Launch a foldable phone at USD 1899 this September"
+                  value={question}
+                  onChange={(e) => setQ(e.target.value)}
                 />
               </label>
-              <label>
-                Measure
-                <select value={behavior} onChange={(e) => goal(e.target.value)}>
-                  {[
-                    "purchase",
-                    "adoption",
-                    "retention",
-                    "referral",
-                    "reactivation",
-                  ].map((x) => (
-                    <option key={x}>{x}</option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            {behavior === "purchase" && (
-              <>
-                <div className="sourceChecks">
+              <div className="launchRow">
+                <label>
+                  Personas
+                  <input
+                    type="number"
+                    min={2}
+                    max={100}
+                    required
+                    value={count || ""}
+                    onChange={(e) => number(Number(e.target.value))}
+                  />
+                </label>
+                <label>
+                  Measure
+                  <select
+                    value={behavior}
+                    onChange={(e) => goal(e.target.value)}
+                  >
+                    {[
+                      "purchase",
+                      "adoption",
+                      "retention",
+                      "referral",
+                      "reactivation",
+                    ].map((x) => (
+                      <option key={x}>{x}</option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  className="primary"
+                  disabled={busy || !question.trim()}
+                >
+                  Run simulation
+                </button>
+              </div>
+              {behavior === "purchase" && (
+                <div className="launchChecks">
                   <label>
                     <input
                       type="checkbox"
                       checked={priced}
                       onChange={(e) => setPriced(e.target.checked)}
-                    />{" "}
-                    Optimize price against costs and capacity
+                    />
+                    Also check price against costs and capacity
                   </label>
                 </div>
-                {priced && (
-                  <fieldset className="researchBox">
-                    <legend>Offer economics</legend>
-                    <p className="hint">
-                      Use the same period for both offers. Enter prices here and
-                      keep the decision text free of prices. Costs and capacity
-                      stay out of customer prompts.
-                    </p>
-                    <div className="marketFields">
+              )}
+              {priced && behavior === "purchase" && (
+                <fieldset className="researchBox">
+                  <legend>Offer economics</legend>
+                  <div className="marketFields">
+                    <label>
+                      Currency code
+                      <input
+                        name="currency"
+                        required
+                        pattern="[a-zA-Z]{3}"
+                        maxLength={3}
+                      />
+                    </label>
+                    <label>
+                      Current units sold
+                      <input
+                        name="units"
+                        type="number"
+                        required
+                        min={1}
+                        max={100000}
+                      />
+                    </label>
+                  </div>
+                  {["current", "new"].map((prefix) => (
+                    <div className="marketFields" key={prefix}>
                       <label>
-                        Currency code
+                        {prefix === "current" ? "Current" : "Proposed"} price
                         <input
-                          name="currency"
                           required
-                          pattern="[a-zA-Z]{3}"
-                          maxLength={3}
+                          name={prefix + "Price"}
+                          type="number"
+                          step="0.01"
+                          min="0.01"
+                          max="99999999.99"
                         />
                       </label>
                       <label>
-                        Current units sold
+                        Unit cost
                         <input
-                          name="units"
-                          type="number"
                           required
+                          name={prefix + "Cost"}
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          max="99999999.99"
+                        />
+                      </label>
+                      <label>
+                        Capacity in units
+                        <input
+                          required
+                          name={prefix + "Capacity"}
+                          type="number"
                           min={1}
                           max={100000}
                         />
                       </label>
                     </div>
-                    {["current", "new"].map((prefix) => (
-                      <div className="marketFields" key={prefix}>
-                        <label>
-                          {prefix === "current" ? "Current" : "Proposed"} price
-                          <input
-                            required
-                            name={prefix + "Price"}
-                            type="number"
-                            step="0.01"
-                            min="0.01"
-                            max="99999999.99"
-                          />
-                        </label>
-                        <label>
-                          Unit cost
-                          <input
-                            required
-                            name={prefix + "Cost"}
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            max="99999999.99"
-                          />
-                        </label>
-                        <label>
-                          Capacity in units
-                          <input
-                            required
-                            name={prefix + "Capacity"}
-                            type="number"
-                            min={1}
-                            max={100000}
-                          />
-                        </label>
-                      </div>
-                    ))}
-                  </fieldset>
+                  ))}
+                </fieldset>
+              )}
+              <p className="launchMeta">
+                <span>{count} profiles</span>
+                <span>Two matched trials</span>
+                <span>{5 * count} simulation steps</span>
+                <span>Playbook after the run</span>
+              </p>
+            </>
+          )}
+        </form>
+      </section>
+      <div className="launchBelow">
+        <section className="launchProjects">
+          <div className="libraryTitle">
+            <h2>Saved studies</h2>
+            <span className="count">{list.length}</span>
+          </div>
+          {list.length > 0 ? (
+            <>
+              <div className="filters">
+                <label>
+                  <Search aria-hidden />
+                  <input
+                    type="search"
+                    aria-label="Search projects"
+                    placeholder="Search questions or objectives"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </label>
+                <select
+                  aria-label="Project status"
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value)}
+                >
+                  <option value="all">All statuses</option>
+                  <option value="draft">Draft</option>
+                  <option value="confirmed">Confirmed</option>
+                </select>
+              </div>
+              <div className="directoryRows">
+                {results.map((row) => (
+                  <button
+                    key={row.id}
+                    disabled={busy}
+                    className="project"
+                    onClick={() => open(row.id)}
+                  >
+                    <Files aria-hidden />
+                    <div>
+                      <strong>{row.question}</strong>
+                      <span>{row.objective}</span>
+                      <time dateTime={row.updated}>{date(row.updated)}</time>
+                    </div>
+                    <span className={row.confirmed ? "tag ok" : "tag"}>
+                      {row.confirmed ? "Confirmed" : "Draft"}
+                    </span>
+                    <ChevronRight aria-hidden />
+                  </button>
+                ))}
+                {!results.length && (
+                  <div className="empty">
+                    No matching projects.
+                    <button
+                      onClick={() => {
+                        setSearch("");
+                        setStatus("all");
+                      }}
+                    >
+                      Clear filters
+                    </button>
+                  </div>
                 )}
-              </>
-            )}
+              </div>
+            </>
+          ) : (
             <p className="hint">
-              Use the sourced product description as the baseline and the
-              proposed audience weights as assumptions. Purchase and retention
-              studies sample available company customer shares independently of
-              those groups. Review the saved evidence before acting. The model
-              receives the scenario, public evidence and simulated responses.
-              Two matched trials · {5 * count} simulation steps. The provider
-              may batch profiles and check simulated behavior descriptions for
-              duplicates. Additional research, embedding, diagnosis and advisor
-              calls.
+              Completed company studies will appear here in this browser
+              workspace.
             </p>
-          </>
-        ) : (
-          <label>
-            What does success look like?
-            <input
-              required
-              maxLength={400}
-              placeholder="Describe a measurable outcome"
-              value={objective}
-              onChange={(e) => setO(e.target.value)}
-            />
-          </label>
-        )}
-        <div className="createAction">
-          <span>
-            {quick
-              ? "Stops if evidence is missing."
-              : "Next you’ll review the offer and its sources."}
-          </span>
-          <button
-            className="primary"
-            disabled={busy || !question.trim() || (!quick && !objective.trim())}
-          >
-            {quick
-              ? draft
-                ? "Run simulation"
-                : "Research and run"
-              : "Create project"}{" "}
-            <ArrowRight />
-          </button>
-        </div>
-      </form>
+          )}
+        </section>
+        <details className="launchAdvanced">
+          <summary>Start from a brief, URL or file</summary>
+          <form className="new" onSubmit={(event) => submit(event, true)} id="new">
+            <h2>
+              <SquarePen aria-hidden /> Sourced decision
+            </h2>
+            <label>
+              Company or product to research (optional)
+              <input
+                disabled={busy || !!draft}
+                value={company}
+                maxLength={400}
+                onChange={(e) => setCompany(e.target.value)}
+                placeholder="Public company or product name"
+              />
+            </label>
+            <label>
+              What are you deciding?
+              <input
+                required
+                maxLength={400}
+                placeholder="Describe the choice you’re weighing"
+                value={question}
+                onChange={(e) => setQ(e.target.value)}
+              />
+            </label>
+            <label>
+              What does success look like?
+              <input
+                required
+                maxLength={400}
+                placeholder="Describe a measurable outcome"
+                value={objective}
+                onChange={(e) => setO(e.target.value)}
+              />
+            </label>
+            <div className="createAction">
+              <span>Next you’ll review the offer and its sources.</span>
+              <button
+                className="primary"
+                disabled={busy || !question.trim() || !objective.trim()}
+              >
+                Create project <ArrowRight />
+              </button>
+            </div>
+          </form>
+        </details>
+      </div>
     </div>
   );
 }
