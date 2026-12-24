@@ -6,12 +6,13 @@ from typing import Annotated
 from pydantic import Field, StringConstraints
 from .comparison import Strict
 
+MAX_GROUPS = 12
 Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=400)]
 Amount = Annotated[float, Field(ge=0, le=1e15, allow_inf_nan=False)]
 
 
 class Band(Strict):
-    group: int = Field(strict=True, ge=0, lt=4)
+    group: int = Field(strict=True, ge=0, lt=MAX_GROUPS)
     count: int = Field(strict=True, ge=1, le=10**9)
     age_band: str = Field(max_length=30)
     income: Amount | None

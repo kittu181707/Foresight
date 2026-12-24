@@ -14,7 +14,7 @@ import type { Run, Advice } from "./market";
 import { Download, Printer, ScanSearch } from "lucide-react";
 
 const labels = {
-  incomeCorrelation: "Income × sentiment (r)",
+  incomeCorrelation: "Income Ã— sentiment (r)",
   revenueSentiment: "Revenue-weighted sentiment",
   sentimentMean: "Mean sentiment",
   polarization: "Sentiment spread (SD)",
@@ -24,6 +24,7 @@ const labels = {
   loyaltyParadox: "Existing · unhappy but staying",
   positive: "Positive",
   neutral: "Neutral",
+  mixed: "Mixed",
   negative: "Negative",
   recommendation: "Simulated NPS",
   ratingResponses: "Ratings",
@@ -52,6 +53,8 @@ type Metric = { offer: string; feasibility: string } & Record<
 >;
 type Clusters = { model: string; groups: { keys: string[]; quote: string }[] };
 type Props = {
+  iterate: () => void;
+  busy: boolean;
   run: Run;
   path: string;
   history: Pick<Run, "id" | "created" | "state" | "behavior" | "competitor">[];
@@ -596,7 +599,16 @@ export default function Observatory(props: Props) {
   }
   const brief = advice && (
     <article className="researchBox">
-      <h3>Decision playbook</h3>
+      <h3>
+        {advice.recommendation || "Decision playbook"}
+        {advice.recommendation === "Proceed" && " to a real-world test"}
+      </h3>
+      <p>
+        {run.analysis.verdict}{" "}
+        {run.analysis.winner !== null &&
+          "Leading option · " +
+            run.data.snapshot.rows[run.analysis.winner].name}
+      </p>
       <small>
         {advice.model} · {date(advice.created)}
       </small>
@@ -604,11 +616,34 @@ export default function Observatory(props: Props) {
       <p>
         <b>Counterargument</b> · {advice.counterargument}
       </p>
+      {!!advice.segment_tradeoffs?.length && (
+        <section>
+          <h4>Contribution by segment</h4>
+          <p>
+            Highest simulated contribution per 100 people among offers meeting
+            the contribution threshold within capacity. Assumes one sale per
+            positive choice. Excludes fixed costs and shared capacity across
+            groups.
+          </p>
+          {advice.segment_tradeoffs.map((x) => (
+            <p key={x.group}>
+              <b>{run.data.design.groups[x.group].name}</b> · {x.offer} ·{" "}
+              {x.currency} {x.contribution_per_100}
+            </p>
+          ))}
+        </section>
+      )}
       {advice.actions.map((a) => (
         <p key={a.group}>
           <b>{run.data.design.groups[a.group].name}</b> · {a.action}
           <br />
           Risk · {a.risk}
+          {a.economics && (
+            <>
+              <br />
+              Economics · {a.economics}
+            </>
+          )}
         </p>
       ))}
       <p>
@@ -617,6 +652,31 @@ export default function Observatory(props: Props) {
       <p>
         <b>Stopping rule</b> · {advice.stop_rule}
       </p>
+      {advice.recommendation === "Pivot" && advice.revision_terms && (
+        <section>
+          <h4>Revised proposal</h4>
+          <blockquote>{advice.revision_terms}</blockquote>
+          <p>
+            Keep this audience, the baseline and every other offer fixed.
+            Re-evaluate {run.data.snapshot.rows[run.analysis.winner || 1].name}{" "}
+            only.{" "}
+            {run.data.snapshot.version > 0 && "Price and cost remain fixed."}
+          </p>
+          <p className="hint">
+            {run.analysis.profiles * run.data.design.repeats} new decisions plus
+            embeddings and a new playbook. The provider receives profiles,
+            revised terms, reactions and research. Charges may apply. A saved
+            revision will reopen without another charge.
+          </p>
+          <button
+            className="primary"
+            disabled={props.busy}
+            onClick={props.iterate}
+          >
+            Run revised proposal
+          </button>
+        </section>
+      )}
       {advice.references.map((s) => (
         <p key={s.id}>
           <a href={s.url} target="_blank" rel="noreferrer">
@@ -680,6 +740,21 @@ export default function Observatory(props: Props) {
   ].join("\n");
   return (
     <section className="observatory">
+      {run.state === "complete" &&
+        (brief || (
+          <div className="researchBox">
+            <p>
+              Send the objective, offer details, simulated results, audience
+              assumptions and public excerpts to the analysis model. One model
+              call, saved with this run. Charges may apply.
+            </p>
+            <button className="secondary" disabled={pending} onClick={advise}>
+              {pending ? "Preparing playbook…" : "Generate decision playbook"}
+            </button>
+            {warning && <p role="alert">{warning}</p>}
+          </div>
+        ))}
+
       <div className="between">
         <h2>Market analysis · {run.data.design.behavior ?? "purchase"}</h2>
         <Executive
@@ -786,14 +861,18 @@ export default function Observatory(props: Props) {
               "Playbook",
               advice
                 ? [
+                    advice.recommendation || "",
                     advice.diagnosis,
+                    advice.revision_terms || "",
                     ...advice.actions.map(
                       (x) =>
                         run.data.design.groups[x.group].name +
                         " · " +
                         x.action +
                         " · Risk · " +
-                        x.risk,
+                        x.risk +
+                        " · " +
+                        (x.economics || ""),
                     ),
                     advice.counterargument,
                     advice.next_test,
@@ -897,20 +976,6 @@ export default function Observatory(props: Props) {
           />
         )}
       </Context.Provider>
-      {run.state === "complete" &&
-        (brief || (
-          <div className="researchBox">
-            <p>
-              Send the objective, offer details, simulated results, audience
-              assumptions and public excerpts to the analysis model. One model
-              call, saved with this run. Charges may apply.
-            </p>
-            <button className="secondary" disabled={pending} onClick={advise}>
-              {pending ? "Preparing playbook…" : "Generate decision playbook"}
-            </button>
-            {warning && <p role="alert">{warning}</p>}
-          </div>
-        ))}
       <div className="printedMarket">
         {brief}
         <h1>Foresight · Simulated market</h1>

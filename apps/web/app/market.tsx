@@ -8,6 +8,7 @@ import {
 import Concept from "./concept";
 import { Allocation } from "./research";
 import Observatory from "./observatory";
+import Dashboard from "./dashboard";
 import Lab from "./lab";
 import Reality from "./reality";
 import { useEffect, useState, useRef } from "react";
@@ -56,21 +57,45 @@ type Summary = {
 export type Advice = {
   model: string;
   created: string;
+  segment_tradeoffs?: {
+    group: number;
+    offer: string;
+    currency: string;
+    contribution_per_100: string;
+  }[];
+  recommendation?: string;
+  revision_terms?: string | null;
   diagnosis: string;
   counterargument: string;
   next_test: string;
   stop_rule: string;
   references: { id: number; url: string }[];
-  actions: { group: number; action: string; risk: string }[];
+  actions: {
+    group: number;
+    action: string;
+    risk: string;
+    economics?: string | null;
+  }[];
 };
 export type Run = Summary & {
   revision: number;
   analysis: Analysis;
   data: {
+    previous?: {
+      choices: Record<string, string>;
+      id: string;
+      iteration: number;
+      terms: string;
+      arm: number;
+      shares: number[];
+      offer: string;
+    };
+    stage?: string;
     advice?: Advice;
     snapshot: Snapshot;
     model: { remote?: string; name: string; digest: string; prompt: string };
     design: Audience & {
+      automate?: boolean;
       behavior?: string;
       levers?: Record<string, string>;
       revision: number;
@@ -684,7 +709,7 @@ export default function Market({ project: p }: { project: Project }) {
             })}
             <div className="between">
               <button
-                disabled={groups.length >= 4}
+                disabled={groups.length >= 12}
                 onClick={() => edit([...groups, blank()])}
               >
                 <Plus /> Add group
@@ -753,56 +778,64 @@ export default function Market({ project: p }: { project: Project }) {
                   {d.model.name} · {d.design.repeats} trial(s)
                 </span>
               </div>
-              <p>{d.design.public_offer}</p>
-              <AudienceSummary design={d.design} />
-              {current.rows.map((row, i) => (
-                <p key={i}>
-                  <b>{row.name}</b> · {current.inputs.currency}{" "}
-                  {offers(current)[i].price} · {offers(current)[i].terms}{" "}
-                  {row.changes.join(", ") || "Reference"} ·{" "}
-                  {run.analysis.feasibility[i]}
-                </p>
-              ))}
-              <p>
-                Primary outcome · Weighted {d.design.behavior ?? "purchase"}{" "}
-                intent · Constraint {d.design.constraint}
-              </p>
-              {d.design.groups.map((g, i) => (
-                <p key={i}>
-                  {g.name} · {g.size} profiles · {g.weight}% assumed · {g.brief}
-                </p>
-              ))}
-              <details>
-                <summary>Frozen inputs and model</summary>
-                <p>
-                  Confirmed offer · {current.offer} · {date(current.confirmed)}
-                </p>
-                <p>Objective · {current.objective}</p>
-                <p>
-                  {d.model.digest} · {d.model.prompt} · Random seed {d.seed}
-                </p>
-                {d.audience_sources?.map((s) => (
-                  <details key={s.id}>
-                    <summary>
-                      Available research · {s.query} · {date(s.captured)}
-                    </summary>
-                    {s.sources.map((x) => (
-                      <p key={x.id}>
-                        <a href={x.url} rel="noreferrer" target="_blank">
-                          [{x.id}] {x.url}
-                        </a>
-                      </p>
-                    ))}
-                  </details>
-                ))}
-                {Object.entries(d.facts).map(([k, v]) => (
-                  <p key={k}>
-                    {k} · {v.value} ·{" "}
-                    {v.source
-                      ? "Source " + v.source + " / " + v.part
-                      : "User input"}
+              <details open={run.state === "ready"}>
+                <summary>
+                  Experiment design · {run.analysis.profiles} customers in{" "}
+                  {d.design.groups.length} groups
+                </summary>
+                <p>{d.design.public_offer}</p>
+                <AudienceSummary design={d.design} />
+                {current.rows.map((row, i) => (
+                  <p key={i}>
+                    <b>{row.name}</b> · {current.inputs.currency}{" "}
+                    {offers(current)[i].price} · {offers(current)[i].terms}{" "}
+                    {row.changes.join(", ") || "Reference"} ·{" "}
+                    {run.analysis.feasibility[i]}
                   </p>
                 ))}
+                <p>
+                  Primary outcome · Weighted {d.design.behavior ?? "purchase"}{" "}
+                  intent · Constraint {d.design.constraint}
+                </p>
+                {d.design.groups.map((g, i) => (
+                  <p key={i}>
+                    {g.name} · {g.size} profiles · {g.weight}% assumed ·{" "}
+                    {g.brief}
+                  </p>
+                ))}
+                <details>
+                  <summary>Frozen inputs and model</summary>
+                  <p>
+                    Confirmed offer · {current.offer} ·{" "}
+                    {date(current.confirmed)}
+                  </p>
+                  <p>Objective · {current.objective}</p>
+                  <p>
+                    {d.model.digest} · {d.model.prompt} · Random seed {d.seed}
+                  </p>
+                  {d.audience_sources?.map((s) => (
+                    <details key={s.id}>
+                      <summary>
+                        Available research · {s.query} · {date(s.captured)}
+                      </summary>
+                      {s.sources.map((x) => (
+                        <p key={x.id}>
+                          <a href={x.url} rel="noreferrer" target="_blank">
+                            [{x.id}] {x.url}
+                          </a>
+                        </p>
+                      ))}
+                    </details>
+                  ))}
+                  {Object.entries(d.facts).map(([k, v]) => (
+                    <p key={k}>
+                      {k} · {v.value} ·{" "}
+                      {v.source
+                        ? "Source " + v.source + " / " + v.part
+                        : "User input"}
+                    </p>
+                  ))}
+                </details>
               </details>
             </div>
             {run.state === "ready" && (
@@ -816,14 +849,85 @@ export default function Market({ project: p }: { project: Project }) {
                   {d.model.remote
                     ? "External provider " + d.model.remote + " receives"
                     : "Local Ollama receives"}{" "}
-                  the audience brief and currency, then one profile and assigned
-                  terms and price per decision.{" "}
+                  the audience brief, public company excerpts, currency and
+                  optional aggregate income, then one profile and assigned terms
+                  and price per decision.{" "}
                   {d.model.remote
                     ? "Charges may apply. No automatic retries."
                     : "Up to one retry per step."}{" "}
                   Maximum {d.limit} calls.
                 </p>
               </>
+            )}
+            {d.previous && (
+              <article className="researchBox">
+                <h3>
+                  Revision {d.previous.iteration} · {d.previous.offer}
+                </h3>
+                <p>Earlier terms · {d.previous.terms}</p>
+                <p>
+                  Revised terms ·{" "}
+                  {current.inputs.variants[d.previous.arm - 1].terms}
+                </p>
+                {run.analysis.rounds.map((trial, i) => {
+                  const prev = d.previous!;
+                  const next = trial.shares?.[prev.arm];
+                  return (
+                    <p key={i}>
+                      Trial {i + 1} · {prev.shares[i]}% →{" "}
+                      {next == null
+                        ? "Pending"
+                        : next +
+                          "% (" +
+                          (next - prev.shares[i]).toFixed(2) +
+                          " pp)"}
+                    </p>
+                  );
+                })}
+                <details>
+                  <summary>Whose choice changed?</summary>
+                  {Object.entries(d.previous.choices)
+                    .filter(([key, choice]) => {
+                      const response = d.records[key + "." + d.previous!.arm];
+                      return response && response.choice !== choice;
+                    })
+                    .map(([key, choice]) => {
+                      const [group, person, trial] = key.split(".").map(Number),
+                        response = d.records[key + "." + d.previous!.arm];
+                      return (
+                        <p key={key}>
+                          <b>
+                            {d.design.groups[group].name} · Profile {person + 1}{" "}
+                            · Trial {trial + 1}
+                          </b>{" "}
+                          · {choice} → {response.choice}
+                          <br />
+                          {response.reason}
+                        </p>
+                      );
+                    })}
+                  {run.state === "complete" &&
+                    Object.entries(d.previous.choices).every(
+                      ([key, choice]) =>
+                        d.records[key + "." + d.previous!.arm]?.choice ===
+                        choice,
+                    ) && <p>No choices changed.</p>}
+                </details>
+                <button onClick={() => open(path + "/" + d.previous!.id)}>
+                  View preceding run
+                </button>
+              </article>
+            )}
+            {live && (
+              <strong role="status">
+                {d.stage === "themes"
+                  ? "Clustering reactions"
+                  : d.stage === "playbook"
+                    ? "Preparing decision playbook"
+                    : Object.keys(d.records).length < run.analysis.profiles
+                      ? "Building customer profiles"
+                      : "Evaluating offers in matched trials"}
+              </strong>
             )}
             <progress value={Object.keys(d.records).length} max={d.steps} />
             <p aria-live="polite">
@@ -875,12 +979,19 @@ export default function Market({ project: p }: { project: Project }) {
             {run.state !== "ready" && (
               <>
                 {["complete", "partial"].includes(run.state) && (
-                  <Observatory
-                    key={run.id}
-                    run={run}
-                    path={path}
-                    history={history}
-                  />
+                  <Dashboard key={run.id} run={run} path={path}>
+                    <Observatory
+                      iterate={() => {
+                        void open(path + "/" + run.id + "/iterate", {});
+                        document.getElementById("market")?.scrollIntoView();
+                      }}
+                      busy={busy}
+                      key={run.id}
+                      run={run}
+                      path={path}
+                      history={history}
+                    />
+                  </Dashboard>
                 )}
                 <Results a={run.analysis} s={current} />
                 <Responses run={run} />

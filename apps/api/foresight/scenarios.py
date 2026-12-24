@@ -216,7 +216,12 @@ def transition(data, step, visible, ask):
     answer = ask(
         Decision,
         "Choose again after another exposure. Consider the previous choice and only the displayed facts. A competing offer may be selected. Peer activity never forces a choice. Respect any hard budget. Cite an existing visible field key and give one short reason.",
-        {"customer": profile, "visible": visible},
+        {
+            "customer": {
+                k: v for k, v in profile.items() if k not in ("age_band", "name", "location")
+            },
+            "visible": visible,
+        },
         seed,
     )
     if answer["evidence"] not in visible:

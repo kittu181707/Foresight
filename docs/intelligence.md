@@ -12,9 +12,9 @@ Save the comparison. In **Virtual market**, review the latest audience proposal 
 
 ## Limits and controls
 
-- Up to four groups, 100 profiles in total, seven offers including the baseline, and three trials. The market allows 1,000 steps. Steps equal profiles multiplied by one plus the product of offers and trials. The separate market lab allows 1,000 follow-up choices plus five agent roles.
+- Up to twelve groups, 100 profiles in total, seven priced offers or sixteen decision combinations including the baseline, and three trials. The market allows 1,000 steps. Steps equal profiles multiplied by one plus the product of offers and trials. The separate market lab allows 1,000 follow-up choices plus five agent roles.
 - Review the provider and maximum calls before approving. A 100-profile two-offer single-trial run requires 300 steps. Cloud workers dispatch up to ten requests concurrently by default. A profile must exist before its decisions run. Local mode runs sequentially. A larger cap makes no promise about throughput. Inference seconds measure recorded attempts, excluding queue time and database writes. An interrupted attempt may be missing timing information.
-- No live provider is called when reading saved indicators. Asking for an AI report layout contacts the selected analysis model. Selecting an individual panel uses the saved run. Semantic grouping requires an explicit button press.
+- No live provider is called when reading saved indicators. Asking for an AI report layout contacts the selected analysis model. Selecting an individual panel uses the saved run. Automatic studies cluster all reactions to the leading change or the first alternative when the baseline leads. Other offers can be clustered on request. Objection grouping is a separate manual action.
 - Previous completed records remain readable. Older runs without ratings or sentiment show unavailable metrics. An interrupted run with an earlier prompt fingerprint cannot resume under the new prompt. Start a fresh comparison for a new run.
 
 ## Server configuration
@@ -32,7 +32,7 @@ Keep secrets on the API server. Restart the API after changing environment varia
 | FORESIGHT_CHAT_URL, FORESIGHT_CHAT_MODEL, FORESIGHT_CHAT_KEY | Complete HTTPS chat completions URL, model ID and bearer key. The service must accept JSON Schema response format, temperature, seed and max_tokens. |
 | FORESIGHT_ANALYTICS_URL, FORESIGHT_ANALYTICS_KEY | Operator-controlled HTTPS aggregate CSV endpoint and bearer key. |
 
-Remote profile generation sends the behavioral brief and currency. Decision calls send an individual synthetic profile, the public offer, additional terms and price. Never include private data in these fields. Local market inference allows one retry. Remote market inference makes at most one attempt per step. The endpoint fingerprint records the URL, not a provider weight digest. A provider can change the model behind an alias and may not honor deterministic sampling.
+Remote profile generation sends the behavioral brief, industry, selected company excerpts, market country, optional rival context, currency and any assigned typical income. Decision calls send an individual synthetic profile, the public offer, additional terms and price. Never include private data in these fields. Local market inference allows one retry. Remote market inference makes at most one attempt per step. The endpoint fingerprint records the URL, not a provider weight digest. A provider can change the model behind an alias and may not honor deterministic sampling.
 
 ## Reading the report
 

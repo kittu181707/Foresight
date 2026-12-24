@@ -15,7 +15,73 @@ import {
 import { type Project, type Summary, request, date } from "./model";
 import Provider from "./provider";
 import Studio from "./studio";
+import { Findings } from "./research";
 
+type Launch = { count: number; behavior: string };
+async function automatic(
+  doc: Project,
+  launch: Launch,
+  onSaved: (p: Project) => void,
+) {
+  const research = doc.sources.at(-1)?.research;
+  const segments = research?.segments ?? [];
+  const offer = doc.facts.offer?.value;
+  if (
+    !offer ||
+    !segments.length ||
+    segments.length > launch.count ||
+    offer.trim() === doc.question.trim()
+  )
+    throw new Error(
+      "Research could not establish a distinct, sourced baseline and audience. Review the saved draft and add evidence.",
+    );
+  const groups = segments.map(({ name, brief, weight }) => ({
+    name,
+    brief,
+    weight,
+    size: 1,
+  }));
+  for (
+    let remaining = launch.count - groups.length;
+    remaining > 0;
+    remaining--
+  ) {
+    const gap = (g: (typeof groups)[number]) =>
+      (launch.count * g.weight) / 100 - g.size;
+    groups.reduce((best, g) => (gap(g) > gap(best) ? g : best)).size++;
+  }
+  const root = "/" + doc.id;
+  const saved = await request<Project>(root, "PUT", {
+    revision: doc.revision,
+    question: doc.question,
+    objective: doc.objective,
+    facts: doc.facts,
+    confirm: true,
+  });
+  onSaved(saved);
+  const preview = await request<{ id: string; revision: number }>(
+    root + "/market",
+    "POST",
+    {
+      revision: saved.revision,
+      version: 0,
+      public_offer: offer,
+      proposal: doc.question,
+      groups,
+      repeats: 2,
+      constraint: "none",
+      automate: true,
+      behavior: launch.behavior,
+      industry: research?.industry?.sector || null,
+      nonce: crypto.randomUUID().replaceAll("-", ""),
+    },
+  );
+  await request(
+    root + "/market/" + preview.id + "/approve?revision=" + preview.revision,
+    "POST",
+    {},
+  );
+}
 function Home({
   list,
   open,
@@ -24,17 +90,37 @@ function Home({
 }: {
   list: Summary[];
   open: (id: string) => void;
-  create: (q: string, o: string, company: string, web: boolean) => void;
+  create: (
+    q: string,
+    o: string,
+    company: string,
+    web: boolean,
+    launch?: Launch,
+    existing?: Project,
+    preview?: (p: Project) => void,
+  ) => void;
   busy: boolean;
 }) {
   const [company, setCompany] = useState(""),
     [web, ground] = useState(false);
   const [question, setQ] = useState(""),
     [objective, setO] = useState("");
+  const [auto, automaticMode] = useState(false),
+    [count, number] = useState(100),
+    [behavior, goal] = useState("purchase");
+  const [draft, keep] = useState<Project>();
+  const quick = auto && !!company.trim();
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (question.trim() && objective.trim())
-      create(question.trim(), objective.trim(), company.trim(), web);
+    if (question.trim() && (quick || objective.trim()))
+      create(
+        question.trim(),
+        quick ? behavior + " intent vs current offer" : objective.trim(),
+        company.trim(),
+        web,
+        quick ? { count, behavior } : undefined,
+        draft,
+      );
   }
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
@@ -153,6 +239,7 @@ function Home({
         <label>
           Company or product to research (optional)
           <input
+            disabled={busy || !!draft}
             value={company}
             maxLength={400}
             onChange={(e) => setCompany(e.target.value)}
@@ -170,12 +257,55 @@ function Home({
               <label>
                 <input
                   type="checkbox"
+                  disabled={busy || !!draft}
                   checked={web}
                   onChange={(e) => ground(e.target.checked)}
                 />{" "}
                 Include paid OpenRouter web search
               </label>
             </div>
+            {draft ? (
+              <>
+                <div className="between">
+                  <b>Profile saved</b>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => keep(undefined)}
+                  >
+                    Use another company
+                  </button>
+                </div>
+                <details className="researchBox">
+                  <summary>Review company intelligence and audience</summary>
+                  {draft.sources.at(-1)?.research && (
+                    <Findings data={draft.sources.at(-1)!.research!} />
+                  )}
+                </details>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy}
+                onClick={() =>
+                  create(
+                    company.trim(),
+                    ("Research " + company.trim()).slice(0, 400),
+                    company.trim(),
+                    web,
+                    undefined,
+                    undefined,
+                    (p) => {
+                      keep(p);
+                      automaticMode(true);
+                    },
+                  )
+                }
+              >
+                Build company profile first
+              </button>
+            )}
           </>
         )}
         <label>
@@ -188,23 +318,79 @@ function Home({
             onChange={(e) => setQ(e.target.value)}
           />
         </label>
-        <label>
-          What does success look like?
-          <input
-            required
-            maxLength={400}
-            placeholder="Describe a measurable outcome"
-            value={objective}
-            onChange={(e) => setO(e.target.value)}
-          />
-        </label>
+        {company.trim() && (
+          <div className="sourceChecks">
+            <label>
+              <input
+                type="checkbox"
+                checked={auto}
+                onChange={(e) => automaticMode(e.target.checked)}
+              />{" "}
+              Run through to a decision playbook
+            </label>
+          </div>
+        )}
+        {quick ? (
+          <>
+            <div className="marketFields">
+              <label>
+                Customers
+                <input
+                  type="number"
+                  min={2}
+                  max={100}
+                  required
+                  value={count || ""}
+                  onChange={(e) => number(Number(e.target.value))}
+                />
+              </label>
+              <label>
+                Measure
+                <select value={behavior} onChange={(e) => goal(e.target.value)}>
+                  {[
+                    "purchase",
+                    "adoption",
+                    "retention",
+                    "referral",
+                    "reactivation",
+                  ].map((x) => (
+                    <option key={x}>{x}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <p className="hint">
+              Use the sourced product description as the baseline and the
+              proposed audience weights as assumptions. Review the saved
+              evidence before acting. The model receives the scenario, public
+              evidence and simulated responses. Two matched trials · {5 * count}{" "}
+              simulation steps plus research, embeddings and advisor calls.
+              Charges may apply.
+            </p>
+          </>
+        ) : (
+          <label>
+            What does success look like?
+            <input
+              required
+              maxLength={400}
+              placeholder="Describe a measurable outcome"
+              value={objective}
+              onChange={(e) => setO(e.target.value)}
+            />
+          </label>
+        )}
         <div className="createAction">
-          <span>Next you’ll review the offer and its sources.</span>
+          <span>
+            {quick
+              ? "Stops if evidence is missing."
+              : "Next you’ll review the offer and its sources."}
+          </span>
           <button
             className="primary"
-            disabled={busy || !question.trim() || !objective.trim()}
+            disabled={busy || !question.trim() || (!quick && !objective.trim())}
           >
-            Create project <ArrowRight />
+            {quick ? "Research and run" : "Create project"} <ArrowRight />
           </button>
         </div>
       </form>
@@ -365,32 +551,67 @@ export default function Page() {
               list={list}
               busy={!!busy}
               open={open}
-              create={(question, objective, company, web) =>
+              create={(
+                question,
+                objective,
+                company,
+                web,
+                launch,
+                existing,
+                preview,
+              ) =>
                 run(
-                  company ? "Researching company" : "Creating project",
+                  existing
+                    ? "Preparing study"
+                    : company
+                      ? "Researching company"
+                      : "Creating project",
                   async () => {
-                    let doc = await request<Project>("", "POST", {
-                      question,
-                      objective,
-                    });
+                    let doc = existing
+                      ? await request<Project>("/" + existing.id, "PUT", {
+                          revision: existing.revision,
+                          question,
+                          objective,
+                          facts: existing.facts,
+                          confirm: false,
+                        })
+                      : await request<Project>("", "POST", {
+                          question,
+                          objective,
+                        });
                     if (company) {
                       try {
-                        doc = await request<Project>(
-                          "/" + doc.id + "/discover",
-                          "POST",
-                          {
-                            query: company,
-                            company: true,
-                            url: "",
-                            country: "",
-                            revision: doc.revision,
-                            news: true,
-                            web,
-                            store: false,
-                            brave: false,
-                            demographics: false,
-                          },
-                        );
+                        if (!existing)
+                          doc = await request<Project>(
+                            "/" + doc.id + "/discover",
+                            "POST",
+                            {
+                              query: company,
+                              company: true,
+                              url: "",
+                              country: "",
+                              revision: doc.revision,
+                              news: true,
+                              web,
+                              store: false,
+                              brave: false,
+                              demographics: false,
+                            },
+                          );
+                        if (preview) {
+                          preview(doc);
+                          setList((old) => [
+                            doc,
+                            ...old.filter((x) => x.id !== doc.id),
+                          ]);
+                          return;
+                        }
+                        if (launch) {
+                          setBusy("Preparing matched trials");
+                          await automatic(doc, launch, (p) => {
+                            doc = p;
+                          });
+                        }
                       } catch (error) {
                         show(doc);
                         throw error;

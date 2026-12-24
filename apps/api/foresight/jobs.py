@@ -95,7 +95,13 @@ class Worker:
             rev += 1
             return bool(saved.rowcount)
 
-        self.execute(data, checkpoint)
+        def progress(state):
+            if state == "complete" and data["design"].get("automate"):
+                if not finish(data, checkpoint):
+                    return False
+            return checkpoint(state)
+
+        self.execute(data, progress)
 
     def parallel(self, data, checkpoint):
         # Only this thread writes job state. Reserve each batch before dispatching it.
@@ -201,6 +207,45 @@ class Worker:
         checkpoint("complete" if count == data["steps"] else "partial" if count else "failed")
 
 
+def finish(data, checkpoint):
+    # Reserve optional paid stages before dispatch so resuming never repeats a charge.
+    analysis = market.analyze(data)
+    arm = analysis["winner"] or 1
+    for stage in ("themes", "playbook"):
+        if stage in data.setdefault("reserved_stages", []):
+            continue
+        data["reserved_stages"].append(stage)
+        data["stage"] = stage
+        if not checkpoint("running"):
+            return False
+        try:
+            if stage == "themes":
+                data["themes"] = {str(arm): insights.all_themes(data, arm)}
+            else:
+                data["advice"] = advisor.generate(data)
+        except (
+            HTTPException,
+            ValueError,
+            KeyError,
+            TypeError,
+            OSError,
+            IndexError,
+            AttributeError,
+        ):
+            data.setdefault("stage_errors", []).append(stage)
+        if not checkpoint("running"):
+            return False
+    data.pop("stage", None)
+    missed = [s for s, k in (("themes", "themes"), ("playbook", "advice")) if not data.get(k)]
+    if missed:
+        data["notice"] = (
+            "Simulation complete. Unavailable stages: "
+            + ", ".join(missed)
+            + ". Review provider settings before retrying manually."
+        )
+    return True
+
+
 def install(app, worker, project, now):
     t = worker.table
     base = "/api/projects/{pid}/market"
@@ -270,6 +315,109 @@ def install(app, worker, project, now):
             if row["data"]["design"] != body.model_dump():
                 raise HTTPException(409, "Preview inputs changed.")
             return view(row)
+
+    @app.post(base + "/{rid}/iterate")
+    def iterate(request: Request, pid: str, rid: str):
+        # One immutable successor per saved pivot. Double clicks replay the same child.
+        child = hashlib.sha256((rid + ":pivot").encode()).hexdigest()
+        with worker.engine.connect() as conn:
+            doc = project(conn, request.state.owner, pid)
+            parent = get(conn, pid, rid)
+            if conn.scalar(select(t.c.id).where(t.c.id == child, t.c.project == pid)):
+                return view(get(conn, pid, child))
+        data = parent["data"]
+        advice = data.get("advice") or {}
+        if (
+            parent["state"] != "complete"
+            or advice.get("recommendation") != "Pivot"
+            or not advice.get("revision_terms")
+        ):
+            raise HTTPException(409, "A completed pivot with revised terms is required.")
+        if doc["revision"] != data["design"]["revision"]:
+            raise HTTPException(409, "The baseline changed. Start a fresh experiment.")
+        try:
+            current_model = market.model_info()
+        except (ValueError, OSError, KeyError) as exc:
+            raise HTTPException(503, "Check inference configuration.") from exc
+        if current_model != data["model"]:
+            raise HTTPException(
+                409, "Restore the original simulation model for a matched revision."
+            )
+        snap = data["snapshot"]
+        analysis = market.analyze(data)
+        arm = analysis["winner"] or 1
+        new_calls = analysis["profiles"] * data["design"]["repeats"]
+        if data["model"].get("remote") and new_calls > providers.max_calls():
+            raise HTTPException(422, "The revision exceeds the current server limit.")
+        variant = snap["inputs"]["variants"][arm - 1]
+        prior_choices = {
+            key.rsplit(".", 1)[0]: answer["choice"]
+            for key, answer in data["records"].items()
+            if key.count(".") == 3 and int(key.split(".")[-1]) == arm
+        }
+        data["previous"] = dict(
+            choices=prior_choices,
+            id=rid,
+            arm=arm,
+            terms=variant.get("terms", ""),
+            offer=snap["rows"][arm]["name"],
+            shares=[r["shares"][arm] for r in analysis["rounds"]],
+            iteration=data.get("previous", {}).get("iteration", 0) + 1,
+        )
+        variant.update(terms=advice["revision_terms"])
+        if not snap["version"]:
+            variant["overrides"] = True
+        variant["name"] = (
+            "Revision "
+            + str(data["previous"]["iteration"])
+            + " · "
+            + variant["name"].split(" · ")[-1]
+        )[:64]
+        snap["rows"][arm]["name"] = variant["name"]
+        row = snap["rows"][arm]
+        row["changes"] = list(dict.fromkeys([*row["changes"], "terms"]))
+        if not snap["version"]:
+            data["design"].update(proposal=variant["terms"], levers={})
+        data["design"]["automate"] = True
+        data["design"]["nonce"] = child[:32]
+        data["records"] = {
+            k: v
+            for k, v in data["records"].items()
+            if k.count(".") == 1 or int(k.split(".")[-1]) != arm
+        }
+        for k in (
+            "cost_usd",
+            "cost_count",
+            "inference_seconds",
+            "notice",
+            "advice",
+            "themes",
+            "reserved_stages",
+            "stage_errors",
+            "stage",
+            "advising",
+        ):
+            data.pop(k, None)
+        data.update(
+            tries={},
+            attempts=0,
+            errors={},
+            limit=new_calls if data["model"].get("remote") else new_calls * 2,
+        )
+        try:
+            with worker.engine.begin() as conn:
+                if project(conn, request.state.owner, pid)["revision"] != doc["revision"]:
+                    raise HTTPException(409, "Refresh the study.")
+                conn.execute(
+                    t.insert().values(
+                        id=child, project=pid, state="queued", created=now(), revision=1, data=data
+                    )
+                )
+            worker.queue.put(child)
+        except IntegrityError:
+            pass
+        with worker.engine.connect() as conn:
+            return view(get(conn, pid, child))
 
     @app.post(base + "/{rid}/stress")
     def sensitivity(request: Request, pid: str, rid: str, body: market.Stress):

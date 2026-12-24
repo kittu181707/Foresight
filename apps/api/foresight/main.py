@@ -139,6 +139,8 @@ def create_app(database_url=None):
                     "/approve",
                     "/resume",
                     "/playbook",
+                    "/themes",
+                    "/iterate",
                 )
             )
             or "/objections/" in path

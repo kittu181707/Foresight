@@ -1,5 +1,8 @@
 """Read-only reports computed from recorded responses, never from generated scores."""
 
+import math
+import re
+
 from . import providers
 from typing import Literal
 from pydantic import Field
@@ -8,7 +11,7 @@ from collections import Counter
 from statistics import mean, pstdev
 import numpy as np
 from fastapi import HTTPException, Request
-from . import market, cohorts
+from . import baseline, market, cohorts
 
 
 def indicators(run):
@@ -89,7 +92,7 @@ def indicators(run):
             {
                 **{
                     k: rate(feelings[k]) if not feelings[None] else None
-                    for k in ("positive", "neutral", "negative")
+                    for k in ("positive", "mixed", "neutral", "negative")
                 },
                 "recommendation": rate(sum((v >= 9) - (v <= 6) for v in ratings))
                 if len(ratings) == n
@@ -144,7 +147,138 @@ def indicators(run):
     return metrics
 
 
-def themes(run, arm):
+def all_themes(run, arm):
+    if arm < 0 or arm >= len(run["snapshot"]["rows"]):
+        raise HTTPException(422, "Unknown offer.")
+    cached = run.get("themes", {}).get(str(arm))
+    return cached if cached is not None else themes(run, arm, all_choices=True)
+
+
+def _phrases(text):
+    # Retain negation. Extract adjacent words only, never fabricate a summary.
+    stop = {
+        "the",
+        "a",
+        "an",
+        "to",
+        "this",
+        "for",
+        "in",
+        "it",
+        "my",
+        "me",
+        "i",
+        "that",
+        "so",
+        "of",
+        "and",
+        "because",
+        "as",
+        "or",
+        "is",
+        "are",
+        "would",
+        "have",
+        "with",
+        "on",
+        "be",
+        "was",
+        "will",
+        "but",
+        "at",
+        "from",
+        "by",
+        "has",
+        "can",
+    }
+    terms = {}
+    for chunk in re.split(r"[,;.!?\n:]", text):
+        words = re.findall(r"[\w]+(?:['’-]\w+)*", chunk)
+        for start, word in enumerate(words):
+            if word.casefold() in stop or len(word) < 2:
+                continue
+            for size in (1, 2, 3):
+                piece = words[start : start + size]
+                if len(piece) != size or piece[-1].casefold() in stop:
+                    continue
+                fragment = " ".join(piece)
+                if len(fragment) <= 64:
+                    terms.setdefault(fragment.casefold(), fragment)
+    return terms
+
+
+def _kmeans(matrix, reasons):
+    """Lloyd iterations, choosing k by mean silhouette on observed unit vectors.
+
+    Farthest-first initialization and stable ties make a replay independent of a
+    global RNG. Use a Gram matrix to avoid repeatedly copying wide embeddings.
+    """
+    n = len(reasons)
+    gram = matrix @ matrix.T
+    distances = np.sqrt(np.maximum(0.0, 2 - 2 * gram))
+    np.fill_diagonal(distances, 0)
+    first = int(gram.sum(axis=1).argmax())
+    seeds = [first]
+    nearest = distances[first].copy()
+    best = [np.arange(n)]
+    quality = 0.0
+    for k in range(2, min(8, n - 1) + 1):
+        farthest = int(nearest.argmax())
+        if nearest[farthest] < 1e-7:
+            break
+        seeds.append(farthest)
+        nearest = np.minimum(nearest, distances[farthest])
+        labels = distances[:, seeds].argmin(axis=1)
+        for _ in range(60):
+            counts = np.bincount(labels, minlength=k)
+            if np.any(counts == 0):
+                break
+            membership = (labels[:, None] == np.arange(k)) / counts
+            dots = gram @ membership
+            sqdist = 1 - 2 * dots + (dots * membership).sum(axis=0)
+            updated = sqdist.argmin(axis=1)
+            if np.array_equal(updated, labels):
+                break
+            labels = updated
+        counts = np.bincount(labels, minlength=k)
+        if np.any(counts == 0):
+            continue
+        groups = [np.flatnonzero(labels == j) for j in range(k)]
+        means = np.column_stack([distances[:, g].mean(axis=1) for g in groups])
+        ids = np.arange(n)
+        own = counts[labels]
+        a = means[ids, labels] * own / np.maximum(1, own - 1)
+        means[ids, labels] = np.inf
+        b = means.min(axis=1)
+        score = float(np.where(own > 1, (b - a) / np.maximum(np.maximum(a, b), 1e-9), 0).mean())
+        if score > quality:
+            quality = score
+            best = groups
+    result = []
+    phrases = [_phrases(reason) for _, reason in reasons]
+    support = Counter(term for terms in phrases for term in terms)
+    for members in sorted(best, key=len, reverse=True):
+        # The actual statement closest to the centroid represents the cluster.
+        center = members[gram[np.ix_(members, members)].sum(axis=1).argmax()]
+        counts = Counter(term for i in members for term in phrases[i])
+
+        def relevance(term):
+            # Prefer repeated phrases that distinguish this cluster from the full population.
+            return (
+                counts[term]
+                * (1 + math.log((1 + n) / (1 + support[term])))
+                * math.sqrt(len(term.split()))
+            )
+
+        label = max(counts, key=relevance, default=None)
+        entry = {"quote": reasons[center][1], "keys": [reasons[i][0] for i in members]}
+        if label:
+            entry["label"] = next(phrases[i][label] for i in members if label in phrases[i])
+        result.append(entry)
+    return result
+
+
+def themes(run, arm, *, all_choices=False):
     name = providers.model("embed")
     if not name:
         raise HTTPException(
@@ -158,8 +292,10 @@ def themes(run, arm):
         for key, v in run["records"].items()
         if key.count(".") == 3
         and int(key.split(".")[-1]) == arm
-        and v["choice"] not in ("buy", "accept")
+        and (all_choices or v["choice"] not in ("buy", "accept"))
     ]
+    if all_choices:
+        reasons.sort(key=lambda item: item[0])
     if not reasons:
         return {"model": name, "groups": []}
     try:
@@ -177,14 +313,18 @@ def themes(run, arm):
                 raise ValueError
             vectors.extend(raw)
         matrix = np.asarray(vectors, dtype=float)
+        if matrix.ndim != 2 or matrix.shape[0] != len(reasons):
+            raise ValueError
         norms = np.linalg.norm(matrix, axis=1)
         if not np.isfinite(norms).all() or np.any(norms <= 0):
             raise ValueError
         matrix /= norms[:, None]
-    except (ValueError, TypeError, KeyError, OSError, IndexError) as e:
+    except (ValueError, TypeError, KeyError, OSError, IndexError, OverflowError) as e:
         raise HTTPException(
             503, "Embedding analysis unavailable. No substitute vectors were used."
         ) from e
+    if all_choices:
+        return {"model": name, "groups": _kmeans(matrix, reasons)}
     similarities = matrix @ matrix.T
     remaining = set(range(len(reasons)))
     groups = []
@@ -248,6 +388,14 @@ def install(app, worker, project, get):
     @app.get(base + "/indicators")
     def report(request: Request, pid: str, rid: str):
         return indicators(load(request, pid, rid))
+
+    @app.get(base + "/baseline")
+    def frozen_baseline(request: Request, pid: str, rid: str):
+        return baseline.report(load(request, pid, rid))
+
+    @app.post(base + "/themes")
+    def reaction_themes(request: Request, pid: str, rid: str, arm: int):
+        return all_themes(load(request, pid, rid), arm)
 
     @app.post(base + "/objections/{arm}")
     def objections(request: Request, pid: str, rid: str, arm: int):
