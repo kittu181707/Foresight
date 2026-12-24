@@ -73,3 +73,52 @@ def test_identity_resolves_a_name_whose_article_is_not_a_company(monkeypatch):
     assert found["title"] == "Apple Inc."
     assert "Apple Store" in found["alternates"]
     assert "technology company" in found["excerpt"]
+
+
+def test_intelligence_keeps_research_when_model_returns_25_claims():
+    quotes = [f"Claim {i} about the public offer." for i in range(25)]
+    payload = {
+        "claims": [{"topic": "Product", "source": 1, "quote": quote} for quote in quotes],
+        "customer_locations": [],
+        "industry": None,
+    }
+    result = discovery.Intelligence.model_validate(payload)
+    assert len(result.claims) == 25
+    overflow = {
+        "claims": [
+            {"topic": "Product", "source": 1, "quote": f"Claim {i} about the public offer."}
+            for i in range(40)
+        ],
+        "customer_locations": [],
+        "industry": None,
+    }
+    trimmed = discovery.Intelligence.model_validate(overflow)
+    assert len(trimmed.claims) == discovery.CLAIM_LIMIT
+
+
+def test_cited_offer_uses_business_model_when_no_product_claim():
+    offer = discovery.cited_offer(
+        {
+            "claims": [
+                {
+                    "topic": "Business model",
+                    "source": 2,
+                    "quote": "Netflix is a subscription streaming service.",
+                }
+            ],
+            "items": [
+                {
+                    "id": 2,
+                    "kind": "Company overview · verify identity",
+                    "url": "https://en.wikipedia.org/wiki/Netflix",
+                    "excerpt": "Netflix is an American streaming service.",
+                }
+            ],
+            "identity": {
+                "excerpt": "Netflix is an American streaming service.",
+                "url": "https://en.wikipedia.org/wiki/Netflix",
+            },
+        }
+    )
+    assert offer["value"] == "Netflix is a subscription streaming service."
+    assert offer["source_index"] == 2

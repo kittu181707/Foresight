@@ -1,10 +1,12 @@
 """Bounded source imports. Never retain raw media or forward user credentials."""
 
+import gzip
 import io
 import ipaddress
 import re
 import socket
 import time
+import zlib
 from functools import lru_cache
 from pathlib import Path
 from threading import Lock
@@ -15,7 +17,7 @@ import urllib3
 from bs4 import BeautifulSoup
 
 MAX_FILE = 16 * 1024 * 1024
-MAX_PAGE = 2 * 1024 * 1024
+MAX_PAGE = 5 * 1024 * 1024
 MAX_TEXT = 40000
 MEDIA_LOCK = Lock()
 
@@ -82,7 +84,9 @@ def fetch(url):
                 urlunsplit(("", "", u.path or "/", u.query, "")),
                 headers={
                     "Host": f"[{host}]" if ":" in host else host,
-                    "Accept-Encoding": "identity",
+                    "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8",
+                    "Accept-Encoding": "gzip, deflate, identity",
+                    "Accept-Language": "en-US,en;q=0.8",
                     "User-Agent": "Foresight/1.0 (public evidence reader)",
                 },
                 timeout=urllib3.Timeout(total=min(remaining, 10), connect=5),
@@ -104,15 +108,54 @@ def fetch(url):
                 mime = response.headers.get("content-type", "").split(";")[0].lower()
                 if mime not in ("text/html", "text/plain", "application/xhtml+xml"):
                     raise ValueError("Use a public text or HTML page. Upload documents directly.")
-                if response.headers.get("content-encoding", "identity").lower() != "identity":
-                    raise ValueError("Compressed page unavailable. Paste the text instead.")
-                data = response.read(MAX_PAGE + 1)
+                encoding = response.headers.get("content-encoding", "identity").lower()
+                raw = response.read(MAX_PAGE + 1)
+                data = decode_page(raw, encoding)
                 if len(data) > MAX_PAGE:
-                    raise ValueError("Page exceeds 2 MiB. Paste a shorter excerpt.")
+                    data = data[:MAX_PAGE]
                 return url, data, mime
             finally:
                 response.close()
     raise ValueError("Too many redirects. Paste the page text instead.")
+
+
+def decode_page(raw, encoding):
+    encoding = (encoding or "identity").lower()
+    if encoding in ("", "identity"):
+        data = raw
+    elif encoding in ("gzip", "x-gzip"):
+        data = gzip.decompress(raw)
+    elif encoding == "deflate":
+        try:
+            data = zlib.decompress(raw)
+        except zlib.error:
+            data = zlib.decompress(raw, -zlib.MAX_WBITS)
+    else:
+        raise ValueError("Compressed page unavailable. Paste the text instead.")
+    if len(data) > MAX_PAGE:
+        return data[:MAX_PAGE]
+    return data
+
+
+def meta_copy(soup):
+    texts = []
+    for attrs in (
+        {"name": "description"},
+        {"property": "og:description"},
+        {"name": "twitter:description"},
+        {"property": "og:title"},
+    ):
+        tag = soup.find("meta", attrs=attrs)
+        content = " ".join(str((tag or {}).get("content") or "").split())
+        if content and content not in texts:
+            texts.append(content)
+    for script in soup.find_all("script", attrs={"type": "application/ld+json"}):
+        raw = script.string or script.get_text() or ""
+        for match in re.finditer(r'"description"\s*:\s*"((?:\\.|[^"\\]){12,400})"', raw):
+            content = " ".join(match.group(1).replace(r"\"", '"').replace(r"\\", "\\").split())
+            if content and content not in texts:
+                texts.append(content)
+    return texts
 
 
 def webpage(url):
@@ -123,11 +166,17 @@ def webpage(url):
     if mime == "text/plain":
         return final, [("Page", data.decode("utf-8-sig"))]
     soup = BeautifulSoup(data, "html.parser")
+    summary = meta_copy(soup)
     for tag in soup(["script", "style", "template", "noscript", "svg", "nav", "footer"]):
         tag.decompose()
     title = soup.title.get_text(" ", strip=True) if soup.title else ""
     body = soup.find("main") or soup.body or soup
-    return final, [("Page title", title), ("Page", body.get_text("\n", strip=True))]
+    page = body.get_text("\n", strip=True)
+    parts = [("Page title", title)]
+    if summary:
+        parts.append(("Page summary", "\n".join(summary)))
+    parts.append(("Page", page))
+    return final, parts
 
 
 @lru_cache(maxsize=1)

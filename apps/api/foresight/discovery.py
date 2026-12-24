@@ -12,7 +12,7 @@ from typing import Literal
 from urllib.parse import urlencode
 
 from fastapi import HTTPException, Request
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from . import baseline, cohorts, demographics, market, providers, signals
 from .comparison import Strict
@@ -66,10 +66,20 @@ class Industry(Strict):
     barriers: market.Text
 
 
+CLAIM_LIMIT = 32
+
+
 class Intelligence(Strict):
     customer_locations: list[str] = Field(default_factory=list, max_length=40)
     industry: Industry | None = None
-    claims: list[Claim] = Field(max_length=24)
+    claims: list[Claim] = Field(max_length=CLAIM_LIMIT)
+
+    @field_validator("claims", mode="before")
+    @classmethod
+    def bound_claims(cls, value):
+        if isinstance(value, list) and len(value) > CLAIM_LIMIT:
+            return value[:CLAIM_LIMIT]
+        return value
 
 
 class Population(Strict):
@@ -150,6 +160,51 @@ def normalize_weights(rows):
     if sum(row["weight"] for row in scaled) != 100 or any(row["weight"] < 1 for row in scaled):
         return []
     return scaled
+
+
+def clip_offer(text, limit=400):
+    value = " ".join(str(text or "").split())
+    if len(value) <= limit:
+        return value
+    cut = value[:limit].rsplit(" ", 1)[0].strip()
+    return cut or value[:limit]
+
+
+def cited_offer(result):
+    """Prefill the current offer from captured public copy. Never invent a product."""
+    claims = result.get("claims") or []
+    for topic in ("Product", "Business model"):
+        for claim in claims:
+            quote = clip_offer(claim.get("quote"))
+            if quote:
+                return {
+                    "value": quote,
+                    "part": max(0, int(claim.get("source") or 1) - 1),
+                    "source_index": int(claim.get("source") or 1),
+                }
+    for item in result.get("items") or []:
+        if item.get("kind") == "Public page":
+            quote = clip_offer(item.get("excerpt"))
+            if quote:
+                return {
+                    "value": quote,
+                    "part": max(0, int(item.get("id") or 1) - 1),
+                    "source_index": int(item.get("id") or 1),
+                }
+    identity = result.get("identity") or {}
+    quote = clip_offer(identity.get("excerpt"))
+    if quote:
+        wiki = next(
+            (
+                item
+                for item in result.get("items") or []
+                if "wikipedia.org" in str(item.get("url") or "")
+            ),
+            None,
+        )
+        source = int((wiki or {}).get("id") or 1)
+        return {"value": quote, "part": max(0, source - 1), "source_index": source}
+    return None
 
 
 def company_profile(claims):
@@ -591,9 +646,19 @@ def install(app, engine, project, store, now):
                 claim["topic"]
             )
             if key and key not in doc["facts"]:
-                doc["facts"][key] = {
-                    "value": claim["quote"],
-                    "part": claim["source"] - 1,
+                value = clip_offer(claim["quote"]) if key == "offer" else claim["quote"]
+                if value:
+                    doc["facts"][key] = {
+                        "value": value,
+                        "part": claim["source"] - 1,
+                        "source": doc["sources"][-1]["id"],
+                    }
+        if "offer" not in doc["facts"]:
+            offer = cited_offer(result)
+            if offer:
+                doc["facts"]["offer"] = {
+                    "value": offer["value"],
+                    "part": offer["part"],
                     "source": doc["sources"][-1]["id"],
                 }
         doc["confirmed"] = None

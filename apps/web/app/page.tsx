@@ -45,6 +45,25 @@ const fallbackGroups: LaunchGroup[] = [
     weight: 25,
   },
 ];
+function clipOffer(text: string, limit = 400) {
+  const value = text.replace(/\s+/g, " ").trim();
+  if (value.length <= limit) return value;
+  const cut = value.slice(0, limit).replace(/\s+\S*$/, "").trim();
+  return cut || value.slice(0, limit);
+}
+function launchOffer(doc: Project) {
+  const saved = doc.facts.offer?.value?.trim();
+  if (saved) return clipOffer(saved);
+  const research = doc.sources.at(-1)?.research;
+  const claims = research?.claims ?? [];
+  for (const topic of ["Product", "Business model"]) {
+    const quote = claims.find((claim) => claim.topic === topic)?.quote;
+    if (quote?.trim()) return clipOffer(quote);
+  }
+  const page = research?.items.find((item) => item.kind === "Public page")?.excerpt;
+  if (page?.trim()) return clipOffer(page);
+  return clipOffer(research?.identity?.excerpt || "");
+}
 function launchGroups(doc: Project, groups?: LaunchGroup[]) {
   const source = groups?.length
     ? groups
@@ -226,7 +245,7 @@ function Home({
   useEffect(() => {
     if (!draft) return;
     const research = draft.sources.at(-1)?.research;
-    setOffer(draft.facts.offer?.value || "");
+    setOffer(launchOffer(draft));
     setGroups(
       research?.segments.length
         ? research.segments.map(({ name, brief, weight }) => ({

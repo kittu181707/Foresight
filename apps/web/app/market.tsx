@@ -86,7 +86,7 @@ export type Advice = {
   counterargument: string;
   next_test: string;
   stop_rule: string;
-  references: { id: number; url: string }[];
+  references: { id: number; url: string; title?: string }[];
   actions: {
     group: number;
     action: string;
@@ -152,7 +152,7 @@ export type Run = Summary & {
       query: string;
       execution?: Timing | null;
       captured: string;
-      sources: { id: number; url: string }[];
+      sources: { id: number; url: string; excerpt?: string }[];
     }[];
   };
 };

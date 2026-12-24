@@ -877,13 +877,28 @@ export default function Observatory(props: Props) {
           </button>
         </section>
       )}
-      {advice.references.map((s) => (
-        <p key={s.id}>
-          <a href={s.url} target="_blank" rel="noreferrer">
-            [{s.id}] {s.url}
-          </a>
-        </p>
-      ))}
+      {advice.references.map((s) => {
+        const cited = (run.data.audience_sources ?? [])
+          .flatMap((source) => source.sources)
+          .find((row) => row.url === s.url);
+        const title =
+          s.title ||
+          cited?.excerpt ||
+          (() => {
+            try {
+              return new URL(s.url).hostname.replace(/^www\./, "");
+            } catch {
+              return "Source";
+            }
+          })();
+        return (
+          <p key={s.id}>
+            <a href={s.url} target="_blank" rel="noreferrer">
+              [{s.id}] {title}
+            </a>
+          </p>
+        );
+      })}
     </article>
   );
   const [question, ask] = useState(""),

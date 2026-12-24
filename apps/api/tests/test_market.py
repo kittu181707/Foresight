@@ -578,6 +578,89 @@ def test_unverified_discovery_quotes_are_removed(prepared, monkeypatch):
     assert doc["sources"][-1]["research"]["gaps"]
 
 
+def test_discovery_accepts_twenty_five_claims(prepared, monkeypatch):
+    import json
+
+    from foresight import discovery
+
+    client, path, design, _ = prepared
+    excerpt = " ".join(f"Public plan detail {i}." for i in range(25))
+    monkeypatch.setattr(
+        discovery.signals,
+        "sources",
+        lambda _: (
+            [
+                {
+                    "id": 1,
+                    "kind": "Public page",
+                    "excerpt": excerpt,
+                    "url": "https://example.invalid",
+                    "captured": "today",
+                }
+            ],
+            [],
+        ),
+    )
+    calls = {"n": 0}
+
+    def complete(*_):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return {
+                "message": {
+                    "content": json.dumps(
+                        {
+                            "claims": [
+                                {
+                                    "topic": "Product",
+                                    "source": 1,
+                                    "quote": f"Public plan detail {i}.",
+                                }
+                                for i in range(25)
+                            ],
+                            "customer_locations": [],
+                            "industry": None,
+                        }
+                    )
+                }
+            }
+        return {
+            "message": {
+                "content": json.dumps(
+                    {
+                        "segments": [
+                            {
+                                "name": "Current members",
+                                "brief": "People already using the public plan.",
+                                "source": 1,
+                                "weight": 100,
+                            }
+                        ]
+                    }
+                )
+            }
+        }
+
+    monkeypatch.setattr(market, "complete", complete)
+    payload = {
+        "revision": design["revision"],
+        "query": "plan",
+        "country": "",
+        "url": "",
+        "news": True,
+        "store": False,
+        "brave": False,
+        "demographics": False,
+    }
+    response = client.post(path.removesuffix("/market") + "/discover", json=payload)
+    assert response.is_success, response.text
+    research = response.json()["sources"][-1]["research"]
+    assert len(research["claims"]) == 25
+    assert research["segments"]
+    assert "No complete audience proposal. Define groups manually." not in research["gaps"]
+    assert not any("at most 24 items" in gap for gap in research["gaps"])
+
+
 def test_concept_uses_no_price(prepared):
     from foresight import insights
 

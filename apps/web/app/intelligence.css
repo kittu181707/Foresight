@@ -230,10 +230,12 @@
   right: 0;
   top: 56px;
   z-index: 8;
-  width: min(350px, 100%);
+  width: min(350px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
   padding: 20px;
   box-shadow: 0 10px 36px #15274320;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 .provider p {
   font-size: 13px;
@@ -243,6 +245,14 @@
   margin: 10px 8px 0 0;
 }
 @media (max-width: 520px) {
+  .provider .card {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    top: 64px;
+    width: auto;
+    max-width: none;
+  }
   .headActions {
     gap: 10px;
   }

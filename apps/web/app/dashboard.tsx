@@ -140,17 +140,19 @@ function Ref({
     <span>{children}</span>
   );
 }
-function companyTokens(name: string) {
-  return name
-    .toLocaleLowerCase()
-    .replace(/[^a-z0-9 ]/g, " ")
-    .split(/\s+/)
-    .filter(Boolean);
+function isWiki(item: { kind?: string; url: string }) {
+  return (
+    /wikipedia\.org/i.test(item.url) ||
+    /company overview/i.test(item.kind || "")
+  );
 }
-function mentionsCompany(name: string, text: string) {
-  const tokens = companyTokens(name);
-  const words = new Set(companyTokens(text));
-  return tokens.length > 0 && tokens.every((token) => words.has(token));
+function isOfficial(item: { kind?: string; url: string }) {
+  return sourceKind(item) === "Public page" && !isWiki(item);
+}
+function isNews(item: { kind?: string; url: string }) {
+  return (
+    sourceKind(item) === "News headline" || /news\.google\.com/i.test(item.url)
+  );
 }
 function sourceKind(item: { kind?: string; url: string }) {
   if (item.kind) return item.kind;
@@ -159,29 +161,37 @@ function sourceKind(item: { kind?: string; url: string }) {
   return "Public page";
 }
 function intelItems(source: Dossier) {
-  if (source.items?.length) return source.items;
-  return source.sources.map((row) => ({
-    id: row.id,
-    url: row.url,
-    kind: sourceKind(row),
-    excerpt: ("excerpt" in row ? String(row.excerpt || "") : "") as string,
-    captured: source.captured,
-  }));
+  const rows = source.items?.length
+    ? source.items
+    : source.sources.map((row) => ({
+        id: row.id,
+        url: row.url,
+        kind: sourceKind(row),
+        excerpt: ("excerpt" in row ? String(row.excerpt || "") : "") as string,
+        captured: source.captured,
+      }));
+  if (
+    source.identity?.url &&
+    !rows.some((item) => item.url === source.identity?.url)
+  ) {
+    return [
+      {
+        id: 0,
+        url: source.identity.url,
+        kind: "Company overview · verify identity",
+        excerpt: source.identity.excerpt,
+        captured: source.captured,
+      },
+      ...rows,
+    ];
+  }
+  return rows;
 }
 function intelGaps(source: Dossier) {
   const items = intelItems(source);
-  const wiki =
-    !!source.identity?.url ||
-    items.some((item) => /wikipedia\.org/i.test(item.url));
-  const official = items.some(
-    (item) =>
-      sourceKind(item) === "Public page" && !/wikipedia\.org/i.test(item.url),
-  );
-  const news = items.some(
-    (item) =>
-      sourceKind(item) === "News headline" &&
-      mentionsCompany(source.query, item.excerpt || ""),
-  );
+  const wiki = !!source.identity?.url || items.some(isWiki);
+  const official = items.some(isOfficial);
+  const news = items.some(isNews);
   return [
     !wiki && "Wikipedia overview missing.",
     !official && "Official page missing.",
@@ -223,17 +233,9 @@ function Company({ run, sources }: { run: Run; sources: Dossier[] }) {
       )}
       {sources.map((s) => {
         const items = intelItems(s);
-        const wiki = items.filter((item) => /wikipedia\.org/i.test(item.url));
-        const official = items.filter(
-          (item) =>
-            sourceKind(item) === "Public page" &&
-            !/wikipedia\.org/i.test(item.url),
-        );
-        const news = items.filter(
-          (item) =>
-            sourceKind(item) === "News headline" &&
-            mentionsCompany(s.query, item.excerpt || ""),
-        );
+        const wiki = items.filter(isWiki);
+        const official = items.filter(isOfficial);
+        const news = items.filter(isNews);
         const entries = Object.entries<Research["claims"]>(
           s.company_profile ?? {},
         ).filter(([, v]) => v?.length);

@@ -112,6 +112,32 @@ def test_html(monkeypatch):
     assert [x["value"] for x in candidates(normalize(parts))] == ["EUR 12"]
 
 
+def test_homepage_keeps_readable_public_copy(monkeypatch):
+    from foresight import imports
+
+    html = b"""<!doctype html><html><head>
+    <title>Netflix - Watch TV Shows Online, Watch Movies Online</title>
+    <meta name="description" content="Unlimited movies, TV shows, and more. Starts at $8.99. Cancel anytime.">
+    </head><body>
+    <script>window.boot = true;</script>
+    <main><h1>Unlimited movies, TV shows, and more</h1>
+    <p>Watch Netflix on your smartphone, tablet, Smart TV, laptop, or streaming device.</p></main>
+    </body></html>"""
+    monkeypatch.setattr(imports, "fetch", lambda url: (url, html, "text/html"))
+    _name, parts = webpage("https://www.netflix.com/")
+    text = " ".join(part[1] for part in parts)
+    assert "Unlimited movies, TV shows, and more" in text
+    assert "Starts at $8.99" in text
+    assert "window.boot" not in text
+
+
+def test_gzip_pages_decode_to_html():
+    from foresight.imports import decode_page
+
+    html = b"<html><body><p>Unlimited movies, TV shows, and more</p></body></html>"
+    assert b"Unlimited movies" in decode_page(__import__("gzip").compress(html), "gzip")
+
+
 def test_bad_import(client):
     path = new(client)
     for file in [("blank.txt", b""), ("broken.pdf", b"error"), ("unknown.bin", b"123")]:
