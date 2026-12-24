@@ -14,6 +14,120 @@ from . import baseline, cohorts, market, providers
 from .comparison import Strict
 
 
+def bimodal(scores):
+    """Detect two separated sentiment modes with a deterministic 1-D split."""
+    if len(scores) < 8:
+        return None
+    values = np.asarray(scores, dtype=float)
+    left_center, right_center = float(values.min()), float(values.max())
+    left = right = values
+    for _ in range(25):
+        left = values[np.abs(values - left_center) <= np.abs(values - right_center)]
+        right = values[np.abs(values - left_center) > np.abs(values - right_center)]
+        if not len(left) or not len(right):
+            return False
+        left_center, right_center = float(left.mean()), float(right.mean())
+    share = min(len(left), len(right)) / len(values)
+    return bool(share >= 0.25 and abs(left_center - right_center) >= 0.6)
+
+
+def risk_class(intent, sentiment, churn):
+    if (
+        (churn is not None and churn >= 35)
+        or (intent is not None and intent < 10)
+        or (sentiment is not None and sentiment <= -0.4)
+    ):
+        return "critical_risk"
+    if (
+        (churn is not None and churn >= 20)
+        or (intent is not None and intent < 25)
+        or (sentiment is not None and sentiment < -0.1)
+    ):
+        return "at_risk"
+    if intent is not None and sentiment is not None and intent >= 60 and sentiment >= 0.3:
+        return "strong_positive"
+    if intent is not None and sentiment is not None and intent >= 40 and sentiment >= 0.1:
+        return "positive"
+    return "neutral"
+
+
+def segment_metrics(run, pairs, arm):
+    rows = []
+    for index, group in enumerate(run["design"]["groups"]):
+        members = [
+            (pid, responses[arm]) for pid, _, responses in pairs if pid.startswith(str(index) + ".")
+        ]
+        if not members:
+            rows.append(
+                {
+                    "name": group["name"],
+                    "matched": 0,
+                    "intent": None,
+                    "sentimentMean": None,
+                    "recommendation": None,
+                    "churnRisk": None,
+                    "meanWtp": None,
+                    "risk": "neutral",
+                }
+            )
+            continue
+        intent = round(
+            100
+            * sum(response["choice"] in ("buy", "accept") for _, response in members)
+            / len(members),
+            2,
+        )
+        scores = [
+            response["sentiment_score"]
+            for _, response in members
+            if response.get("sentiment_score") is not None
+        ]
+        ratings = [
+            response["recommendation"]
+            for _, response in members
+            if response.get("recommendation") is not None
+        ]
+        existing = [
+            response
+            for pid, response in members
+            if run["records"][pid].get("relationship") == "existing"
+        ]
+        churn = (
+            round(
+                100
+                * sum(response.get("engagement") in ("leave", "reduce") for response in existing)
+                / len(existing),
+                2,
+            )
+            if existing
+            and all(response.get("engagement", "unknown") != "unknown" for response in existing)
+            else None
+        )
+        wtp = [
+            response["willingness_to_pay"]
+            for _, response in members
+            if response.get("willingness_to_pay") is not None
+        ]
+        sentiment = round(mean(scores), 3) if scores and len(scores) == len(members) else None
+        rows.append(
+            {
+                "name": group["name"],
+                "matched": len(members),
+                "intent": intent,
+                "sentimentMean": sentiment,
+                "recommendation": round(
+                    100 * sum((value >= 9) - (value <= 6) for value in ratings) / len(ratings), 2
+                )
+                if ratings and len(ratings) == len(members)
+                else None,
+                "churnRisk": churn,
+                "meanWtp": round(mean(wtp), 2) if wtp else None,
+                "risk": risk_class(intent, sentiment, churn),
+            }
+        )
+    return rows
+
+
 def indicators(run):
     analysis = market.analyze(run)
     d = run["design"]
@@ -89,6 +203,9 @@ def indicators(run):
             r[a] for pid, _, r in pairs if run["records"][pid].get("relationship") == "existing"
         ]
         actions = Counter(r[a].get("engagement", "unknown") for _, _, r in pairs)
+        behaviors = Counter(
+            r[a].get("behavior") or market.behavior_label(r[a]) for _, _, r in pairs
+        )
         growth = sum(actions[k] for k in ("increase", "join", "return"))
         flight = actions["reduce"] + actions["leave"]
         wtp = [
@@ -127,6 +244,13 @@ def indicators(run):
                 **cohorts.statistics(run, pairs, a),
                 "sentimentMean": round(mean(scored), 3) if scored and len(scored) == n else None,
                 "polarization": round(pstdev(scored), 3) if n > 1 and len(scored) == n else None,
+                "bimodal": bimodal(scored) if scored and len(scored) == n else None,
+                "behavior": {
+                    key: rate(behaviors[key])
+                    for key in ("adopt", "increase", "maintain", "decrease", "abandon")
+                },
+                "segments": segment_metrics(run, pairs, a),
+                "demographicProvenance": (market.evidence_of(run) or {}).get("provenance"),
                 "churnRisk": behavior("existing", {"leave", "reduce"}),
                 "acquisition": behavior("prospective", {"join"}),
                 "winBack": behavior("former", {"return"}),
@@ -342,13 +466,7 @@ def themes(run, arm, *, all_choices=False):
             vectors = []
             for start in range(0, len(reasons), providers.EMBED_BATCH):
                 batch = [r for _, r in reasons[start : start + providers.EMBED_BATCH]]
-                raw = (
-                    providers.embed(name, batch)
-                    if providers.provider() != "ollama"
-                    else market.local("embed", {"model": name, "input": batch, "truncate": False})[
-                        "embeddings"
-                    ]
-                )
+                raw = providers.embed(name, batch)
                 if len(raw) != len(batch):
                     raise ValueError
                 vectors.extend(raw)

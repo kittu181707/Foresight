@@ -8,7 +8,7 @@ On a shared server set SECURE_COOKIES=1. Run one API worker process with the cur
 
 | API environment variable | Default or behavior |
 | --- | --- |
-| FORESIGHT_PROVIDER | bedrock, openrouter, compatible or ollama. Unset prefers OpenRouter, then a compatible chat endpoint, then Bedrock. |
+| FORESIGHT_PROVIDER | bedrock, openrouter or compatible. Unset prefers OpenRouter, then a compatible chat endpoint, then Bedrock. |
 | FORESIGHT_MARKET_MODEL | us.amazon.nova-2-lite-v1:0 on Bedrock, or openai/gpt-4.1-nano on OpenRouter, for profiles and matched choices |
 | FORESIGHT_ANALYSIS_MODEL | us.amazon.nova-2-lite-v1:0 on Bedrock, or openai/gpt-4.1-mini on OpenRouter, for discovery, agent reports, playbooks, follow-up rounds and layout selection |
 | FORESIGHT_EMBED_MODEL | amazon.titan-embed-text-v2:0 on Bedrock, or openai/text-embedding-3-small on OpenRouter, for objection grouping |
@@ -22,7 +22,7 @@ A provider rate limit starts a cooldown for the process. Inspect the saved run b
 
 For a compatible service set FORESIGHT_PROVIDER=compatible, FORESIGHT_CHAT_URL, FORESIGHT_CHAT_KEY and FORESIGHT_CHAT_MODEL. Supply FORESIGHT_EMBED_URL and FORESIGHT_EMBED_MODEL for embeddings. Both endpoints must be trusted HTTPS services using the same credential. Chat requires JSON Schema, a seed and the chat completions response shape. The OpenRouter search option is provider specific.
 
-For local use set FORESIGHT_PROVIDER=ollama, FORESIGHT_MODEL and FORESIGHT_EMBED_MODEL to installed tags. FORESIGHT_OLLAMA_PORT defaults to 11434. Local mode needs no OpenRouter key. Provider changes cannot silently resume frozen jobs with a different model identity.
+Local and hosted runs use the same Adaption-compatible chat endpoint. Provider changes cannot silently resume frozen jobs with a different model identity.
 
 ## Research and experiment flow
 
@@ -39,12 +39,12 @@ Reviewed [Oracus backend](https://github.com/ishan-kshirsagar0-7/Oracus-AI/tree/
 | Reference stage | Foresight implementation | Important difference |
 | --- | --- | --- |
 | Company intelligence | discovery.py, signals.py | Cited excerpts with manual confirmation and optional paid web search |
-| Persona generation | concept.tsx, market.py | Behavioral groups with assumed weights. No fabricated joint age and income distribution |
+| Persona generation | concept.tsx, market.py, cohorts.py | Behavioral groups plus a disclosed demographic scaffold when no cited mix exists. Observed mixes stay labeled separately |
 | Simulation | jobs.py, market.py | Bounded two-phase cloud batches and isolated matched alternatives |
-| Analysis | insights.py, observatory.tsx | Matched profile-trials, ratings, sentiment spread, switching, relationship-specific engagement proxies and cosine neighborhoods |
+| Analysis | insights.py, observatory.tsx | Matched profile-trials, ratings, sentiment spread, bimodal detection, segment risk classes, Oracus-style behavior labels, switching and cosine neighborhoods |
 | Baseline | discovery.py, reality.py | Optional SEC ticker lookup and independent validation. No automatic private revenue or churn estimate |
 | Advisor | advisor.py, lab.py | Persisted playbook with counterargument, group actions and a stopping rule |
 
-Churn risk uses simulated existing customers choosing leave or reduce. Acquisition uses prospective customers choosing join. Win-back uses former customers choosing return. Loyalty paradox uses existing customers reporting negative sentiment while maintaining or increasing engagement. Missing group support or missing engagement within the relevant group suppresses the measure. Sentiment spread is the population standard deviation of complete simulated scores on a scale from −1 to 1. Repeated profile-trials are correlated. Income correlation and revenue-weighted sentiment are omitted without credible inputs. The results are not benchmarked against Oracus for speed, cost or accuracy.
+Churn risk uses simulated existing customers choosing leave or reduce. Acquisition uses prospective customers choosing join. Win-back uses former customers choosing return. Loyalty paradox uses existing customers reporting negative sentiment while maintaining or increasing engagement. Missing group support or missing engagement within the relevant group suppresses the measure. Sentiment spread is the population standard deviation of complete simulated scores on a scale from −1 to 1. Bimodal detection requires at least eight complete scores and two modes separated by 0.6 with each mode holding at least 25% of the sample. Segment risk is a deterministic class from intent, mean sentiment and churn. When no cited customer mix exists, Foresight assigns a disclosed assumed age and income scaffold so personas are concrete; income correlation and revenue-weighted sentiment still require observed inputs. Repeated profile-trials are correlated. The results are not benchmarked against Oracus for speed, cost or accuracy.
 
 [OpenRouter structured outputs](https://openrouter.ai/docs/guides/features/structured-outputs) · [Embeddings](https://openrouter.ai/docs/api/api-reference/embeddings/create-embeddings) · [Web search](https://openrouter.ai/docs/guides/features/plugins/web-search)

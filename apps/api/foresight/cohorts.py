@@ -27,6 +27,7 @@ class Evidence(Strict):
     period: Label
     currency: str | None = Field(pattern="^[A-Z]{3}$")
     bands: list[Band] = Field(min_length=1, max_length=200)
+    provenance: str = Field(default="observed", pattern="^(observed|assumed)$")
 
     @model_validator(mode="after")
     def consistent_scope(self):
@@ -37,6 +38,34 @@ class Evidence(Strict):
         if len({b.group is None for b in self.bands}) > 1:
             raise ValueError("Do not mix market-wide shares with group observations.")
         return self
+
+
+def scaffold(country=None, currency=None):
+    """Create a disclosed hypothetical mix when no cited customer distribution exists."""
+    incomes = (24000, 42000, 68000, 92000, 54000) if currency else (None, None, None, None, None)
+    bands = [
+        {
+            "group": None,
+            "count": count,
+            "age_band": age,
+            "location": country or None,
+            "income": income,
+            "revenue": None,
+        }
+        for age, count, income in zip(
+            ("18-24", "25-34", "35-44", "45-54", "55+"),
+            (18, 27, 24, 18, 13),
+            incomes,
+            strict=True,
+        )
+    ]
+    return Evidence(
+        source="Assumed demographic scaffold",
+        period="hypothetical",
+        currency=currency,
+        bands=bands,
+        provenance="assumed",
+    )
 
 
 def allocate(design, seed):
@@ -69,9 +98,14 @@ def allocate(design, seed):
 
 def statistics(run, pairs, arm):
     result = {"incomeCorrelation": None, "revenueSentiment": None}
-    evidence = run["design"].get("evidence")
+    evidence = run.get("evidence") or run["design"].get("evidence")
     assigned = run.get("calibration", {})
-    if not evidence or not assigned or len(pairs) != len(assigned) * run["design"]["repeats"]:
+    if (
+        not evidence
+        or evidence.get("provenance") == "assumed"
+        or not assigned
+        or len(pairs) != len(assigned) * run["design"]["repeats"]
+    ):
         return result
     scores = {pid: [] for pid in assigned}
     for pid, _, responses in pairs:

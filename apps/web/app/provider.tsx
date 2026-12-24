@@ -6,7 +6,6 @@ const guidance = {
     "Server API key for cloud inference. Choose models for each task.",
   Compatible:
     "OpenAI-compatible chat endpoint and key. Embeddings can use a separate URL.",
-  Ollama: "Local Ollama models. No cloud key is required.",
   SEC: "Contact email sent with US company filing requests.",
   GA4: "Numeric property ID and current read-only OAuth token. Register the experiment dimensions before collecting events.",
   PostHog:
@@ -66,11 +65,7 @@ export default function Provider() {
               <br />
               Concurrent calls · {config.parallel}
             </p>
-            {config.provider !== "ollama" && (
-              <p>
-                Only send information you can share with your AI provider.
-              </p>
-            )}
+            <p>Only send information you can share with your AI provider.</p>
             {!config.configured && (
               <p>Check the provider configuration on the API server.</p>
             )}

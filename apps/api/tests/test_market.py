@@ -13,7 +13,10 @@ from foresight.main import create_app
 
 @pytest.fixture
 def prepared(tmp_path, monkeypatch):
-    monkeypatch.setenv("FORESIGHT_PROVIDER", "ollama")
+    monkeypatch.setenv("FORESIGHT_PROVIDER", "compatible")
+    monkeypatch.setenv("FORESIGHT_CHAT_URL", "https://example.test/v1/chat/completions")
+    monkeypatch.setenv("FORESIGHT_CHAT_KEY", "offline-test-placeholder")
+    monkeypatch.setenv("FORESIGHT_CHAT_MODEL", "test")
     monkeypatch.delenv("FORESIGHT_ACCESS_CODE", raising=False)
     monkeypatch.setattr(
         market, "model_info", lambda: {"name": "test", "digest": "test", "prompt": market.PROMPT}
@@ -127,7 +130,9 @@ def test_isolated_inputs_and_rejected_outputs(prepared, monkeypatch):
         choice="buy", understood="ok", reason="ok", unclear="none", evidence="price"
     )
     monkeypatch.setattr(
-        market, "local", lambda *_: {"done": True, "message": {"content": answer.model_dump_json()}}
+        market,
+        "complete",
+        lambda *_: {"done": True, "message": {"content": answer.model_dump_json()}},
     )
     with pytest.raises(ValueError, match="maximum"):
         market.infer(run, "0.0.0.0")
@@ -478,9 +483,25 @@ def test_offer_terms_persist_across_equal_price_trials(prepared):
     assert metrics[1]["changed"] == 100
     assert metrics[1]["net"] == 0
     assert metrics[1]["recommendation"] is None
+    assert metrics[1]["segments"][0]["name"] == "A"
+    assert metrics[1]["behavior"]["adopt"] is not None
+    assert run["evidence"]["provenance"] == "assumed"
+    assert run["design"]["evidence"] is None
+    assert run["calibration"]
     del run["records"]["0.0.0.1"]
     assert insights.indicators(run)[0]["weighted"] is None
     assert insights.indicators(run)[0]["coverage"] == 75
+
+
+def test_oracus_metrics_are_deterministic():
+    from foresight import insights
+
+    assert insights.bimodal([-0.9, -0.8, -0.85, -0.7, 0.8, 0.9, 0.75, 0.85]) is True
+    assert insights.bimodal([0.0, 0.05, -0.02, 0.01, 0.03, -0.01, 0.02, 0.0]) is False
+    assert insights.risk_class(8, -0.5, 40) == "critical_risk"
+    assert insights.risk_class(70, 0.4, 5) == "strong_positive"
+    assert market.behavior_label({"choice": "buy", "engagement": "join"}) == "adopt"
+    assert market.behavior_label({"choice": "decline", "engagement": "leave"}) == "abandon"
 
 
 def test_population_ceiling_and_remote_budget(prepared, monkeypatch):
@@ -518,7 +539,7 @@ def test_unverified_discovery_quotes_are_removed(prepared, monkeypatch):
     )
     monkeypatch.setattr(
         market,
-        "local",
+        "complete",
         lambda *_: {
             "message": {
                 "content": json.dumps(
@@ -779,7 +800,9 @@ def test_retry_report_never_replays_simulation_or_duplicate_request(prepared, mo
     assert c.post(second).json() == failed
 
 
-def test_remote_incomplete_profile_repairs_twice_without_replaying_valid_work(prepared, monkeypatch):
+def test_remote_incomplete_profile_repairs_twice_without_replaying_valid_work(
+    prepared, monkeypatch
+):
     from foresight import jobs, providers
 
     _, _, design, doc = prepared

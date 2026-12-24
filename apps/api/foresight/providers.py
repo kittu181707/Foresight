@@ -144,7 +144,7 @@ def target(kind):
         url = os.getenv("FORESIGHT_EMBED_URL" if kind == "embed" else "FORESIGHT_CHAT_URL", "")
         key = os.getenv("FORESIGHT_CHAT_KEY", "").strip()
     else:
-        raise ValueError("Choose bedrock, openrouter, compatible or ollama.")
+        raise ValueError("Choose bedrock, openrouter or compatible.")
     host = urlsplit(url)
     if host.scheme != "https" or not host.hostname or host.username or host.query or host.fragment:
         raise ValueError("Configure a fixed HTTPS provider endpoint.")

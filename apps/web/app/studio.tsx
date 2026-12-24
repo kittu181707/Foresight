@@ -54,68 +54,28 @@ const sections = [
   ["evidence", "Evidence", FileText],
 ] as const;
 
-function ProjectRail({ project }: { project: Project }) {
-  const [active, setActive] = useState<string>("market");
-  useEffect(() => {
-    const locate = () => {
-      let current: string = document.querySelector("#market + #comparison")
-        ? "market"
-        : "comparison";
-      let nearest = -Infinity;
-      const bottom =
-        window.innerHeight + window.scrollY >=
-        document.documentElement.scrollHeight - 2;
-      for (const [id] of sections) {
-        const el = document.getElementById(id);
-        if (el) {
-          const top = el.getBoundingClientRect().top;
-          if ((bottom || top <= 104) && top >= nearest) {
-            nearest = top;
-            current = id;
-          }
-        }
-      }
-      setActive(current);
-    };
-    const observer = new ResizeObserver(locate);
-    observer.observe(document.body);
-    window.addEventListener("scroll", locate, { passive: true });
-    locate();
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("scroll", locate);
-    };
-  }, []);
+function ProjectRail({
+  project,
+  view,
+  onView,
+}: {
+  project: Project;
+  view: string;
+  onView: (id: string) => void;
+}) {
   return (
     <aside className="rail">
       <nav className="studioNav" aria-label="Decision sections">
         {sections.map(([id, title, Icon]) => (
-          <a
+          <button
             key={id}
-            href={"#" + id}
-            aria-current={active === id ? "location" : undefined}
-            onClick={(event) => {
-              if (!["research", "validation", "evidence"].includes(id)) return;
-              event.preventDefault();
-              const drawer = document.querySelector<HTMLDetailsElement>(
-                ".evidenceDrawer",
-              );
-              if (drawer) drawer.open = true;
-              if (id === "validation") {
-                const lab = document.getElementById(
-                  "validationLab",
-                ) as HTMLDetailsElement | null;
-                if (lab) lab.open = true;
-              }
-              const target = document.getElementById(id);
-              if (target) {
-                target.scrollIntoView({ behavior: "smooth", block: "start" });
-              }
-            }}
+            type="button"
+            aria-current={view === id ? "page" : undefined}
+            onClick={() => onView(id)}
           >
             <Icon aria-hidden />
             {title}
-          </a>
+          </button>
         ))}
       </nav>
       <div className="reference">
@@ -155,6 +115,7 @@ export default function Studio({
     [o, objective] = useState(p.objective);
   const [editing, setEditing] = useState(false);
   const [facts, set] = useState(p.facts);
+  const [view, setView] = useState("market");
   const [mode, tab] = useState(0),
     [brief, write] = useState(""),
     [url, address] = useState("");
@@ -209,6 +170,19 @@ export default function Studio({
     if (highlight)
       excerpt.current?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [highlight]);
+  useEffect(() => {
+    const hash = window.location.hash.slice(1);
+    if (sections.some(([id]) => id === hash)) setView(hash);
+  }, []);
+  useEffect(() => {
+    if (!locked) return;
+    window.scrollTo(0, 0);
+    if (view !== "validation") return;
+    document.getElementById("validationLab")?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  }, [view, locked]);
   function readSelection(
     s: Source,
     i: number,
@@ -282,18 +256,31 @@ export default function Studio({
         <h1>{q || "Untitled decision"}</h1>
         <p>{o}</p>
       </div>
-      <div className={locked ? "studioLayout" : "draftLayout"}>
-        {locked && <ProjectRail project={p} />}
+      <div
+        className={locked ? "studioLayout" : "draftLayout"}
+        data-view={locked ? view : undefined}
+      >
+        {locked && <ProjectRail project={p} view={view} onView={setView} />}
         <fieldset disabled={busy}>
-          {locked && <Market key={p.id} project={p} />}
           {locked && (
-            <Compare
-              project={p}
-              update={update}
-              run={run}
-              flag={flag}
-              dirty={dirty}
-            />
+            <div hidden={view !== "market" && view !== "validation"}>
+              <Market
+                key={p.id}
+                project={p}
+                panel={view === "validation" ? "validation" : "market"}
+              />
+            </div>
+          )}
+          {locked && (
+            <div hidden={view !== "comparison"}>
+              <Compare
+                project={p}
+                update={update}
+                run={run}
+                flag={flag}
+                dirty={dirty}
+              />
+            </div>
           )}
           {!locked && (
             <details className="editTitle">
@@ -326,8 +313,12 @@ export default function Studio({
               </div>
             </details>
           )}
-          <details className="evidenceDrawer" open={!locked}>
-            <summary>Evidence and baseline</summary>
+          <details
+            className="evidenceDrawer"
+            open={!locked || ["research", "evidence"].includes(view)}
+            hidden={locked && !["research", "evidence"].includes(view)}
+          >
+            {!locked && <summary>Evidence and baseline</summary>}
           <div className="columns">
             <section id="evidence" className="card panel">
               <div className="formTop">
@@ -426,11 +417,13 @@ export default function Studio({
               {source ? (
                 <div className="source">
                   {source.research && (
-                    <h3 id="research" className="railTarget">
-                      Company research
-                    </h3>
+                    <div className="researchBlock">
+                      <h3 id="research" className="railTarget">
+                        Company research
+                      </h3>
+                      <Findings data={source.research} />
+                    </div>
                   )}
-                  {source.research && <Findings data={source.research} />}
                   <div className="between">
                     <label className="sourceName">
                       Review source

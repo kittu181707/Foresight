@@ -480,7 +480,13 @@ function Responses({ run }: { run: Run }) {
   );
 }
 
-export default function Market({ project: p }: { project: Project }) {
+export default function Market({
+  project: p,
+  panel = "market",
+}: {
+  project: Project;
+  panel?: "market" | "validation";
+}) {
   const path = "/" + p.id + "/market";
   const eligible = (p.comparisons || []).filter(
     (s) => s.confirmed === p.confirmed,
@@ -650,8 +656,12 @@ export default function Market({ project: p }: { project: Project }) {
     <section id="market" className="card panel market">
       <div className="between">
         <div>
-          <small>SIMULATION · HYPOTHETICAL AUDIENCE</small>
-          <h2>Virtual market</h2>
+          <small>
+            {panel === "validation"
+              ? "INDEPENDENT EVIDENCE"
+              : "SIMULATION · HYPOTHETICAL AUDIENCE"}
+          </small>
+          <h2>{panel === "validation" ? "Validation" : "Virtual market"}</h2>
         </div>
         <select
           disabled={busy}
@@ -686,7 +696,13 @@ export default function Market({ project: p }: { project: Project }) {
         />
       )}
       <fieldset disabled={busy}>
-        {!run && (
+        {panel === "validation" && run?.state !== "complete" && (
+          <p className="hint">
+            Finish a market run to open validation, stress tests and the market
+            lab.
+          </p>
+        )}
+        {panel === "market" && !run && (
           <Concept
             project={p}
             submit={(body) => void open(path, body)}
@@ -921,13 +937,13 @@ export default function Market({ project: p }: { project: Project }) {
             </div>
           </div>
         )}
-        {!run && !snap && (
+        {panel === "market" && !run && !snap && (
           <p>
             For financial constraints or competitor price scenarios, save a
             priced comparison.
           </p>
         )}
-        {run && d && current && (
+        {panel === "market" && run && d && current && (
           <div key={run.id}>
             <div className="marketGroup">
               <div className="between">
@@ -1009,9 +1025,7 @@ export default function Market({ project: p }: { project: Project }) {
                   customers.
                 </p>
                 <p className="hint">
-                  {d.model.remote
-                    ? "External provider " + d.model.remote + " receives"
-                    : "Local Ollama receives"}{" "}
+                  {"External provider " + (d.model.remote || "the API") + " receives"}{" "}
                   the audience brief, public company excerpts, currency and
                   optional aggregate income, then one profile and assigned terms
                   and price per decision.{" "}
@@ -1240,59 +1254,58 @@ export default function Market({ project: p }: { project: Project }) {
                 <Results a={run.analysis} s={current} />
                 <Responses run={run} />
                 </details>
-                {run.state === "complete" && (
-                  <details id="validationLab" className="researchBox">
-                    <summary>Validation, stress tests and market lab</summary>
-                    {current.version > 0 && (
-                      <>
-                        <Stress run={run} path={path} />
-                        <Lab
-                          key={"lab" + run.id}
-                          path={path + "/" + run.id + "/lab"}
-                          snapshot={current}
-                          trials={d.design.repeats}
-                          profiles={run.analysis.profiles}
-                          useGroup={(name, brief) => {
-                            if (
-                              !eligible.some(
-                                (s) => s.version === current.version,
-                              )
-                            ) {
-                              fail(
-                                "Save a comparison for the current confirmed baseline before reusing this audience.",
-                              );
-                              return;
-                            }
-                            if (
-                              !window.confirm(
-                                "Start a new experiment draft with this proposed audience? This replaces any unsaved audience inputs.",
-                              )
-                            )
-                              return;
-                            updateAudience(initialAudience(p));
-                            select(current.version);
-                            write(d.design.public_offer);
-                            edit([
-                              { ...blank(), name: name.slice(0, 60), brief },
-                            ]);
-                            repeatSet("");
-                            requirement("");
-                            fresh();
-                          }}
-                        />
-                      </>
-                    )}
-                    <Reality
-                      key={run.id}
-                      path={path + "/" + run.id + "/checks"}
-                      arms={current.rows.length}
-                    />
-                  </details>
-                )}
               </>
             )}
           </div>
         )}
+        {panel === "validation" &&
+          run &&
+          d &&
+          current &&
+          run.state === "complete" && (
+            <section id="validationLab" className="researchBox">
+              {current.version > 0 && (
+                <>
+                  <Stress run={run} path={path} />
+                  <Lab
+                    key={"lab" + run.id}
+                    path={path + "/" + run.id + "/lab"}
+                    snapshot={current}
+                    trials={d.design.repeats}
+                    profiles={run.analysis.profiles}
+                    useGroup={(name, brief) => {
+                      if (
+                        !eligible.some((s) => s.version === current.version)
+                      ) {
+                        fail(
+                          "Save a comparison for the current confirmed baseline before reusing this audience.",
+                        );
+                        return;
+                      }
+                      if (
+                        !window.confirm(
+                          "Start a new experiment draft with this proposed audience? This replaces any unsaved audience inputs.",
+                        )
+                      )
+                        return;
+                      updateAudience(initialAudience(p));
+                      select(current.version);
+                      write(d.design.public_offer);
+                      edit([{ ...blank(), name: name.slice(0, 60), brief }]);
+                      repeatSet("");
+                      requirement("");
+                      fresh();
+                    }}
+                  />
+                </>
+              )}
+              <Reality
+                key={run.id}
+                path={path + "/" + run.id + "/checks"}
+                arms={current.rows.length}
+              />
+            </section>
+          )}
       </fieldset>
     </section>
   );

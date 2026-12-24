@@ -1034,8 +1034,8 @@ mark {
   vertical-align: middle;
 }
 
-main:not(:has(#research)) .studioNav a[href="#research"],
-main:not(:has(#validation)) .studioNav a[href="#validation"] {
+.studioLayout[data-view="research"] .columns > section:last-child,
+.studioLayout[data-view="evidence"] .source .researchBlock {
   display: none;
 }
 html {
@@ -1227,7 +1227,7 @@ html {
   display: grid;
   gap: 3px;
 }
-.studioNav a {
+.studioNav button {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1237,10 +1237,10 @@ html {
   padding: 10px 13px;
   border-radius: 6px;
 }
-.studioNav a:hover {
+.studioNav button:hover {
   background: #eaeef5;
 }
-.studioNav a[aria-current] {
+.studioNav button[aria-current] {
   color: #2144b6;
   background: #e4ecff;
   font-weight: 620;
@@ -1389,13 +1389,13 @@ input,
   }
 }
 @media (max-width: 700px) {
-  .studioNav a {
+  .studioNav button {
     flex: 1;
     padding: 9px 1px;
     justify-content: center;
     font-size: clamp(10px, 3vw, 13px);
   }
-  .studioNav a svg,
+  .studioNav button svg,
   .project > svg {
     display: none;
   }
