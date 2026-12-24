@@ -15,6 +15,7 @@ from foresight.main import create_app
 def prepared(tmp_path, monkeypatch):
     monkeypatch.setenv("FORESIGHT_PROVIDER", "openrouter")
     monkeypatch.setenv("OPENROUTER_API_KEY", "offline-unit-test")
+    monkeypatch.setenv("FORESIGHT_BATCH_PROFILES", "0")
     monkeypatch.delenv("FORESIGHT_ACCESS_CODE", raising=False)
     monkeypatch.setattr(
         market, "model_info", lambda: {"name": "test", "digest": "test", "prompt": market.PROMPT}
@@ -517,7 +518,7 @@ def test_population_ceiling_and_remote_budget(prepared, monkeypatch):
     design["groups"][0]["size"] = 99
     data = market.freeze(doc, market.Design(**design))
     assert data["steps"] == len(list(market.schedule(data))) == 500
-    assert data["limit"] == 540
+    assert data["limit"] == 580
     design["groups"][0]["size"] = 100
     with pytest.raises(ValueError, match="100 profiles"):
         market.freeze(doc, market.Design(**design))
@@ -614,7 +615,7 @@ def test_cloud_schema_keeps_maximum_and_one_attempt(prepared, monkeypatch):
     assert "offline-unit-test" not in str(run)
 
 
-def test_invalid_decision_is_repaired_once(prepared, monkeypatch):
+def test_invalid_decision_is_repaired_twice(prepared, monkeypatch):
     from foresight import jobs, providers
 
     _, _, design, doc = prepared
@@ -626,7 +627,7 @@ def test_invalid_decision_is_repaired_once(prepared, monkeypatch):
     failed = {"n": 0}
 
     def answer(data, key):
-        if key == "0.0.0.0" and failed["n"] == 0:
+        if key == "0.0.0.0" and failed["n"] < 2:
             failed["n"] += 1
             raise ValueError("bad json")
         return response(data, key)
@@ -636,8 +637,8 @@ def test_invalid_decision_is_repaired_once(prepared, monkeypatch):
     jobs.Worker(None, None).execute(run, lambda state: states.append(state) or True)
     assert states[-1] == "complete"
     assert "0.0.0.0" in run["records"]
-    assert run["tries"]["0.0.0.0"] == 2
-    assert run["attempts"] == run["steps"] + 1 <= run["limit"]
+    assert run["tries"]["0.0.0.0"] == 3
+    assert run["attempts"] == run["steps"] + 2 <= run["limit"]
 
 
 def test_named_profile_batch_and_concept_citations(prepared, monkeypatch):
@@ -725,7 +726,7 @@ def test_batch_repair_preserves_successful_members_and_call_limit(prepared, monk
     monkeypatch.setenv("OPENROUTER_API_KEY", "offline-unit-test")
     monkeypatch.setenv("FORESIGHT_EMBED_MODEL", "")
     monkeypatch.setattr(market, "model_info", lambda: providers.info("market", market.PROMPT))
-    monkeypatch.delenv("FORESIGHT_BATCH_PROFILES", raising=False)
+    monkeypatch.setenv("FORESIGHT_BATCH_PROFILES", "1")
     design["groups"][0]["size"] = 3
     frozen = market.freeze(doc, market.Design(**design))
     calls = []
@@ -741,6 +742,11 @@ def test_batch_repair_preserves_successful_members_and_call_limit(prepared, monk
 
     monkeypatch.setattr(market, "panel", panel)
     monkeypatch.setattr(market, "infer", response)
+    monkeypatch.setattr(
+        market,
+        "reactions",
+        lambda run, keys: {key: response(run, key) for key in keys},
+    )
     states = []
     jobs.Worker(None, None).execute(frozen, lambda state: states.append(state) or True)
     assert states[-1] == "complete"

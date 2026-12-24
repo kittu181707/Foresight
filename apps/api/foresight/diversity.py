@@ -73,14 +73,19 @@ def batches(data, phase):
                 if chunk:
                     yield chunk
     else:
-        for key in market.schedule(data):
+        size = 1 if data.get("batch_size", 1) == 1 else market.PROFILE_BATCH
+        pending = [
+            key
+            for key in market.schedule(data)
             if (
                 key.count(".") == 3
                 and key not in data["records"]
                 and not data["tries"].get(key)
                 and key.rsplit(".", 2)[0] in data["records"]
-            ):
-                yield (key,)
+            )
+        ]
+        for start in range(0, len(pending), size):
+            yield tuple(pending[start : start + size])
 
 
 def screen(data, checkpoint, record):

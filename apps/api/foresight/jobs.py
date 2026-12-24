@@ -34,7 +34,7 @@ def infer_metered(data, keys, usage):
         try:
             if keys[0].count(".") == 1:
                 return market.panel(data, keys)
-            return {keys[0]: market.infer(data, keys[0])}
+            return market.reactions(data, keys)
         finally:
             usage.update(meter)
 
@@ -168,6 +168,7 @@ class Worker:
                 (2, "profiles"),
                 (3, "decisions"),
                 (4, "decisions"),
+                (4, "decisions"),
             )
             for phase, stage in phases:
                 if phase == 3 and not data.get("previous") and not data.get("diversity"):
@@ -196,7 +197,7 @@ class Worker:
                             if msg == "Invalid response or inference failure"
                             and k.count(".") == 3
                             and k not in data["records"]
-                            and data["tries"].get(k, 0) < 2
+                            and data["tries"].get(k, 0) < 3
                         ][: max(0, available)]
                     )
                 elif phase == 2:

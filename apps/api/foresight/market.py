@@ -240,7 +240,7 @@ def freeze(doc, design):
         "limit": min(
             tasks
             + (2 + (count + 9) // 10 if embed else 0)
-            + ((tasks - count + 9) // 10 if remote else 0),
+            + ((tasks - count + 4) // 5 if remote else 0),
             cap,
         )
         if remote
@@ -465,6 +465,108 @@ def panel(run, keys):
     return result
 
 
+def accept(run, key, schema, data, answer):
+    if schema is Profile:
+        decorate(run, key, data, answer)
+        return answer
+    if issubclass(schema, Response):
+        maximum = data["customer"]["maximum"]
+        if answer["evidence"] not in data:
+            raise ValueError("Unavailable evidence")
+        price = Decimal(data["price"].rsplit(" ", 1)[1]) if "price" in data else None
+        if (
+            answer["choice"] == "buy"
+            and maximum is not None
+            and price is not None
+            and price > Decimal(str(maximum))
+        ):
+            raise ValueError("Choice violates stated maximum")
+        amount = answer["willingness_to_pay"]
+        unit = (
+            run["snapshot"]["inputs"]["currency"]
+            if price is not None
+            else offer_unit(data["offer"], answer["wtp_currency"])
+        )
+        if (
+            schema is Intent
+            or amount is None
+            or not unit
+            or (
+                price is not None
+                and answer["wtp_currency"]
+                and answer["wtp_currency"].casefold() != unit.casefold()
+            )
+            or (maximum is not None and amount > maximum)
+            or (answer["choice"] == "buy" and price is not None and Decimal(str(amount)) < price)
+        ):
+            # An inconsistent or unpriced estimate cannot be repaired with the offer price.
+            answer["willingness_to_pay"] = None
+            unit = None
+        answer["wtp_currency"] = unit
+        answer["passage"] = data[answer["evidence"]]
+        answer["behavior"] = behavior_label(answer)
+        if not str(answer.get("concern") or "").strip():
+            answer["concern"] = answer["unclear"]
+    return answer
+
+
+def reactions(run, keys):
+    if len(keys) == 1:
+        return {keys[0]: infer(run, keys[0])}
+    prompts = [payload(run, key) for key in keys]
+    schema = prompts[0][0]
+    if any(item[0] is not schema for item in prompts):
+        return {key: infer(run, key) for key in keys}
+    entries = [
+        {"slot": f"member_{i}", **data} for i, (_, _, data) in enumerate(prompts)
+    ]
+    reply = complete(
+        "chat",
+        {
+            "model": run["model"]["name"],
+            "stream": False,
+            "think": False,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": prompts[0][1]
+                    + " Apply these instructions once for each input slot. Return one independent decision per slot with that exact field name. Do not let one customer see another customer's offer.",
+                },
+                {
+                    "role": "user",
+                    "content": json.dumps({"slots": entries}, ensure_ascii=False),
+                },
+            ],
+            "format": {
+                "type": "object",
+                "properties": {
+                    f"member_{i}": output_schema(schema) for i in range(len(keys))
+                },
+                "required": [f"member_{i}" for i in range(len(keys))],
+                "additionalProperties": False,
+            },
+            "options": {
+                "seed": run["seed"] % (2**32),
+                "temperature": 0.8,
+                "num_predict": 420 * len(keys),
+            },
+        },
+    )
+    if not reply.get("done") or reply.get("done_reason") == "length":
+        raise ValueError("Incomplete response")
+    members = json.loads(reply["message"]["content"])
+    if not isinstance(members, dict):
+        raise TypeError("Expected named decision slots")
+    result = {}
+    for idx, key in enumerate(keys):
+        try:
+            answer = schema.model_validate(members.get(f"member_{idx}")).model_dump()
+            result[key] = accept(run, key, schema, prompts[idx][2], answer)
+        except ValueError:
+            continue
+    return result
+
+
 def infer(run, key, avoid=None):
     schema, system, data = payload(run, key)
     if avoid and schema is Profile:
@@ -505,47 +607,7 @@ def infer(run, key, avoid=None):
             and 0 <= usage["cost"] < 1e6
         ):
             answer["_usd"] = usage["cost"]
-    if schema is Profile:
-        decorate(run, key, data, answer)
-    if issubclass(schema, Response):
-        maximum = data["customer"]["maximum"]
-        if answer["evidence"] not in data:
-            raise ValueError("Unavailable evidence")
-        price = Decimal(data["price"].rsplit(" ", 1)[1]) if "price" in data else None
-        if (
-            answer["choice"] == "buy"
-            and maximum is not None
-            and price is not None
-            and price > Decimal(str(maximum))
-        ):
-            raise ValueError("Choice violates stated maximum")
-        amount = answer["willingness_to_pay"]
-        unit = (
-            run["snapshot"]["inputs"]["currency"]
-            if price is not None
-            else offer_unit(data["offer"], answer["wtp_currency"])
-        )
-        if (
-            schema is Intent
-            or amount is None
-            or not unit
-            or (
-                price is not None
-                and answer["wtp_currency"]
-                and answer["wtp_currency"].casefold() != unit.casefold()
-            )
-            or (maximum is not None and amount > maximum)
-            or (answer["choice"] == "buy" and price is not None and Decimal(str(amount)) < price)
-        ):
-            # An inconsistent or unpriced estimate cannot be repaired with the offer price.
-            answer["willingness_to_pay"] = None
-            unit = None
-        answer["wtp_currency"] = unit
-        answer["passage"] = data[answer["evidence"]]
-        answer["behavior"] = behavior_label(answer)
-        if not str(answer.get("concern") or "").strip():
-            answer["concern"] = answer["unclear"]
-    return answer
+    return accept(run, key, schema, data, answer)
 
 
 def analyze(run):
