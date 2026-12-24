@@ -327,12 +327,25 @@ export function AudienceForm({
     </div>
   );
 }
-export function observedSummary(e: Evidence) {
+type SavedEvidence = Omit<Evidence, "currency" | "bands"> & {
+  currency: string | null;
+  bands: (Omit<Band, "group"> & {
+    group: number | null;
+    location?: string | null;
+  })[];
+};
+export function observedSummary(e: SavedEvidence) {
   const total = e.bands.reduce((s, b) => s + b.count, 0);
-  const result = [total.toLocaleString() + " observed customers"];
+  const result = [
+    e.bands[0]?.group == null
+      ? "Reported customer shares · sample size unknown"
+      : total.toLocaleString() + " observed customers",
+  ];
   const ages = new Map<string, number>();
   for (const b of e.bands) {
-    const label = b.age_band.trim() || "Unknown age";
+    const label =
+      [b.age_band.trim(), b.location].filter(Boolean).join(" · ") ||
+      "Unknown age";
     ages.set(label, (ages.get(label) ?? 0) + b.count);
   }
   for (const [label, n] of ages)
@@ -351,7 +364,10 @@ export function observedSummary(e: Evidence) {
 export function AudienceSummary({
   design,
 }: {
-  design: Audience & { groups: { name: string }[] };
+  design: Omit<Audience, "evidence"> & {
+    evidence?: SavedEvidence | null;
+    groups: { name: string }[];
+  };
 }) {
   const e = design.evidence;
   return (
@@ -363,14 +379,22 @@ export function AudienceSummary({
       {e && (
         <details>
           <summary>
-            {e.source} · {e.period} · {e.currency}
+            {e.source} · {e.period}
+            {e.currency && " · " + e.currency}
           </summary>
           <p>{observedSummary(e).join(" / ")}</p>
           {e.bands.map((b, i) => (
             <p key={i}>
-              {design.groups[b.group].name} · {b.count} customers · Age{" "}
-              {b.age_band || "unknown"} · Annual income {b.income ?? "—"} ·
-              Revenue per customer {b.revenue ?? "—"}
+              {b.group == null
+                ? [b.location || "Overall audience", b.count / 100 + "%"].join(
+                    " · ",
+                  )
+                : design.groups[b.group].name +
+                  " · " +
+                  b.count +
+                  " customers"}{" "}
+              · Age {b.age_band || "unknown"} · Annual income {b.income ?? "—"}{" "}
+              · Revenue per customer {b.revenue ?? "—"}
             </p>
           ))}
         </details>

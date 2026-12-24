@@ -5,6 +5,7 @@ import os
 import re
 import time
 from datetime import UTC, datetime
+from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPException
 from urllib.error import HTTPError
 from urllib.parse import urlencode, urlsplit
@@ -29,6 +30,8 @@ def fetch(url, headers=None):
                     if urlsplit(url).hostname in ("www.sec.gov", "data.sec.gov")
                     else 1_500_000
                 )
+                if url.startswith("https://data.sec.gov/api/xbrl/companyfacts/"):
+                    limit = 24_000_000
                 raw = response.read(limit + 1)
                 if len(raw) > limit:
                     raise ValueError
@@ -44,7 +47,10 @@ def fetch(url, headers=None):
 
 
 BENCHMARK = re.compile(
-    r"\b(?:NPS|net promoter score|(?:churn|retention|conversion|acquisition|renewal) rate)\b", re.I
+    r"\b(?:NPS|net promoter score|(?:churn|retention|conversion|acquisition|renewal) rate|"
+    r"ARPU|average revenue per (?:customer|user|subscriber)|customer acquisition cost|"
+    r"cost per unit|unit cost|customer lifetime value|annual revenue|gross profit)\b",
+    re.I,
 )
 AUDIENCE = re.compile(
     r"\b(?:customer|subscriber|segment|audience|demographic|retention|income|loyalty|age group)s?\b",
@@ -57,7 +63,7 @@ def excerpt(parts, query, limit=850):
     body = "\n".join(t for _, t in parts)[:150000]
     phrases = list(
         dict.fromkeys(
-            " ".join(s.split()) for s in re.split(r"[\r\n]+|(?<=[.!?;])\s+", body) if s.strip()
+            " ".join(s.split()) for s in re.split(r"[\r\n]+|(?<=[.!?])\s+", body) if s.strip()
         )
     )
     if not phrases:
@@ -70,9 +76,22 @@ def excerpt(parts, query, limit=850):
         relevant = [s for s in candidates if kind.search(s)]
         relevant.sort(key=lambda s: name not in s.casefold())
         priority.append(relevant)
+    # Keep complete percentage breakdowns together, including semicolon-separated bands.
+    mixes = [
+        s
+        for s in phrases
+        if len(s) <= limit and s.count("%") >= 2 and AUDIENCE.search(s) and name in s.casefold()
+    ]
     text = []
     left = limit
-    for s in [*priority[0][:2], phrases[0], *priority[1][:2], *priority[2][:2], *phrases]:
+    for s in [
+        *mixes[:1],
+        *priority[0][:2],
+        phrases[0],
+        *priority[1][:2],
+        *priority[2][:2],
+        *phrases,
+    ]:
         if left < 5:
             break
         if s not in text and len(s) <= left:
@@ -200,6 +219,28 @@ def sources(settings):
     if settings["indicator"]:
         collect("World Bank", economy)
     return results, errors
+
+
+def benchmark_sources(settings):
+    """Independent free news queries keep popular general news from crowding out metrics."""
+    topics = {
+        "Customer metrics": '"net promoter score" OR "churn rate" OR "retention rate"',
+        "Audience": '"customer demographics" OR "age distribution" OR "household income"',
+        "Economics": '"ARPU" OR "customer acquisition cost" OR "unit cost" OR "annual revenue"',
+    }
+
+    def collect(topic):
+        lookup = f"{settings['query']} ({topic})"
+        return sources(
+            dict(settings, query=lookup, urls=[], brave=False, store=False, indicator="")
+        )
+
+    rows, gaps = [], []
+    with ThreadPoolExecutor(max_workers=len(topics)) as pool:
+        for label, (items, errors) in zip(topics, pool.map(collect, topics.values())):
+            rows.extend(items)
+            gaps.extend(f"{label} · {error}" for error in errors)
+    return rows, gaps
 
 
 def extracts(items, query):

@@ -61,7 +61,13 @@ def prepared(tmp_path, monkeypatch):
 
 def response(run, key):
     if key.count(".") == 1:
-        return {"goal": "learn", "constraint": "daytime", "alternative": "other", "maximum": None}
+        group = run["design"]["groups"][int(key.split(".")[0])]
+        return {
+            "goal": "learn " + group["brief"],
+            "constraint": "daytime",
+            "alternative": "other",
+            "maximum": None,
+        }
     group, _, _, arm = key.split(".")
     return {
         "choice": "buy" if group == arm else "decline",
@@ -557,6 +563,8 @@ def test_cloud_schema_keeps_maximum_and_one_attempt(prepared, monkeypatch):
     _, _, design, doc = prepared
     monkeypatch.setenv("FORESIGHT_PROVIDER", "openrouter")
     monkeypatch.setenv("OPENROUTER_API_KEY", "offline-unit-test")
+    # This fixture substitutes inference only. Keep the independent embedding gateway offline.
+    monkeypatch.setenv("FORESIGHT_EMBED_MODEL", "")
     monkeypatch.setattr(market, "model_info", lambda: providers.info("market", market.PROMPT))
     assert "maximum" in providers.strict_schema(market.Profile.model_json_schema())["required"]
     run = market.freeze(doc, market.Design(**design))

@@ -3,6 +3,23 @@ import { Search, ExternalLink } from "lucide-react";
 import { date } from "./model";
 type Segment = { name: string; brief: string; weight: number; source: number };
 export type Research = {
+  customer_mix?: {
+    quote: string;
+    source: number;
+    evidence: {
+      source: string;
+      period: string;
+      currency: string | null;
+      bands: {
+        group: null;
+        age_band: string;
+        location: string | null;
+        count: number;
+        income: number | null;
+        revenue: number | null;
+      }[];
+    };
+  } | null;
   benchmarks?: {
     nps: number | null;
     note: string;
@@ -250,6 +267,45 @@ export function Findings({ data }: { data: Research }) {
           <p>{data.industry.decision_factors}</p>
           <p>Barriers · {data.industry.barriers}</p>
         </article>
+      )}
+      {data.customer_mix && (
+        <section>
+          <h3>Reported customer mix · {data.customer_mix.evidence.period}</h3>
+          {data.customer_mix.evidence.bands.map((band, i) => (
+            <p key={i}>
+              <strong>
+                {[band.age_band, band.location].filter(Boolean).join(" · ")} ·{" "}
+                {band.count / 100}%
+              </strong>
+              {band.income != null && (
+                <>
+                  {" "}
+                  · Annual income {data.customer_mix?.evidence.currency}{" "}
+                  {band.income.toLocaleString()}
+                </>
+              )}
+              {band.revenue != null && (
+                <>
+                  {" "}
+                  · Revenue per customer {
+                    data.customer_mix?.evidence.currency
+                  }{" "}
+                  {band.revenue.toLocaleString()}
+                </>
+              )}
+            </p>
+          ))}
+          <p className="hint">
+            Quick purchase and retention studies sample these shares across the
+            entire audience. Behavioral group weights remain separate
+            assumptions. Check the source and survey scope before relying on
+            these figures.
+          </p>
+          <details>
+            <summary>Source excerpt [{data.customer_mix.source}]</summary>
+            <p>{data.customer_mix.quote}</p>
+          </details>
+        </section>
       )}
       <Benchmarks data={data} />
       {data.items.some((x) => x.measure) && (

@@ -3,7 +3,7 @@
 from random import Random
 from statistics import mean, correlation
 from typing import Annotated
-from pydantic import Field, StringConstraints
+from pydantic import Field, StringConstraints, model_validator
 from .comparison import Strict
 
 MAX_GROUPS = 12
@@ -12,7 +12,8 @@ Amount = Annotated[float, Field(ge=0, le=1e15, allow_inf_nan=False)]
 
 
 class Band(Strict):
-    group: int = Field(strict=True, ge=0, lt=MAX_GROUPS)
+    group: int | None = Field(strict=True, ge=0, lt=MAX_GROUPS)
+    location: Label | None = None
     count: int = Field(strict=True, ge=1, le=10**9)
     age_band: str = Field(max_length=30)
     income: Amount | None
@@ -22,29 +23,44 @@ class Band(Strict):
 class Evidence(Strict):
     source: Label
     period: Label
-    currency: str = Field(pattern="^[A-Z]{3}$")
+    currency: str | None = Field(pattern="^[A-Z]{3}$")
     bands: list[Band] = Field(min_length=1, max_length=200)
+
+    @model_validator(mode="after")
+    def consistent_scope(self):
+        if self.currency is None and any(
+            b.income is not None or b.revenue is not None for b in self.bands
+        ):
+            raise ValueError("Provide a currency for financial observations.")
+        if len({b.group is None for b in self.bands}) > 1:
+            raise ValueError("Do not mix market-wide shares with group observations.")
+        return self
 
 
 def allocate(design, seed):
     evidence = design.evidence
     if not evidence:
         return {}
-    if {b.group for b in evidence.bands} != set(range(len(design.groups))):
+    # A customer-wide distribution describes the audience as a whole. It provides
+    # no evidence that a given behavioral group is older, richer or more local.
+    pools = {}
+    pooled = evidence.bands[0].group is None
+    for g, group in enumerate(design.groups):
+        pools.setdefault(None if pooled else g, []).extend(f"{g}.{p}" for p in range(group.size))
+    if {b.group for b in evidence.bands} != set(pools):
         raise ValueError("Supply aggregate observations for each current group.")
     rng = Random(seed)
     assignment = {}
-    for g, group in enumerate(design.groups):
+    for g, ids in pools.items():
         bands = [(i, b) for i, b in enumerate(evidence.bands) if b.group == g]
         total = sum(b.count for _, b in bands)
-        ids = list(range(group.size))
         rng.shuffle(ids)
-        for j, p in enumerate(ids):
-            pos = (j + 0.5) * total / group.size
+        for j, pid in enumerate(ids):
+            pos = (j + 0.5) * total / len(ids)
             for i, b in bands:
                 pos -= b.count
                 if pos < 0:
-                    assignment[f"{g}.{p}"] = i
+                    assignment[pid] = i
                     break
     return assignment
 

@@ -17,7 +17,11 @@ import Provider from "./provider";
 import Studio from "./studio";
 import { Findings } from "./research";
 
-type Launch = { count: number; behavior: string };
+type Launch = {
+  count: number;
+  behavior: string;
+  pricing?: import("./compare").Snapshot["inputs"];
+};
 async function automatic(
   doc: Project,
   launch: Launch,
@@ -51,7 +55,7 @@ async function automatic(
     groups.reduce((best, g) => (gap(g) > gap(best) ? g : best)).size++;
   }
   const root = "/" + doc.id;
-  const saved = await request<Project>(root, "PUT", {
+  let saved = await request<Project>(root, "PUT", {
     revision: doc.revision,
     question: doc.question,
     objective: doc.objective,
@@ -59,17 +63,31 @@ async function automatic(
     confirm: true,
   });
   onSaved(saved);
+  let version = 0;
+  if (launch.pricing) {
+    saved = await request<Project>(root + "/compare?save=true", "POST", {
+      ...launch.pricing,
+      revision: saved.revision,
+    });
+    onSaved(saved);
+    version = saved.comparisons?.at(-1)?.version ?? 0;
+    if (!version)
+      throw new Error("No priced comparison was saved. Review the draft.");
+  }
   const preview = await request<{ id: string; revision: number }>(
     root + "/market",
     "POST",
     {
       revision: saved.revision,
-      version: 0,
+      version,
       public_offer: offer,
-      proposal: doc.question,
+      proposal: version ? undefined : doc.question,
       groups,
+      evidence: ["purchase", "retention"].includes(launch.behavior)
+        ? (research?.customer_mix?.evidence ?? null)
+        : null,
       repeats: 2,
-      constraint: "none",
+      constraint: version ? "contribution" : "none",
       automate: true,
       behavior: launch.behavior,
       industry: research?.industry?.sector || null,
@@ -112,9 +130,33 @@ function Home({
   const [country, region] = useState(""),
     [url, link] = useState("");
   const [draft, keep] = useState<Project>();
+  const [priced, setPriced] = useState(false);
   const quick = auto && !!company.trim();
   function submit(event: FormEvent) {
     event.preventDefault();
+    let pricing: Launch["pricing"];
+    if (quick && priced && behavior === "purchase") {
+      const data = new FormData(event.currentTarget as HTMLFormElement);
+      const field = (key: string) => String(data.get(key) ?? "").trim();
+      pricing = {
+        currency: field("currency").toUpperCase(),
+        units: Number(field("units")),
+        baseline: {
+          price: field("currentPrice"),
+          cost: field("currentCost"),
+          capacity: Number(field("currentCapacity")),
+        },
+        variants: [
+          {
+            name: "Proposed change",
+            terms: question.trim(),
+            price: field("newPrice"),
+            cost: field("newCost"),
+            capacity: Number(field("newCapacity")),
+          },
+        ],
+      };
+    }
     if (question.trim() && (quick || objective.trim()))
       create(
         question.trim(),
@@ -122,7 +164,7 @@ function Home({
         company.trim(),
         web,
         { country, url: url.trim() },
-        quick ? { count, behavior } : undefined,
+        quick ? { count, behavior, pricing } : undefined,
         draft,
       );
   }
@@ -411,12 +453,96 @@ function Home({
                 </select>
               </label>
             </div>
+            {behavior === "purchase" && (
+              <>
+                <div className="sourceChecks">
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={priced}
+                      onChange={(e) => setPriced(e.target.checked)}
+                    />{" "}
+                    Optimize price against costs and capacity
+                  </label>
+                </div>
+                {priced && (
+                  <fieldset className="researchBox">
+                    <legend>Offer economics</legend>
+                    <p className="hint">
+                      Use the same period for both offers. Enter prices here and
+                      keep the decision text free of prices. Costs and capacity
+                      stay out of customer prompts.
+                    </p>
+                    <div className="marketFields">
+                      <label>
+                        Currency code
+                        <input
+                          name="currency"
+                          required
+                          pattern="[a-zA-Z]{3}"
+                          maxLength={3}
+                        />
+                      </label>
+                      <label>
+                        Current units sold
+                        <input
+                          name="units"
+                          type="number"
+                          required
+                          min={1}
+                          max={100000}
+                        />
+                      </label>
+                    </div>
+                    {["current", "new"].map((prefix) => (
+                      <div className="marketFields" key={prefix}>
+                        <label>
+                          {prefix === "current" ? "Current" : "Proposed"} price
+                          <input
+                            required
+                            name={prefix + "Price"}
+                            type="number"
+                            step="0.01"
+                            min="0.01"
+                            max="99999999.99"
+                          />
+                        </label>
+                        <label>
+                          Unit cost
+                          <input
+                            required
+                            name={prefix + "Cost"}
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            max="99999999.99"
+                          />
+                        </label>
+                        <label>
+                          Capacity in units
+                          <input
+                            required
+                            name={prefix + "Capacity"}
+                            type="number"
+                            min={1}
+                            max={100000}
+                          />
+                        </label>
+                      </div>
+                    ))}
+                  </fieldset>
+                )}
+              </>
+            )}
             <p className="hint">
               Use the sourced product description as the baseline and the
-              proposed audience weights as assumptions. Review the saved
-              evidence before acting. The model receives the scenario, public
-              evidence and simulated responses. Two matched trials · {5 * count}{" "}
-              simulation steps plus research, embeddings, diagnosis and advisor
+              proposed audience weights as assumptions. Purchase and retention
+              studies sample available company customer shares independently of
+              those groups. Review the saved evidence before acting. The model
+              receives the scenario, public evidence and simulated responses.
+              Two matched trials · {5 * count} simulation steps. The provider
+              may batch profiles and check simulated behavior descriptions for
+              duplicates. Additional research, embedding, diagnosis and advisor
               calls. Charges may apply.
             </p>
           </>

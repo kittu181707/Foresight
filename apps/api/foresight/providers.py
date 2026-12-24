@@ -8,9 +8,9 @@ import time
 from contextlib import contextmanager
 from contextvars import ContextVar
 from http.client import HTTPException
-from urllib.error import HTTPError
+import urllib3
 from urllib.parse import urlsplit
-from urllib.request import Request, HTTPRedirectHandler, build_opener
+from urllib.request import HTTPRedirectHandler, getproxies, proxy_bypass
 
 ROOT = "https://openrouter.ai/api/v1"
 
@@ -38,7 +38,20 @@ def parallelism():
 slots = threading.BoundedSemaphore(parallelism())
 
 
+# Reuse TLS connections across the market worker threads. Never follow redirects
+# or automatically resubmit provider requests, including on stale connections.
+_pool = urllib3.PoolManager(maxsize=parallelism(), block=True)
+_proxy_url = getproxies().get("https")
+_proxy_pool = (
+    urllib3.ProxyManager(_proxy_url, maxsize=parallelism(), block=True)
+    if _proxy_url and _proxy_url.startswith(("http://", "https://"))
+    else None
+)
+
+
 class FixedHost(HTTPRedirectHandler):
+    """Keep credentials for analytics reads on their configured host."""
+
     def redirect_request(self, *args):
         return None
 
@@ -143,34 +156,50 @@ def info(role, prompt):
 
 def post(kind, payload):
     url, key = target(kind)
-    req = Request(
-        url, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"}
-    )
-    req.add_unredirected_header("Authorization", "Bearer " + key)
+    pool = _proxy_pool if _proxy_pool and not proxy_bypass(urlsplit(url).hostname) else _pool
+    body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
     try:
         with slots:
             pace()
             meter = _meter.get()
             if meter is not None:
                 meter["calls"] += 1
-            with build_opener(FixedHost).open(req, timeout=100) as response:
-                result = json.loads(response.read(12_000_000))
+            response = pool.request(
+                "POST",
+                url,
+                body=body,
+                headers={"Content-Type": "application/json", "Authorization": "Bearer " + key},
+                retries=False,
+                redirect=False,
+                preload_content=False,
+                timeout=urllib3.Timeout(connect=15, read=100),
+            )
+            try:
+                if response.status == 429:
+                    global _cooldown
+                    delay = response.headers.get("Retry-After", "")
+                    seconds = (
+                        int(delay) if delay.isascii() and delay.isdigit() and len(delay) < 9 else 30
+                    )
+                    with _gate:
+                        _cooldown = max(_cooldown, time.monotonic() + seconds)
+                    raise RemoteFailure(
+                        f"Provider rate limit. Wait {seconds} seconds before resuming."
+                    )
+                if not 200 <= response.status < 300:
+                    raise RemoteFailure(
+                        f"Provider returned HTTP {response.status}. Check credentials, credits, model support and rate limits."
+                    )
+                raw = response.read(12_000_001)
+                if len(raw) > 12_000_000:
+                    raise RemoteFailure("Provider response exceeded the size limit.")
+                result = json.loads(raw)
+            finally:
+                response.close()
+                response.release_conn()
     except RemoteFailure:
         raise
-    except HTTPError as exc:
-        if exc.code == 429:
-            global _cooldown
-            delay = (exc.headers or {}).get("Retry-After", "")
-            seconds = int(delay) if delay.isascii() and delay.isdigit() and len(delay) < 9 else 30
-            with _gate:
-                _cooldown = max(_cooldown, time.monotonic() + seconds)
-            raise RemoteFailure(
-                f"Provider rate limit. Wait {seconds} seconds before resuming."
-            ) from exc
-        raise RemoteFailure(
-            f"Provider returned HTTP {exc.code}. Check credentials, credits, model support and rate limits."
-        ) from exc
-    except (HTTPException, OSError, ValueError) as exc:
+    except (urllib3.exceptions.HTTPError, HTTPException, OSError, ValueError) as exc:
         raise RemoteFailure("Provider connection failed or returned invalid JSON.") from exc
     if meter is not None and isinstance(result, dict):
         usage = result.get("usage")

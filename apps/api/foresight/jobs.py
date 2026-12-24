@@ -11,7 +11,7 @@ from fastapi import HTTPException, Request
 from sqlalchemy import JSON, Column, Integer, String, Table, select, update
 from sqlalchemy.exc import IntegrityError
 
-from . import insights, market, providers, advisor
+from . import insights, market, providers, advisor, diversity
 from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 from itertools import islice
 
@@ -29,11 +29,12 @@ def job_table(metadata, name="market_runs"):
     )
 
 
-def infer_metered(data, key, usage):
+def infer_metered(data, keys, usage):
     with providers.measure() as meter:
         try:
-            answer = market.infer(data, key)
-            return answer
+            if keys[0].count(".") == 1:
+                return market.panel(data, keys)
+            return {keys[0]: market.infer(data, keys[0])}
         finally:
             usage.update(meter)
 
@@ -45,7 +46,7 @@ def record(data, stage, meter, elapsed):
     stats["seconds"] = round(stats["seconds"] + elapsed, 3)
     for field in ("calls", "cost_count", "cost_usd"):
         stats[field] = round(stats[field] + meter.get(field, 0), 9)
-    if stage in ("profiles", "decisions"):
+    if stage in ("profiles", "decisions", "diversity"):
         data["inference_seconds"] = round(data.get("inference_seconds", 0) + elapsed, 3)
         if meter.get("cost_count"):
             data["cost_count"] = data.get("cost_count", 0) + meter["cost_count"]
@@ -109,6 +110,24 @@ class Worker:
             nonlocal rev
             if self.stop.is_set():
                 return False
+            data["progress"] = {
+                "completed": len(data["records"]),
+                "failed": len(data["errors"]),
+                **{
+                    k: data.get(k)
+                    for k in (
+                        "attempts",
+                        "stage",
+                        "execution",
+                        "cost_count",
+                        "cost_usd",
+                        "inference_seconds",
+                        "diversity",
+                        "notice",
+                    )
+                    if k in data
+                },
+            }
             with self.engine.begin() as conn:
                 saved = conn.execute(
                     update(t)
@@ -132,14 +151,22 @@ class Worker:
         width = providers.parallelism()
         with ThreadPoolExecutor(max_workers=width) as pool:
             for phase, stage in ((1, "profiles"), (3, "decisions")):
-                pending = (
-                    k
-                    for k in market.schedule(data)
-                    if k.count(".") == phase
-                    and k not in data["records"]
-                    and not data["tries"].get(k)
-                    and (phase == 1 or k.rsplit(".", 2)[0] in data["records"])
-                )
+                if phase == 3 and not data.get("previous") and not data.get("diversity"):
+                    try:
+                        if market.model_info() != data["model"] or (
+                            data.get("diversity_model")
+                            and providers.model("embed") != data["diversity_model"]
+                        ):
+                            raise ValueError
+                    except (ValueError, KeyError, OSError):
+                        data["notice"] = (
+                            "Restore the original provider and embedding model to resume."
+                        )
+                        checkpoint("paused")
+                        return
+                    if not diversity.screen(data, checkpoint, record):
+                        return
+                pending = diversity.batches(data, phase)
                 active = {}
                 failure = None
                 exhausted = False
@@ -157,16 +184,17 @@ class Worker:
                                 failure = "Restore the original inference provider to resume."
                             if not failure:
                                 data.pop("notice", None)
-                                for key in batch:
-                                    data["tries"][key] = 1
+                                for keys in batch:
+                                    for key in keys:
+                                        data["tries"][key] = 1
                                 data["attempts"] += len(batch)
                                 if not checkpoint("running"):
                                     return
                                 start = time.monotonic()
-                                for key in batch:
+                                for keys in batch:
                                     usage = {}
-                                    active[pool.submit(infer_metered, data, key, usage)] = (
-                                        key,
+                                    active[pool.submit(infer_metered, data, keys, usage)] = (
+                                        keys,
                                         usage,
                                     )
                     if not active:
@@ -176,21 +204,23 @@ class Worker:
                     while active:
                         done, _ = wait(active, return_when=FIRST_COMPLETED)
                         for f in done:
-                            key, usage = active.pop(f)
+                            keys, usage = active.pop(f)
                             try:
-                                answer = f.result()
-                                answer.pop("_usd", None)
-                                data["records"][key] = answer
-                                data["errors"].pop(key, None)
+                                for key, answer in f.result().items():
+                                    answer.pop("_usd", None)
+                                    data["records"][key] = answer
+                                    data["errors"].pop(key, None)
                                 invalid = 0
                             except providers.Deferred as exc:
                                 # Gateway confirms no outbound request took place.
-                                data["tries"].pop(key, None)
+                                for key in keys:
+                                    data["tries"].pop(key, None)
                                 data["attempts"] -= 1
                                 failure = str(exc)
                             except providers.RemoteFailure as exc:
                                 failure = str(exc)
-                                data["errors"][key] = failure
+                                for key in keys:
+                                    data["errors"][key] = failure
                             except (
                                 ValueError,
                                 OSError,
@@ -199,7 +229,8 @@ class Worker:
                                 IndexError,
                                 AttributeError,
                             ):
-                                data["errors"][key] = "Invalid response or inference failure"
+                                for key in keys:
+                                    data["errors"][key] = "Invalid response or inference failure"
                                 invalid += 1
                                 if invalid >= width:
                                     failure = "No valid responses in the latest requests."
@@ -247,7 +278,12 @@ class Worker:
                     return
                 began = time.monotonic()
                 try:
-                    data["records"][key] = market.infer(data, key)
+                    answer = market.infer(data, key)
+                    if key.count(".") == 1:
+                        existing = {k: v for k, v in data["records"].items() if k.count(".") == 1}
+                        if diversity.duplicates({**existing, key: answer})[0]:
+                            raise ValueError("Repeated profile")
+                    data["records"][key] = answer
                     data["errors"].pop(key, None)
                 except (ValueError, OSError, KeyError, TypeError):
                     data["errors"][key] = "Invalid response or inference failure"
@@ -349,6 +385,23 @@ def install(app, worker, project, now):
                 ).mappings()
             ]
 
+    @app.get(base + "/{rid}/progress")
+    def progress(request: Request, pid: str, rid: str):
+        with worker.engine.connect() as conn:
+            project(conn, request.state.owner, pid)
+            row = (
+                conn.execute(
+                    select(t.c.state, t.c.revision, t.c.data["progress"].label("progress")).where(
+                        t.c.project == pid, t.c.id == rid
+                    )
+                )
+                .mappings()
+                .first()
+            )
+            if not row:
+                raise HTTPException(404, "Run not found.")
+            return dict(row)
+
     @app.get(base + "/{rid}")
     def replay(request: Request, pid: str, rid: str):
         with worker.engine.connect() as conn:
@@ -385,9 +438,16 @@ def install(app, worker, project, now):
             return view(row)
 
     @app.post(base + "/{rid}/iterate")
-    def iterate(request: Request, pid: str, rid: str):
-        # One immutable successor per saved pivot. Double clicks replay the same child.
-        child = hashlib.sha256((rid + ":pivot").encode()).hexdigest()
+    def iterate(
+        request: Request, pid: str, rid: str, price_arm: int | None = None, price: str | None = None
+    ):
+        from . import pricing
+
+        if (price_arm is None) != (price is None):
+            raise HTTPException(422, "Select an offer and its screened price.")
+        # Each approved price experiment and the terms pivot have distinct immutable children.
+        suffix = ":pivot" if price_arm is None else f":price:{price_arm}:{price}"
+        child = hashlib.sha256((rid + suffix).encode()).hexdigest()
         with worker.engine.connect() as conn:
             doc = project(conn, request.state.owner, pid)
             parent = get(conn, pid, rid)
@@ -395,10 +455,9 @@ def install(app, worker, project, now):
                 return view(get(conn, pid, child))
         data = parent["data"]
         advice = data.get("advice") or {}
-        if (
-            parent["state"] != "complete"
-            or advice.get("recommendation") != "Pivot"
-            or not advice.get("revision_terms")
+        if parent["state"] != "complete" or (
+            price_arm is None
+            and (advice.get("recommendation") != "Pivot" or not advice.get("revision_terms"))
         ):
             raise HTTPException(409, "A completed pivot with revised terms is required.")
         if doc["revision"] != data["design"]["revision"]:
@@ -414,6 +473,10 @@ def install(app, worker, project, now):
         snap = data["snapshot"]
         analysis = market.analyze(data)
         arm = advice.get("revision_arm") or analysis["winner"] or 1
+        if price_arm is not None:
+            if not 1 <= price_arm <= len(snap["inputs"]["variants"]):
+                raise HTTPException(422, "Unknown price experiment.")
+            arm = price_arm
         new_calls = analysis["profiles"] * data["design"]["repeats"]
         if (
             data["model"].get("remote")
@@ -431,11 +494,18 @@ def install(app, worker, project, now):
             id=rid,
             arm=arm,
             terms=variant.get("terms", ""),
+            price=variant.get("price"),
             offer=snap["rows"][arm]["name"],
             shares=[r["shares"][arm] for r in analysis["rounds"]],
             iteration=data.get("previous", {}).get("iteration", 0) + 1,
         )
-        variant.update(terms=advice["revision_terms"])
+        if price_arm is not None:
+            try:
+                pricing.apply(data, arm, price)
+            except ValueError as exc:
+                raise HTTPException(409, str(exc)) from exc
+        else:
+            variant.update(terms=advice["revision_terms"])
         if not snap["version"]:
             variant["overrides"] = True
         variant["name"] = (
@@ -446,7 +516,8 @@ def install(app, worker, project, now):
         )[:64]
         snap["rows"][arm]["name"] = variant["name"]
         row = snap["rows"][arm]
-        row["changes"] = list(dict.fromkeys([*row["changes"], "terms"]))
+        if price_arm is None:
+            row["changes"] = list(dict.fromkeys([*row["changes"], "terms"]))
         if not snap["version"]:
             data["design"].update(proposal=variant["terms"], levers={})
         data["design"]["automate"] = True
@@ -457,6 +528,7 @@ def install(app, worker, project, now):
             if k.count(".") == 1 or int(k.split(".")[-1]) != arm
         }
         for k in (
+            "progress",
             "cost_usd",
             "cost_count",
             "inference_seconds",

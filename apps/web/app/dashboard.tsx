@@ -27,6 +27,16 @@ type Dossier = NonNullable<Run["data"]["audience_sources"]>[number] &
     sources: Array<{ id: number; url: string; excerpt?: string }>;
   };
 type Baseline = {
+  economics?: {
+    metric: string;
+    value: number;
+    currency: string;
+    period: string;
+    cadence: string | null;
+    quote: string;
+    source: string;
+    url: string | null;
+  }[];
   nps: number | null;
   behavior?: {
     metric: "churn" | "retention" | "conversion" | "renewal" | "acquisition";
@@ -212,6 +222,55 @@ function Company({ run, sources }: { run: Run; sources: Dossier[] }) {
     </>
   );
 }
+function FilingIndicators({ items }: { items: Research["items"] }) {
+  const filings = items.filter(
+    (x) => x.kind === "SEC annual filing" && x.amount != null,
+  );
+  const [sales, prior] = filings.filter((x) => x.measure === "revenue");
+  if (!sales?.amount || sales.amount <= 0) return null;
+  const revenue = sales.amount;
+  const matches = (x: Research["items"][number]) =>
+    x.issuer === sales.issuer && x.unit === sales.unit;
+  const margins = filings.filter(
+    (x) =>
+      matches(x) &&
+      x.measure !== "revenue" &&
+      x.period === sales.period &&
+      x.start === sales.start,
+  );
+  const growth =
+    prior?.amount && prior.amount > 0 && matches(prior)
+      ? 100 * (revenue / prior.amount - 1)
+      : null;
+  return (
+    <section>
+      <p>
+        <Ref url={sales.url}>{sales.issuer}</Ref> · Year ended {sales.period}
+      </p>
+      <div className="fd-stats">
+        <div>
+          Revenue<strong>{money(revenue, sales.unit)}</strong>
+        </div>
+        {growth != null && (
+          <div>
+            Year-over-year growth<strong>{format(growth, 2)}%</strong>
+          </div>
+        )}
+        {margins.map((x) => (
+          <div key={x.id}>
+            <Ref url={x.url}>{x.measure} margin</Ref>
+            <strong>{format((100 * x.amount!) / revenue, 2)}%</strong>
+          </div>
+        ))}
+      </div>
+      <p className="fd-note">
+        Company-wide results. Margins divide each reported amount by revenue for
+        the same fiscal period.
+      </p>
+    </section>
+  );
+}
+
 function Benchmarks({
   baseline,
   score,
@@ -1020,6 +1079,9 @@ export default function Dashboard({
             </p>
           )}
           <h3>Reported financials</h3>
+          {sources.map((s) => (
+            <FilingIndicators key={s.id} items={s.items ?? []} />
+          ))}
           {items.length ? (
             items.map((v, i) => (
               <p key={i}>
@@ -1034,6 +1096,33 @@ export default function Dashboard({
               No reported company financials were frozen with this simulation.
             </p>
           )}
+          <h3>Reported economics</h3>
+          {baseline?.economics?.length ? (
+            <div className="fd-grid">
+              {baseline.economics.map((x, i) => (
+                <article key={i}>
+                  <b>
+                    {[x.metric, x.cadence, x.period]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </b>
+                  <strong>{money(x.value, x.currency)}</strong>
+                  <p>{x.quote}</p>
+                  <Ref url={x.url}>{x.source}</Ref>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <p className="fd-note">
+              No dated company amounts with explicit currency were found.
+              Include a source reporting average revenue per user, acquisition
+              cost or unit cost.
+            </p>
+          )}
+          <p className="fd-note">
+            Check product scope, currency and period before comparing. These
+            amounts never replace the costs you entered for the offer.
+          </p>
           <h3>Audience assumptions</h3>
           {design.groups.map((g) => (
             <p key={g.name}>

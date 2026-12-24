@@ -101,12 +101,24 @@ export type Run = Summary & {
       choices: Record<string, string>;
       id: string;
       iteration: number;
+      price?: string;
       terms: string;
       arm: number;
       shares: number[];
       offer: string;
     };
     stage?: string;
+    progress?: { completed: number; failed: number };
+    diversity_model?: string | null;
+    profile_batches?: number;
+    diversity?: {
+      evaluated: number;
+      flagged: number;
+      excluded: number;
+      replaced: number;
+      semantic: boolean;
+      model?: string | null;
+    };
     diagnostic?: Diagnostic;
     execution?: Record<string, Timing>;
     advice?: Advice;
@@ -547,16 +559,52 @@ export default function Market({ project: p }: { project: Project }) {
   useEffect(() => {
     if (!live || !run) return;
     const id = seq.current;
+    let active = true,
+      polling = false;
     const handle = setInterval(async () => {
+      if (polling || busy) return;
+      polling = true;
       try {
-        const r = await request<Run>(path + "/" + run.id);
-        if (id === seq.current && r.revision > run.revision) display(r);
+        const url = path + "/" + run.id;
+        const tick = await request<{
+          revision: number;
+          state: string;
+          progress?: Partial<Run["data"]> & {
+            completed: number;
+            failed: number;
+          };
+        }>(url + "/progress");
+        if (!active || id !== seq.current || tick.revision <= run.revision)
+          return;
+        if (running(tick.state) && tick.progress) {
+          const { completed, failed, ...patch } = tick.progress;
+          display({
+            ...run,
+            state: tick.state,
+            revision: tick.revision,
+            data: {
+              ...run.data,
+              stage: undefined,
+              notice: undefined,
+              ...patch,
+              progress: { completed, failed },
+            },
+          });
+        } else {
+          const r = await request<Run>(url);
+          if (active && id === seq.current) display(r);
+        }
       } catch {
-        if (id === seq.current)
+        if (active && id === seq.current)
           fail("Connection interrupted. Reopen the saved run to refresh.");
+      } finally {
+        polling = false;
       }
     }, 2500);
-    return () => clearInterval(handle);
+    return () => {
+      active = false;
+      clearInterval(handle);
+    };
   }, [run, live, path, busy]);
   async function open(url: string, body?: object) {
     const id = ++seq.current;
@@ -946,9 +994,19 @@ export default function Market({ project: p }: { project: Project }) {
                   optional aggregate income, then one profile and assigned terms
                   and price per decision.{" "}
                   {d.model.remote
-                    ? "Charges may apply. No automatic retries."
+                    ? "Charges may apply. Dispatched requests are never replayed automatically."
                     : "Up to one retry per step."}{" "}
                   Maximum {d.limit} simulation calls.
+                  {d.model.remote && d.profile_batches && (
+                    <>
+                      {" "}
+                      Initial profile generation uses {d.profile_batches}{" "}
+                      requests.{" "}
+                      {d.diversity_model &&
+                        "Behavior descriptions go to the embedding provider for similarity screening. "}
+                      Duplicate replacements stay within the limit.
+                    </>
+                  )}
                   {d.design.automate &&
                     " Additional provider calls for embeddings, diagnosis and the playbook will use simulated feedback, financial inputs and public research. Charges may apply."}
                 </p>
@@ -959,6 +1017,12 @@ export default function Market({ project: p }: { project: Project }) {
                 <h3>
                   Revision {d.previous.iteration} · {d.previous.offer}
                 </h3>
+                {d.previous.price && (
+                  <p>
+                    Price · {current.inputs.currency} {d.previous.price} →{" "}
+                    {current.inputs.variants[d.previous.arm - 1].price}
+                  </p>
+                )}
                 <p>Earlier terms · {d.previous.terms}</p>
                 <p>
                   Revised terms ·{" "}
@@ -1015,25 +1079,33 @@ export default function Market({ project: p }: { project: Project }) {
             )}
             {live && (
               <strong role="status">
-                {d.stage === "themes"
-                  ? "Clustering reactions"
-                  : d.stage === "diagnostic"
-                    ? "Interpreting risks and opportunities"
-                    : d.stage === "playbook"
-                      ? "Preparing decision playbook"
-                      : Object.keys(d.records).length < run.analysis.profiles
-                        ? "Building customer profiles"
-                        : "Evaluating offers in matched trials"}
+                {d.stage === "diversity"
+                  ? "Checking profile diversity"
+                  : d.stage === "themes"
+                    ? "Clustering reactions"
+                    : d.stage === "diagnostic"
+                      ? "Interpreting risks and opportunities"
+                      : d.stage === "playbook"
+                        ? "Preparing decision playbook"
+                        : (d.progress?.completed ??
+                              Object.keys(d.records).length) <
+                            run.analysis.profiles
+                          ? "Building customer profiles"
+                          : "Evaluating offers in matched trials"}
               </strong>
             )}
-            <progress value={Object.keys(d.records).length} max={d.steps} />
+            <progress
+              value={d.progress?.completed ?? Object.keys(d.records).length}
+              max={d.steps}
+            />
             <p aria-live="polite">
-              {Object.keys(d.records).length} / {d.steps} valid steps ·{" "}
+              {d.progress?.completed ?? Object.keys(d.records).length} /{" "}
+              {d.steps} valid steps ·{" "}
               {d.inference_seconds !== undefined && (
                 <span>{d.inference_seconds.toFixed(1)}s inference · </span>
               )}
               {d.attempts} / {d.limit} maximum model calls ·{" "}
-              {Object.keys(d.errors).length} errors
+              {d.progress?.failed ?? Object.keys(d.errors).length} errors
             </p>
             {d.cost_count !== undefined && (
               <p>
@@ -1041,6 +1113,30 @@ export default function Market({ project: p }: { project: Project }) {
                 across {d.cost_count} of {d.attempts} attempts. Excludes other
                 services and unreported charges.
               </p>
+            )}
+            {d.diversity && (
+              <details className="researchBox">
+                <summary>
+                  {d.previous ? "Inherited audience" : "Profile diversity"} ·{" "}
+                  {d.diversity.evaluated - d.diversity.excluded} of{" "}
+                  {d.diversity.evaluated} retained
+                </summary>
+                <p>
+                  {d.diversity.flagged} initially flagged ·{" "}
+                  {d.diversity.replaced} replaced · {d.diversity.excluded}{" "}
+                  excluded
+                </p>
+                <p>
+                  {d.diversity.semantic
+                    ? "Compared meaning with " +
+                      d.diversity.model +
+                      " and checked wording."
+                    : "Wording checks only. Semantic screening was unavailable."}{" "}
+                  Similar goals, constraints, alternatives, routines and pain
+                  points may indicate duplicate profiles. Names do not count
+                  toward diversity.
+                </p>
+              </details>
             )}
             {d.notice && <p>{d.notice}</p>}
             <Execution run={run} />
@@ -1079,8 +1175,15 @@ export default function Market({ project: p }: { project: Project }) {
                 {["complete", "partial"].includes(run.state) && (
                   <Dashboard key={run.id} run={run} path={path}>
                     <Observatory
-                      iterate={() => {
-                        void open(path + "/" + run.id + "/iterate", {});
+                      iterate={(candidate) => {
+                        const query = candidate
+                          ? "?" +
+                            new URLSearchParams({
+                              price_arm: String(candidate.arm),
+                              price: candidate.price,
+                            })
+                          : "";
+                        void open(path + "/" + run.id + "/iterate" + query, {});
                         document.getElementById("market")?.scrollIntoView();
                       }}
                       busy={busy}

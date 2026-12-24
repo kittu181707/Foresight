@@ -61,7 +61,7 @@ type Metric = { offer: string; feasibility: string } & Record<
 >;
 type Clusters = { model: string; groups: { keys: string[]; quote: string }[] };
 type Props = {
-  iterate: () => void;
+  iterate: (candidate?: { arm: number; price: string }) => void;
   busy: boolean;
   run: Run;
   path: string;
@@ -649,6 +649,125 @@ function SegmentPlan({ run, advice }: { run: Run; advice: Advice }) {
     </section>
   );
 }
+type PriceScreen = {
+  arm: number;
+  offer: string;
+  current: string;
+  currency: string;
+  price?: string;
+  reason?: string;
+  known?: number;
+  total?: number;
+  candidates?: number;
+  gains?: string[];
+  required?: number;
+  capacity?: number;
+  segments?: { group: number; price: string; gain: string }[];
+};
+
+function PriceExperiments({ run, path, busy, iterate }: Props) {
+  const [screens, setScreens] = useState<PriceScreen[]>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let current = true;
+    request<PriceScreen[]>(path + "/" + run.id + "/pricing")
+      .then((x) => {
+        if (current) setScreens(x);
+      })
+      .catch((e) => {
+        if (current) setError(e.message);
+      });
+    return () => {
+      current = false;
+    };
+  }, [path, run.id]);
+  return (
+    <article className="researchBox">
+      <h3>Price experiments</h3>
+      <p>
+        Each offer is screened against simulated willingness to pay. We select
+        the shared price with the largest minimum contribution gain across
+        trials, weighted by audience share. Candidates must be able to match
+        baseline contribution within capacity and meet any selected revenue
+        requirement.
+      </p>
+      <p className="hint">
+        Gains per 100 people assume one purchase from everyone whose stated
+        limit covers the price. Missing estimates count as no purchase. Capacity
+        is checked separately. Actual conversion, fixed costs and profit remain
+        unknown.
+      </p>
+      {error ? (
+        <p role="alert">{error}</p>
+      ) : !screens ? (
+        <p>Comparing saved price estimates…</p>
+      ) : (
+        screens.map((s) => (
+          <section key={s.arm}>
+            <h4>
+              {s.offer} · {s.currency} {s.current}
+              {s.price && <> → {s.price}</>}
+            </h4>
+            {s.total != null && (
+              <small>
+                {s.known} of {s.total} valid estimates · {s.candidates ?? 0}{" "}
+                feasible prices
+              </small>
+            )}
+            {s.reason && <p>{s.reason}</p>}
+            {s.gains && (
+              <p>
+                Contribution gain per 100 by trial ·{" "}
+                {s.gains.map((g) => s.currency + " " + g).join(" / ")}
+                <br />
+                Units needed to match baseline contribution · {
+                  s.required
+                } of {s.capacity} capacity
+              </p>
+            )}
+            {!!s.segments?.length && (
+              <details>
+                <summary>Segment estimates</summary>
+                <p>
+                  These are separate sensitivity estimates. The experiment uses
+                  one shared price.
+                </p>
+                {s.segments.map((g) => (
+                  <p key={g.group}>
+                    <b>{run.data.design.groups[g.group].name}</b> · {s.currency}{" "}
+                    {g.price} · Minimum gain per 100 of {s.currency} {g.gain}
+                  </p>
+                ))}
+              </details>
+            )}
+            {s.price && (
+              <>
+                <p className="hint">
+                  Check that the terms contain no conflicting prices. Keep the
+                  same customers, terms, costs and capacity. This sends{" "}
+                  {run.analysis.profiles * run.data.design.repeats} new
+                  decisions plus embeddings, diagnosis and strategy to the
+                  configured provider. Charges may apply. A saved revision
+                  reopens without new calls.
+                </p>
+                <button
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => {
+                    if (s.price) iterate({ arm: s.arm, price: s.price });
+                  }}
+                >
+                  Test {s.offer} at {s.currency} {s.price}
+                </button>
+              </>
+            )}
+          </section>
+        ))
+      )}
+    </article>
+  );
+}
+
 export default function Observatory(props: Props) {
   const { run, path } = props;
   const [advice, record] = useState<Advice | undefined>(run.data.advice),
@@ -759,7 +878,7 @@ export default function Observatory(props: Props) {
           <button
             className="primary"
             disabled={props.busy}
-            onClick={props.iterate}
+            onClick={() => props.iterate()}
           >
             Run revised proposal
           </button>
@@ -843,6 +962,9 @@ export default function Observatory(props: Props) {
           </div>
         ))}
 
+      {run.state === "complete" && run.data.snapshot.version > 0 && (
+        <PriceExperiments {...props} />
+      )}
       <div className="between">
         <h2>Market analysis · {run.data.design.behavior ?? "purchase"}</h2>
         <Executive

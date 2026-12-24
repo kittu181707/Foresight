@@ -31,6 +31,32 @@ _BEHAVIOR = re.compile(
 )
 
 
+_MONETARY = re.compile(
+    r"\b(?P<metric>ARPU|average revenue per (?:customer|user|subscriber)|"
+    r"customer acquisition cost|cost per unit|unit cost|customer lifetime value|"
+    r"annual revenue|gross profit|operating income|net income|revenue)"
+    r"(?:\s+\((?:ARPU|CAC|CLV)\))?"
+    r"(?:\s+(?:in|for)\s+(?:FY\s*)?(?:19|20)\d{2})?"
+    r"\s*(?:is|was|of|stood at|stands at|reached|equals)?\s*[:=]?\s*"
+    r"(?P<currency>USD|US\$|EUR|€|GBP|£|CAD|C\$|AUD|A\$|INR|₹|JPY|CNY|BRL|CHF|NZD|SGD|HKD|KRW|MXN)"
+    r"\s*(?P<value>(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)"
+    r"(?:\s*(?P<scale>thousand|million|billion|trillion|bn|[kmb]))?"
+    r"(?![\w]|[.,]\d|\s*(?:%|percent|/|[-–—]|to\b|increase|decrease|higher|lower))",
+    re.I,
+)
+_CURRENCY = {"US$": "USD", "€": "EUR", "£": "GBP", "C$": "CAD", "A$": "AUD", "₹": "INR"}
+_SCALE = {
+    "k": 1e3,
+    "thousand": 1e3,
+    "m": 1e6,
+    "million": 1e6,
+    "b": 1e9,
+    "bn": 1e9,
+    "billion": 1e9,
+    "trillion": 1e12,
+}
+
+
 def _match(text, company, pattern=_SCORE):
     subject = re.compile(
         r"(?<!\w)"
@@ -48,18 +74,43 @@ def _match(text, company, pattern=_SCORE):
         hits = list(pattern.finditer(line))
         if len(hits) != 1 or not subject.search(line[: hits[0].start()]):
             continue
-        nps = float(hits[0]["value"].replace("−", "-"))
-        years = set(re.findall(r"\b(?:FY\s*)?((?:19|20)\d{2})\b", line, re.I))
-        if abs(nps) > 100 or len(years) > 1:
+        value = float(hits[0]["value"].replace("−", "-").replace(",", ""))
+        before, after = hits[0].span("value")
+        years = set(
+            re.findall(r"\b(?:FY\s*)?((?:19|20)\d{2})\b", line[:before] + " " + line[after:], re.I)
+        )
+        if (pattern is not _MONETARY and abs(value) > 100) or len(years) > 1:
             continue
         period = next(iter(years), None)
         if period and int(period) > datetime.now(UTC).year:
             continue
-        if pattern is _BEHAVIOR:
+        if pattern is _MONETARY:
+            if not period:
+                continue
+            hit = hits[0]
+            scale = (hit["scale"] or "").lower()
+            if not scale and re.match(
+                r"\s*(?:thousand|million|billion|trillion|lakh|crore|bn)\b", line[hit.end() :], re.I
+            ):
+                continue
+            amount = value * _SCALE.get(scale, 1)
+            if not 0 <= amount <= 1e16:
+                continue
+            symbol = hit["currency"].upper()
+            cadence = re.search(r"\b(monthly|quarterly|annual|yearly)\b", line[: hit.end()], re.I)
+            yield dict(
+                metric=hit["metric"],
+                value=amount,
+                currency=_CURRENCY.get(symbol, symbol),
+                period=period,
+                cadence=cadence[0].lower() if cadence else None,
+                quote=line,
+            )
+        elif pattern is _BEHAVIOR:
             if period:
-                yield hits[0]["metric"].lower(), nps, line, period
+                yield hits[0]["metric"].lower(), value, line, period
         else:
-            yield nps, line, period
+            yield value, line, period
 
 
 def extract(doc):
@@ -74,6 +125,7 @@ def extract(doc):
         "nps": None,
         "candidates": [],
         "behavior": [],
+        "economics": [],
         "note": "Research a single named company to attribute its reported NPS.",
     }
     if len(companies) != 1:
@@ -104,6 +156,13 @@ def extract(doc):
                     url = None
             except ValueError:
                 url = None
+            if len(result["economics"]) < 30:
+                for observation in _match(text, company, _MONETARY):
+                    record = dict(observation, source=label, url=url)
+                    if record not in result["economics"]:
+                        result["economics"].append(record)
+                    if len(result["economics"]) >= 30:
+                        break
             if len(result["behavior"]) < 30:
                 for metric, value, line, period in _match(text, company, _BEHAVIOR):
                     identity = (url or label, line)
@@ -165,5 +224,6 @@ def report(run):
         "nps": None,
         "candidates": [],
         "behavior": [],
+        "economics": [],
         "note": "This run did not freeze company NPS evidence. Create a new study with dated sources.",
     }
