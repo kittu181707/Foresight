@@ -17,29 +17,86 @@ import Provider from "./provider";
 import Studio from "./studio";
 import { Findings } from "./research";
 
+type LaunchGroup = { name: string; brief: string; weight: number };
 type Launch = {
   count: number;
   behavior: string;
+  offer?: string;
+  groups?: LaunchGroup[];
   pricing?: import("./compare").Snapshot["inputs"];
 };
+const fallbackGroups: LaunchGroup[] = [
+  {
+    name: "Current customers",
+    brief:
+      "People who already use the product and will judge a change against their current habit, price and switching cost.",
+    weight: 40,
+  },
+  {
+    name: "Evaluating buyers",
+    brief:
+      "People comparing this offer with a named alternative and deciding whether the new terms are worth trying.",
+    weight: 35,
+  },
+  {
+    name: "Price-sensitive holdouts",
+    brief:
+      "People who notice the offer but delay, decline or stay with a cheaper option unless the value is unmistakable.",
+    weight: 25,
+  },
+];
+function launchGroups(doc: Project, groups?: LaunchGroup[]) {
+  const source = groups?.length
+    ? groups
+    : (doc.sources.at(-1)?.research?.segments ?? []).map(
+        ({ name, brief, weight }) => ({ name, brief, weight }),
+      );
+  return source
+    .map((group) => ({
+      name: group.name.trim(),
+      brief: group.brief.trim(),
+      weight: Number(group.weight),
+    }))
+    .filter(
+      (group) =>
+        group.name &&
+        group.brief &&
+        Number.isInteger(group.weight) &&
+        group.weight > 0,
+    );
+}
+async function waitForResearch(id: string, revision: number) {
+  const deadline = Date.now() + 12 * 60 * 1000;
+  while (Date.now() < deadline) {
+    const doc = await request<Project>("/" + id);
+    if (
+      doc.revision > revision &&
+      doc.sources.some((source) => source.research)
+    )
+      return doc;
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+  }
+  return null;
+}
 async function automatic(
   doc: Project,
   launch: Launch,
   onSaved: (p: Project) => void,
 ) {
   const research = doc.sources.at(-1)?.research;
-  const segments = research?.segments ?? [];
-  const offer = doc.facts.offer?.value;
+  const chosen = launchGroups(doc, launch.groups);
+  const offer = (launch.offer || doc.facts.offer?.value || "").trim();
   if (
     !offer ||
-    !segments.length ||
-    segments.length > launch.count ||
-    offer.trim() === doc.question.trim()
+    !chosen.length ||
+    chosen.length > launch.count ||
+    chosen.reduce((sum, group) => sum + group.weight, 0) !== 100 ||
+    offer === doc.question.trim()
   )
     throw new Error(
-      "Research could not establish a distinct, sourced baseline and audience. Review the saved draft and add evidence.",
+      "Add a current offer and audience groups whose weights sum to 100, then run the simulation.",
     );
-  const groups = segments.map(({ name, brief, weight }) => ({
+  const groups = chosen.map(({ name, brief, weight }) => ({
     name,
     brief,
     weight,
@@ -137,7 +194,35 @@ function Home({
     [url, link] = useState("");
   const [draft, keep] = useState<Project>();
   const [priced, setPriced] = useState(false);
+  const [offer, setOffer] = useState("");
+  const [groups, setGroups] = useState<LaunchGroup[]>(fallbackGroups);
   const quick = auto && !!company.trim();
+  const groupTotal = groups.reduce((sum, group) => sum + Number(group.weight || 0), 0);
+  const groupsReady =
+    groups.length > 0 &&
+    groups.length <= count &&
+    groupTotal === 100 &&
+    groups.every(
+      (group) =>
+        group.name.trim() &&
+        group.brief.trim() &&
+        Number.isInteger(Number(group.weight)) &&
+        Number(group.weight) > 0,
+    );
+  useEffect(() => {
+    if (!draft) return;
+    const research = draft.sources.at(-1)?.research;
+    setOffer(draft.facts.offer?.value || "");
+    setGroups(
+      research?.segments.length
+        ? research.segments.map(({ name, brief, weight }) => ({
+            name,
+            brief,
+            weight,
+          }))
+        : fallbackGroups,
+    );
+  }, [draft]);
   useEffect(() => {
     if (!resume) return;
     keep(resume);
@@ -181,7 +266,9 @@ function Home({
         company.trim(),
         web,
         { country, url: url.trim() },
-        runNow ? { count, behavior, pricing } : undefined,
+        runNow
+          ? { count, behavior, pricing, offer: offer.trim(), groups }
+          : undefined,
         sourced ? undefined : draft,
       );
   }
@@ -197,7 +284,7 @@ function Home({
       ),
   );
   const research = draft?.sources.at(-1)?.research;
-  const audienceReady = !!research?.segments.length;
+  const audienceReady = groupsReady && !!offer.trim();
   return (
     <div className="launch">
       <section className="launchHero">
@@ -208,6 +295,20 @@ function Home({
           target audience would react to your decision. Simulated choices stay
           separate from surveys and real outcomes.
         </p>
+        <div className="launchSteps">
+          <article>
+            <b>1 · Company profile</b>
+            <span>Resolve the business, cite sources and freeze a baseline.</span>
+          </article>
+          <article>
+            <b>2 · 100-person market</b>
+            <span>Generate behavioral profiles and matched offer reactions.</span>
+          </article>
+          <article>
+            <b>3 · Interactive report</b>
+            <span>Inspect intel, landscape, people, results and the playbook.</span>
+          </article>
+        </div>
         <form
           className="launchCard"
           onSubmit={(event) => {
@@ -357,6 +458,88 @@ function Home({
                 </div>
               )}
               <label>
+                Current offer
+                <textarea
+                  required
+                  maxLength={4000}
+                  placeholder="The product, price and terms customers see today"
+                  value={offer}
+                  onChange={(e) => setOffer(e.target.value)}
+                />
+              </label>
+              <fieldset className="launchGroups">
+                <legend>Audience groups · weights must sum to 100</legend>
+                {groups.map((group, index) => (
+                  <div className="launchGroup" key={index}>
+                    <label>
+                      Group
+                      <input
+                        value={group.name}
+                        maxLength={60}
+                        onChange={(e) =>
+                          setGroups((current) =>
+                            current.map((item, slot) =>
+                              slot === index
+                                ? { ...item, name: e.target.value }
+                                : item,
+                            ),
+                          )
+                        }
+                      />
+                    </label>
+                    <label>
+                      Weight
+                      <input
+                        type="number"
+                        min={1}
+                        max={100}
+                        value={group.weight || ""}
+                        onChange={(e) =>
+                          setGroups((current) =>
+                            current.map((item, slot) =>
+                              slot === index
+                                ? { ...item, weight: Number(e.target.value) }
+                                : item,
+                            ),
+                          )
+                        }
+                      />
+                    </label>
+                    <label className="launchBrief">
+                      Who they are
+                      <input
+                        value={group.brief}
+                        maxLength={400}
+                        onChange={(e) =>
+                          setGroups((current) =>
+                            current.map((item, slot) =>
+                              slot === index
+                                ? { ...item, brief: e.target.value }
+                                : item,
+                            ),
+                          )
+                        }
+                      />
+                    </label>
+                  </div>
+                ))}
+                <div className="launchRow">
+                  <button
+                    type="button"
+                    disabled={busy || groups.length >= 12}
+                    onClick={() =>
+                      setGroups((current) => [
+                        ...current,
+                        { name: "", brief: "", weight: 1 },
+                      ])
+                    }
+                  >
+                    Add group
+                  </button>
+                  <span className="launchHint">Total weight {groupTotal}</span>
+                </div>
+              </fieldset>
+              <label>
                 Describe the decision to simulate
                 <textarea
                   required
@@ -403,22 +586,19 @@ function Home({
                 </button>
               </div>
               {!audienceReady && (
-                <>
-                  <p className="launchHint">
-                    This profile has no sourced audience yet. Review the draft
-                    and define the groups, or rebuild it with an official
-                    product page.
-                  </p>
-                  {draft && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => review(draft)}
-                    >
-                      Review saved draft
-                    </button>
-                  )}
-                </>
+                <p className="launchHint">
+                  Confirm the current offer and keep audience weights at 100
+                  before running the simulation.
+                </p>
+              )}
+              {draft && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => review(draft)}
+                >
+                  Review saved draft
+                </button>
               )}
               {!!research?.identity?.alternates.length && (
                 <p className="launchHint">
@@ -842,23 +1022,34 @@ export default function Page() {
                         });
                     if (company) {
                       try {
-                        if (!existing)
-                          doc = await request<Project>(
-                            "/" + doc.id + "/discover",
-                            "POST",
-                            {
-                              query: company,
-                              company: true,
-                              url: scope.url,
-                              country: scope.country,
-                              revision: doc.revision,
-                              news: true,
-                              web,
-                              store: false,
-                              brave: false,
-                              demographics: !!scope.country,
-                            },
-                          );
+                        if (!existing) {
+                          const revision = doc.revision;
+                          try {
+                            doc = await request<Project>(
+                              "/" + doc.id + "/discover",
+                              "POST",
+                              {
+                                query: company,
+                                company: true,
+                                url: scope.url,
+                                country: scope.country,
+                                revision,
+                                news: true,
+                                web,
+                                store: false,
+                                brave: false,
+                                demographics: !!scope.country,
+                              },
+                            );
+                          } catch (error) {
+                            const recovered = await waitForResearch(
+                              doc.id,
+                              revision,
+                            );
+                            if (!recovered) throw error;
+                            doc = recovered;
+                          }
+                        }
                         if (preview) {
                           preview(doc);
                           setList((old) => [
@@ -869,6 +1060,21 @@ export default function Page() {
                         }
                         if (launch) {
                           setBusy("Preparing matched trials");
+                          if (launch.offer) {
+                            doc = await request<Project>("/" + doc.id, "PUT", {
+                              revision: doc.revision,
+                              question: doc.question,
+                              objective: doc.objective,
+                              facts: {
+                                ...doc.facts,
+                                offer:
+                                  doc.facts.offer?.value === launch.offer
+                                    ? doc.facts.offer
+                                    : { value: launch.offer },
+                              },
+                              confirm: false,
+                            });
+                          }
                           await automatic(doc, launch, (p) => {
                             doc = p;
                           });
@@ -879,6 +1085,13 @@ export default function Page() {
                       }
                     }
                     show(doc);
+                    if (launch) {
+                      requestAnimationFrame(() =>
+                        document
+                          .getElementById("market")
+                          ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+                      );
+                    }
                   },
                 )
               }

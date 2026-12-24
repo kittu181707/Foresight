@@ -576,7 +576,18 @@ export default function Market({ project: p }: { project: Project }) {
             failed: number;
           };
         }>(url + "/progress");
-        if (!active || id !== seq.current || tick.revision <= run.revision)
+        const known =
+          run.data.progress?.completed ??
+          Object.keys(run.data.records ?? {}).length;
+        const incoming = tick.progress?.completed;
+        if (
+          !active ||
+          id !== seq.current ||
+          tick.revision < run.revision ||
+          (tick.revision === run.revision &&
+            incoming !== undefined &&
+            incoming <= known)
+        )
           return;
         if (running(tick.state) && tick.progress) {
           const { completed, failed, ...patch } = tick.progress;
@@ -1230,7 +1241,8 @@ export default function Market({ project: p }: { project: Project }) {
                 <Responses run={run} />
                 </details>
                 {run.state === "complete" && (
-                  <>
+                  <details id="validationLab" className="researchBox">
+                    <summary>Validation, stress tests and market lab</summary>
                     {current.version > 0 && (
                       <>
                         <Stress run={run} path={path} />
@@ -1275,7 +1287,7 @@ export default function Market({ project: p }: { project: Project }) {
                       path={path + "/" + run.id + "/checks"}
                       arms={current.rows.length}
                     />
-                  </>
+                  </details>
                 )}
               </>
             )}

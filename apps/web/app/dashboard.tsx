@@ -417,7 +417,8 @@ function People({
 }) {
   const [query, search] = useState(""),
     [group, filter] = useState(initialGroup),
-    [mood, pick] = useState("");
+    [mood, pick] = useState(""),
+    [picked, choose] = useState("");
   const groups = run.data.design.groups;
   const selected = group
     ? people.filter((p) => String(p.group) === group)
@@ -564,11 +565,16 @@ function People({
         </button>
       )}
       {!visible.length && <p>No generated profiles match these filters.</p>}
-      {visible
-        .slice(0, limit)
-        .map(({ profile: p, group: g, id, response: r }) => (
-          <details key={id} className="fd-person">
-            <summary>
+      <div className="fd-people">
+        <div className="fd-roster">
+          {visible.slice(0, limit).map(({ profile: p, group: g, id, response: r }) => (
+            <button
+              key={id}
+              type="button"
+              className="fd-person"
+              aria-pressed={(picked || visible[0]?.id) === id}
+              onClick={() => choose(id)}
+            >
               <span className="fd-personCard">
                 <span>
                   <strong>{p?.name || "Profile " + id}</strong> · {groups[g].name}
@@ -579,7 +585,7 @@ function People({
                     .join(" · ") || "Profile details pending"}
                 </span>
                 {results && r?.reason && <blockquote>{r.reason}</blockquote>}
-              </span>{" "}
+              </span>
               {results ? (
                 <span>
                   <i data-mood={r?.sentiment ?? "unrated"} />
@@ -588,38 +594,47 @@ function People({
               ) : (
                 <span>{p?.relationship}</span>
               )}
-            </summary>
-            {results && r && (
-              <>
-                <p>
-                  Willing to pay · {money(r.willingness_to_pay, r.wtp_currency)}{" "}
-                  · Recommendation · {r.recommendation ?? "—"} / 10 · Engagement
-                  · {r.engagement ?? "Unknown"}
-                </p>
-                <p>Interpretation · {r.understood}</p>
-                <p>Unclear · {r.unclear}</p>
-              </>
-            )}
-            <p className="fd-note">
-              Profile {id} · Market {p?.location || "unknown"} · Age band{" "}
-              {p?.age_band || "unknown"} · Group typical annual income{" "}
-              {money(p?.annual_income, p?.income_currency)}
-            </p>
-            <p>
-              {p?.goal} · {p?.constraint}
-            </p>
-            <p>
-              {p?.habits} {p?.pain_point}
-            </p>
-            <p>Alternative · {p?.alternative}</p>
-            {p?.current_provider && (
-              <p>Current provider · {p.current_provider}</p>
-            )}
-            {results && r?.passage && (
-              <p className="fd-note">Cited offer detail · {r.passage}</p>
-            )}
-            <div className="fd-replay">
-              <b>Same profile across offers · Trial {trial + 1}</b>
+            </button>
+          ))}
+        </div>
+        {(() => {
+          const current = visible.find((person) => person.id === picked) ?? visible[0];
+          if (!current?.profile) return null;
+          const { profile: p, id, response: r } = current;
+          return (
+            <aside className="fd-inspect" aria-label="Selected profile">
+              <strong>{p.name || "Profile " + id}</strong>
+              {results && r && (
+                <>
+                  <p>
+                    Willing to pay · {money(r.willingness_to_pay, r.wtp_currency)}{" "}
+                    · Recommendation · {r.recommendation ?? "—"} / 10 · Engagement
+                    · {r.engagement ?? "Unknown"}
+                  </p>
+                  <p>Interpretation · {r.understood}</p>
+                  <p>Unclear · {r.unclear}</p>
+                </>
+              )}
+              <p className="fd-note">
+                Profile {id} · Market {p.location || "unknown"} · Age band{" "}
+                {p.age_band || "unknown"} · Group typical annual income{" "}
+                {money(p.annual_income, p.income_currency)}
+              </p>
+              <p>
+                {p.goal} · {p.constraint}
+              </p>
+              <p>
+                {p.habits} {p.pain_point}
+              </p>
+              <p>Alternative · {p.alternative}</p>
+              {p.current_provider && (
+                <p>Current provider · {p.current_provider}</p>
+              )}
+              {results && r?.passage && (
+                <p className="fd-note">Cited offer detail · {r.passage}</p>
+              )}
+              <div className="fd-replay">
+                <b>Same profile across offers · Trial {trial + 1}</b>
               {run.data.snapshot.rows.map((offer, a) => {
                 const answer: RecordEntry | undefined =
                   run.data.records[[id, trial, a].join(".")];
@@ -638,9 +653,11 @@ function People({
                   </div>
                 );
               })}
-            </div>
-          </details>
-        ))}
+              </div>
+            </aside>
+          );
+        })()}
+      </div>
       {visible.length > limit && (
         <button onClick={() => more(limit + 12)}>
           Show more profiles <ChevronRight />

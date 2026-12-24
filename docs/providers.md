@@ -2,16 +2,17 @@
 
 ## Start with one server credential
 
-Set OPENROUTER_API_KEY in the FastAPI process environment and restart that process. Use a restricted key with a provider-side credit limit. The default provider is openrouter. No provider key goes in Next.js. AI settings shows configuration and concurrency without sending a model request. Configured means the server found the settings. It does not establish account credit, provider health or successful inference.
+Foresight uses OpenRouter when `OPENROUTER_API_KEY` is set, then an OpenAI-compatible endpoint when `FORESIGHT_CHAT_URL` and `FORESIGHT_CHAT_KEY` are set, then Amazon Bedrock when only AWS credentials are present. Set `FORESIGHT_PROVIDER=openrouter`, `compatible` or `bedrock` to choose explicitly. Use Bedrock only after the AWS account can invoke Nova and Titan. No provider key goes in Next.js. AI settings shows configuration and concurrency without sending a model request. Configured means the server found the settings. It does not establish account credit, provider health or successful inference.
 
 On a shared server set SECURE_COOKIES=1. Run one API worker process with the current persistent job queue.
 
 | API environment variable | Default or behavior |
 | --- | --- |
-| FORESIGHT_PROVIDER | openrouter, compatible or ollama |
-| FORESIGHT_MARKET_MODEL | openai/gpt-4.1-nano on OpenRouter for profiles and matched choices |
-| FORESIGHT_ANALYSIS_MODEL | openai/gpt-4.1-mini on OpenRouter for discovery, agent reports, playbooks, follow-up rounds and layout selection |
-| FORESIGHT_EMBED_MODEL | openai/text-embedding-3-small on OpenRouter for objection grouping |
+| FORESIGHT_PROVIDER | bedrock, openrouter, compatible or ollama. Unset prefers OpenRouter, then a compatible chat endpoint, then Bedrock. |
+| FORESIGHT_MARKET_MODEL | us.amazon.nova-2-lite-v1:0 on Bedrock, or openai/gpt-4.1-nano on OpenRouter, for profiles and matched choices |
+| FORESIGHT_ANALYSIS_MODEL | us.amazon.nova-2-lite-v1:0 on Bedrock, or openai/gpt-4.1-mini on OpenRouter, for discovery, agent reports, playbooks, follow-up rounds and layout selection |
+| FORESIGHT_EMBED_MODEL | amazon.titan-embed-text-v2:0 on Bedrock, or openai/text-embedding-3-small on OpenRouter, for objection grouping |
+| AWS_REGION | Bedrock region. Defaults to us-east-1. Nova web grounding is available in US regions. |
 | FORESIGHT_BATCH_PROFILES | Off by default. Set to 1 to generate pairs within groups when the chosen model reliably completes both profiles. |
 | FORESIGHT_CONCURRENCY | 10 concurrent remote requests per API process, clamped to 1–100 |
 | FORESIGHT_REQUESTS_PER_MINUTE | Nonnegative integer. Zero disables pacing. Positive values space remote request starts evenly within each API process. |
@@ -33,7 +34,7 @@ For local use set FORESIGHT_PROVIDER=ollama, FORESIGHT_MODEL and FORESIGHT_EMBED
 
 ## Oracus comparison
 
-Reviewed [Oracus backend](https://github.com/ishan-kshirsagar0-7/Oracus-AI/tree/6786381081e4ae152ad34e78c5e90f2a1bb40f99/backend) as a workflow reference. The public API uses a ten-permit simulation semaphore. Foresight uses its own worker and measurement definitions. AWS Bedrock is optional. OpenRouter can route to Amazon Nova 2 Lite with `FORESIGHT_MARKET_MODEL=amazon/nova-2-lite-v1` and `FORESIGHT_ANALYSIS_MODEL=amazon/nova-2-lite-v1`. Foresight does not require a separate AWS account to reproduce the company-profile and focus-group flow. The default models stay on the current OpenRouter chat and embedding models unless those variables are set.
+Reviewed [Oracus backend](https://github.com/ishan-kshirsagar0-7/Oracus-AI/tree/6786381081e4ae152ad34e78c5e90f2a1bb40f99/backend) as a workflow reference. The public API uses a ten-permit simulation semaphore. Foresight uses its own worker and measurement definitions. Bedrock Nova 2 Lite, Titan Text Embeddings V2 and Nova grounding match the AWS model path used by Oracus. OpenRouter remains the backup when AWS credentials are absent. Frozen jobs keep the provider and model identity recorded at preview.
 
 | Reference stage | Foresight implementation | Important difference |
 | --- | --- | --- |

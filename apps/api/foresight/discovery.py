@@ -112,10 +112,46 @@ def build_population(name, q, items, claims, industry):
         },
     )
     population = Population.model_validate_json(reply["message"]["content"])
-    allowed = {x["id"] for x in material}
-    if any(g.source not in allowed for g in population.segments):
+    allowed = [x["id"] for x in material]
+    if not allowed:
         return []
-    return [g.model_dump() for g in population.segments]
+    rows, seen = [], set()
+    for group in population.segments:
+        name = group.name.strip()
+        key = name.casefold()
+        if not name or key in seen:
+            continue
+        seen.add(key)
+        item = group.model_dump()
+        item["name"] = name
+        if item["source"] not in allowed:
+            item["source"] = allowed[0]
+        rows.append(item)
+    return normalize_weights(rows)
+
+
+def normalize_weights(rows):
+    """Keep model groups usable when raw weights do not already sum to 100."""
+    if not rows:
+        return []
+    total = sum(max(1, int(row["weight"])) for row in rows)
+    if total == 100 and all(int(row["weight"]) >= 1 for row in rows):
+        return rows
+    scaled, remain = [], 100
+    for index, row in enumerate(rows):
+        leftover = len(rows) - index - 1
+        if index == len(rows) - 1:
+            weight = remain
+        else:
+            weight = max(1, round(100 * max(1, int(row["weight"])) / total))
+            weight = min(weight, remain - leftover)
+        remain -= weight
+        scaled.append({**row, "weight": weight})
+    if sum(row["weight"] for row in scaled) != 100 or any(
+        row["weight"] < 1 for row in scaled
+    ):
+        return []
+    return scaled
 
 
 def company_profile(claims):
@@ -356,7 +392,7 @@ def discover(q):
         except (OSError, KeyError, IndexError, TypeError, ValueError, AttributeError) as exc:
             detail = " ".join(str(exc).split())[:180]
             gaps.append(
-                "Web grounding unavailable. Check OpenRouter key, model and credits."
+                "Web grounding unavailable on this provider. Wikipedia, news and the official page are still used."
                 + (" " + detail if detail else "")
             )
     if (q.ticker or q.company) and sec_configured():

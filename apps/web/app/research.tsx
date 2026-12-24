@@ -72,7 +72,13 @@ export type Research = {
     alternates: string[];
   } | null;
 };
-export function Discovery({ start }: { start: (body: object) => void }) {
+export function Discovery({
+  start,
+  compact = false,
+}: {
+  start: (body: object) => void;
+  compact?: boolean;
+}) {
   const [query, set] = useState(""),
     [url, link] = useState(""),
     [country, region] = useState("");
@@ -84,7 +90,7 @@ export function Discovery({ start }: { start: (body: object) => void }) {
     [brave, B] = useState(false),
     [demographics, D] = useState(false);
   return (
-    <details className="researchBox" open>
+    <details className="researchBox" open={!compact}>
       <summary>Research a company or market</summary>
       <label>
         Public company name or product category
@@ -129,7 +135,7 @@ export function Discovery({ start }: { start: (body: object) => void }) {
       <div className="sourceChecks">
         {(
           [
-            ["OpenRouter web search", web, W],
+            ["Live web search", web, W],
             ["Google News", news, N],
             ["App Store", store, S],
             ["World Bank age and income distributions", demographics, D],
@@ -357,17 +363,22 @@ export function Findings({ data }: { data: Research }) {
           {c.quote}
         </p>
       ))}
-      {data.items.map((x) => (
-        <details key={x.id}>
-          <summary>
-            [{x.id}] {x.kind} · {x.published || date(x.captured)}
-          </summary>
-          <p>{x.excerpt}</p>
-          <a target="_blank" rel="noreferrer" href={x.url}>
-            Original source <ExternalLink />
-          </a>
+      {data.items.length > 0 && (
+        <details>
+          <summary>Collected sources · {data.items.length}</summary>
+          {data.items.map((x) => (
+            <details key={x.id}>
+              <summary>
+                [{x.id}] {x.kind} · {x.published || date(x.captured)}
+              </summary>
+              <p>{x.excerpt}</p>
+              <a target="_blank" rel="noreferrer" href={x.url}>
+                Original source <ExternalLink />
+              </a>
+            </details>
+          ))}
         </details>
-      ))}
+      )}
       {data.segments.length > 0 && (
         <>
           <h3>Proposed audience</h3>

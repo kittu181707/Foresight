@@ -2,6 +2,7 @@ import "@fontsource-variable/inter/index.css";
 import "./style.css";
 import "./intelligence.css";
 import "./launch.css";
+import "./product.css";
 export const metadata = {
   title: "Foresight · Market decisions",
   description:

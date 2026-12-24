@@ -124,7 +124,7 @@ def local(path, body=None):
         data=json.dumps(body).encode() if body else None,
         headers={"Content-Type": "application/json"},
     )
-    with urlopen(req, timeout=300 if body else 5) as response:
+    with urlopen(req, timeout=900 if body else 5) as response:
         return json.loads(response.read(8_000_000 if path == "embed" else 2_000_000))
 
 
@@ -388,7 +388,13 @@ def offer_unit(offer, currency):
 
 def complete(path, body):
     if providers.provider() == "ollama":
-        return local(path, body)
+        payload = dict(body)
+        options = dict(payload.get("options") or {})
+        options.setdefault(
+            "num_ctx", int(os.getenv("FORESIGHT_OLLAMA_CONTEXT", "8192"))
+        )
+        payload["options"] = options
+        return local(path, payload)
     return providers.chat(body)
 
 

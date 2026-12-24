@@ -17,7 +17,19 @@ ROOT = "https://openrouter.ai/api/v1"
 
 
 def provider():
-    return os.getenv("FORESIGHT_PROVIDER", "openrouter").strip().lower()
+    configured = os.getenv("FORESIGHT_PROVIDER", "").strip().lower()
+    if configured:
+        return configured
+    # A blocked Bedrock account must not take over a working non-AWS key.
+    if os.getenv("OPENROUTER_API_KEY", "").strip():
+        return "openrouter"
+    if os.getenv("FORESIGHT_CHAT_KEY", "").strip() and os.getenv(
+        "FORESIGHT_CHAT_URL", ""
+    ).strip():
+        return "compatible"
+    from . import bedrock
+
+    return "bedrock" if bedrock.ready() else "openrouter"
 
 
 EMBED_BATCH = 32
@@ -119,6 +131,12 @@ def pace():
 
 
 def target(kind):
+    if provider() == "bedrock":
+        from . import bedrock
+
+        if not bedrock.ready():
+            raise ValueError("Set AWS credentials on the API server.")
+        return bedrock.endpoint(""), "bedrock"
     if provider() == "openrouter":
         url = ROOT + ("/embeddings" if kind == "embed" else "/chat/completions")
         key = os.getenv("OPENROUTER_API_KEY", "").strip()
@@ -126,7 +144,7 @@ def target(kind):
         url = os.getenv("FORESIGHT_EMBED_URL" if kind == "embed" else "FORESIGHT_CHAT_URL", "")
         key = os.getenv("FORESIGHT_CHAT_KEY", "").strip()
     else:
-        raise ValueError("Choose openrouter, compatible or ollama.")
+        raise ValueError("Choose bedrock, openrouter, compatible or ollama.")
     host = urlsplit(url)
     if host.scheme != "https" or not host.hostname or host.username or host.query or host.fragment:
         raise ValueError("Configure a fixed HTTPS provider endpoint.")
@@ -145,8 +163,15 @@ def model(role):
         "analysis": "openai/gpt-4.1-mini",
         "embed": "openai/text-embedding-3-small",
     }
+    bedrock_default = {
+        "market": "us.amazon.nova-2-lite-v1:0",
+        "analysis": "us.amazon.nova-2-lite-v1:0",
+        "embed": "amazon.titan-embed-text-v2:0",
+    }
     fallback = (
-        default[role]
+        bedrock_default[role]
+        if provider() == "bedrock"
+        else default[role]
         if provider() == "openrouter"
         else os.getenv("FORESIGHT_CHAT_MODEL", "")
         if role != "embed"
@@ -258,8 +283,30 @@ def strict_schema(node):
     return result
 
 
+def note(cost=None, calls=1):
+    meter = _meter.get()
+    if meter is None:
+        return
+    meter["calls"] += calls
+    if type(cost) in (int, float) and 0 <= cost < 1e6:
+        meter["cost_usd"] = round(meter["cost_usd"] + cost, 9)
+        meter["cost_count"] += 1
+
+
 def chat(body):
     opt = body["options"]
+    if provider() == "bedrock":
+        from . import bedrock
+
+        reply = bedrock.chat(
+            body["model"],
+            body["messages"],
+            strict_schema(body["format"]),
+            opt["temperature"],
+            opt["num_predict"],
+        )
+        note(reply.get("usage", {}).get("cost"))
+        return reply
     payload = {
         "model": body["model"],
         "messages": body["messages"],
@@ -294,6 +341,12 @@ def chat(body):
 
 
 def embed(name, batch):
+    if provider() == "bedrock":
+        from . import bedrock
+
+        vectors, cost = bedrock.embed(name, batch)
+        note(cost, calls=len(batch))
+        return vectors
     result = post("embed", {"model": name, "input": batch, "encoding_format": "float"})
     rows = sorted(result["data"], key=lambda x: x["index"])
     if [x["index"] for x in rows] != list(range(len(batch))):
@@ -302,8 +355,14 @@ def embed(name, batch):
 
 
 def web(query):
+    if provider() == "bedrock":
+        from . import bedrock
+
+        citations, cost = bedrock.web(model("analysis"), query)
+        note(cost)
+        return citations
     if provider() != "openrouter":
-        raise ValueError("Web grounding requires OpenRouter.")
+        raise ValueError("Web grounding requires Bedrock or OpenRouter.")
     result = post(
         "chat",
         {

@@ -18,7 +18,7 @@ Simulated choices represent hypotheses. Foresight keeps them separate from surve
 
 Use Python 3.12 x64, uv, Node.js 24 and npm. For Windows on ARM, install x64 Python with `uv python install cpython-3.12-windows-x86_64-none` and select it when creating the API environment. OCR and OpenCV need compatible native wheels.
 
-Foresight defaults to OpenRouter for simulation, research, embeddings and OpenUI. Set `OPENROUTER_API_KEY` in the API process environment before starting it. Keep the key out of browser code and Git. Cloud requests can incur charges. For optional local inference or another provider, see the [provider guide](docs/providers.md).
+Foresight uses OpenRouter by default when that key is set. Amazon Bedrock remains available with `FORESIGHT_PROVIDER=bedrock` after the AWS account can invoke Nova and Titan. An OpenAI-compatible endpoint can be used with `FORESIGHT_PROVIDER=compatible`. Keep keys out of browser code and Git. Cloud requests can incur charges. See the [provider guide](docs/providers.md).
 
 In one terminal, start the API.
 

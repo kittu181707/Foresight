@@ -94,6 +94,24 @@ function ProjectRail({ project }: { project: Project }) {
             key={id}
             href={"#" + id}
             aria-current={active === id ? "location" : undefined}
+            onClick={(event) => {
+              if (!["research", "validation", "evidence"].includes(id)) return;
+              event.preventDefault();
+              const drawer = document.querySelector<HTMLDetailsElement>(
+                ".evidenceDrawer",
+              );
+              if (drawer) drawer.open = true;
+              if (id === "validation") {
+                const lab = document.getElementById(
+                  "validationLab",
+                ) as HTMLDetailsElement | null;
+                if (lab) lab.open = true;
+              }
+              const target = document.getElementById(id);
+              if (target) {
+                target.scrollIntoView({ behavior: "smooth", block: "start" });
+              }
+            }}
           >
             <Icon aria-hidden />
             {title}
@@ -308,6 +326,8 @@ export default function Studio({
               </div>
             </details>
           )}
+          <details className="evidenceDrawer" open={!locked}>
+            <summary>Evidence and baseline</summary>
           <div className="columns">
             <section id="evidence" className="card panel">
               <div className="formTop">
@@ -319,6 +339,7 @@ export default function Studio({
               {!locked && (
                 <div className="import">
                   <Discovery
+                    compact={p.sources.length > 0}
                     start={(body) =>
                       void run("Researching public sources", async () => {
                         const doc = dirty ? await save() : p;
@@ -404,6 +425,11 @@ export default function Studio({
               )}
               {source ? (
                 <div className="source">
+                  {source.research && (
+                    <h3 id="research" className="railTarget">
+                      Company research
+                    </h3>
+                  )}
                   {source.research && <Findings data={source.research} />}
                   <div className="between">
                     <label className="sourceName">
@@ -659,6 +685,7 @@ export default function Studio({
               )}
             </section>
           </div>
+          </details>
           <div className="between bottom">
             <span>Updated {date(p.updated)}</span>
             <button

@@ -29,12 +29,13 @@ Keep secrets on the API server. Restart the API after changing environment varia
 
 | Setting | Use |
 | --- | --- |
-| OPENROUTER_API_KEY | API-side credential for the default cloud configuration. |
+| OPENROUTER_API_KEY | Default cloud credential when this key is set. |
+| AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY | API-side credentials for Bedrock Nova and Titan when AWS is the active provider. |
 | FORESIGHT_MODEL | Optional Ollama chat tag when local mode is explicitly selected. |
 | FORESIGHT_EMBED_MODEL | Embedding model override. For local mode, select an installed Ollama embedding tag. |
 | FORESIGHT_SEC_CONTACT | Identifiable contact email included in requests to SEC data services. |
 | BRAVE_SEARCH_API_KEY | Optional search subscription. The user must select Brave for a query. |
-| FORESIGHT_PROVIDER | Defaults to openrouter. See the [provider guide](providers.md) for alternatives. |
+| FORESIGHT_PROVIDER | Defaults to OpenRouter when that key is set, then a compatible endpoint, then Bedrock. See the [provider guide](providers.md) for alternatives. |
 | FORESIGHT_CHAT_URL, FORESIGHT_CHAT_MODEL, FORESIGHT_CHAT_KEY | Complete HTTPS chat completions URL, model ID and bearer key. The service must accept JSON Schema response format, temperature, seed and max_tokens. |
 | FORESIGHT_ANALYTICS_URL, FORESIGHT_ANALYTICS_KEY | Operator-controlled HTTPS aggregate CSV endpoint and bearer key. |
 

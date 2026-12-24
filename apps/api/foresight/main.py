@@ -214,6 +214,22 @@ def create_app(database_url=None):
             for role in ("market", "analysis", "embed"):
                 if not providers.model(role):
                     missing["OpenRouter"].append("FORESIGHT_" + role.upper() + "_MODEL")
+        if kind == "compatible":
+            missing["Compatible"] = [] if configured else [
+                "FORESIGHT_CHAT_URL",
+                "FORESIGHT_CHAT_KEY",
+                "FORESIGHT_CHAT_MODEL",
+            ]
+        if kind == "ollama":
+            missing["Ollama"] = [] if configured else ["FORESIGHT_MODEL"]
+            if not os.getenv("FORESIGHT_EMBED_MODEL", "").strip():
+                missing["Ollama"].append("FORESIGHT_EMBED_MODEL")
+        if kind == "bedrock":
+            missing["Bedrock"] = (
+                [] if configured else ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"]
+            )
+            if os.getenv("OPENROUTER_API_KEY", "").strip():
+                missing["OpenRouter"] = []
         if kind != "ollama":
             configured = configured and all(
                 providers.model(role) for role in ("market", "analysis")

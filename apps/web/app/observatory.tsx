@@ -14,7 +14,7 @@ import type { Run, Advice } from "./market";
 import { Download, Printer, ScanSearch } from "lucide-react";
 
 const labels = {
-  incomeCorrelation: "Income Ã— sentiment (r)",
+  incomeCorrelation: "Income × sentiment (r)",
   revenueSentiment: "Revenue-weighted sentiment",
   sentimentMean: "Mean sentiment",
   polarization: "Sentiment spread (SD)",

@@ -176,6 +176,11 @@
   border-bottom: 1px solid var(--line);
   padding: 12px 0;
 }
+button.fd-person {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
 .fd-person summary {
   justify-content: space-between;
   flex-wrap: wrap;

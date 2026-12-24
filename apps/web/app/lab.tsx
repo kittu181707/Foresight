@@ -561,7 +561,7 @@ export default function Lab({
     });
   }
   return (
-    <section id="research" className="reality lab">
+    <section id="researchLab" className="reality lab">
       <div className="between">
         <div>
           <small>RESEARCH & SCENARIOS</small>
