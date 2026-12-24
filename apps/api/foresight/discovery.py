@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from http.client import HTTPException as TransportError
 from typing import Literal
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 
 from fastapi import HTTPException, Request
@@ -170,41 +171,71 @@ def clip_offer(text, limit=400):
     return cut or value[:limit]
 
 
+WIKI_KIND = "Company overview · verify identity"
+
+
+def offer_item(result, source):
+    try:
+        index = int(source or 0)
+    except (TypeError, ValueError):
+        return None
+    return next(
+        (item for item in result.get("items") or [] if int(item.get("id") or 0) == index),
+        None,
+    )
+
+
+def usable_offer_source(item):
+    """Keep product copy. Drop news, earnings write-ups and loosely related articles."""
+    if not item:
+        return False
+    kind = str(item.get("kind") or "")
+    url = str(item.get("url") or "").casefold()
+    if kind == "News headline" or "news.google.com" in url:
+        return False
+    if kind in {"Public page", WIKI_KIND}:
+        return True
+    return "wikipedia.org" in url
+
+
 def cited_offer(result):
     """Prefill the current offer from captured public copy. Never invent a product."""
     claims = result.get("claims") or []
-    for topic in ("Product", "Business model"):
+    items = result.get("items") or []
+
+    def from_topic(topic):
         for claim in claims:
+            if claim.get("topic") != topic:
+                continue
+            item = offer_item(result, claim.get("source"))
+            if not usable_offer_source(item):
+                continue
             quote = clip_offer(claim.get("quote"))
             if quote:
-                return {
-                    "value": quote,
-                    "part": max(0, int(claim.get("source") or 1) - 1),
-                    "source_index": int(claim.get("source") or 1),
-                }
-    for item in result.get("items") or []:
-        if item.get("kind") == "Public page":
+                source = int(item.get("id") or 1)
+                return {"value": quote, "part": max(0, source - 1), "source_index": source}
+        return None
+
+    for topic in ("Product", "Business model"):
+        found = from_topic(topic)
+        if found:
+            return found
+    for item in items:
+        if item.get("kind") == "Public page" and usable_offer_source(item):
             quote = clip_offer(item.get("excerpt"))
             if quote:
-                return {
-                    "value": quote,
-                    "part": max(0, int(item.get("id") or 1) - 1),
-                    "source_index": int(item.get("id") or 1),
-                }
+                source = int(item.get("id") or 1)
+                return {"value": quote, "part": max(0, source - 1), "source_index": source}
+    wiki = next(
+        (item for item in items if usable_offer_source(item) and item.get("kind") != "Public page"),
+        None,
+    )
     identity = result.get("identity") or {}
-    quote = clip_offer(identity.get("excerpt"))
+    quote = clip_offer(identity.get("excerpt") or (wiki or {}).get("excerpt"))
     if quote:
-        wiki = next(
-            (
-                item
-                for item in result.get("items") or []
-                if "wikipedia.org" in str(item.get("url") or "")
-            ),
-            None,
-        )
         source = int((wiki or {}).get("id") or 1)
         return {"value": quote, "part": max(0, source - 1), "source_index": source}
-    return None
+    return from_topic("Pricing")
 
 
 def company_profile(claims):
@@ -406,7 +437,15 @@ def discover(q):
         elif q.company:
             gaps.append("No unambiguous company overview. Check identity against a direct source.")
         if metrics:
-            headlines, issues = metrics.result()
+            try:
+                headlines, issues = metrics.result()
+            except HTTPError as exc:
+                headlines, issues = [], [f"News returned HTTP {exc.code}."]
+            except (OSError, TransportError, ValueError, TypeError, KeyError):
+                headlines, issues = (
+                    [],
+                    ["Company news unavailable. Wikipedia and the official page are still used."],
+                )
             gaps.extend(issues)
             for row in headlines:
                 if not any(x["url"] == row["url"] for x in items):
@@ -642,11 +681,9 @@ def install(app, engine, project, store, now):
         )
         # Only literal, cited excerpts can prefill empty DRAFT fields.
         for claim in result["claims"]:
-            key = {"Product": "offer", "Audience": "audience", "Competition": "alternatives"}.get(
-                claim["topic"]
-            )
+            key = {"Audience": "audience", "Competition": "alternatives"}.get(claim["topic"])
             if key and key not in doc["facts"]:
-                value = clip_offer(claim["quote"]) if key == "offer" else claim["quote"]
+                value = claim["quote"]
                 if value:
                     doc["facts"][key] = {
                         "value": value,

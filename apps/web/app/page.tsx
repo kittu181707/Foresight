@@ -51,18 +51,53 @@ function clipOffer(text: string, limit = 400) {
   const cut = value.slice(0, limit).replace(/\s+\S*$/, "").trim();
   return cut || value.slice(0, limit);
 }
+function newsSource(item?: { kind?: string; url?: string }) {
+  return (
+    item?.kind === "News headline" || /news\.google\.com/i.test(item?.url || "")
+  );
+}
+function offerSource(item?: { kind?: string; url?: string }) {
+  if (!item || newsSource(item)) return false;
+  return (
+    item.kind === "Public page" ||
+    item.kind === "Company overview · verify identity" ||
+    /wikipedia\.org/i.test(item.url || "")
+  );
+}
 function launchOffer(doc: Project) {
-  const saved = doc.facts.offer?.value?.trim();
-  if (saved) return clipOffer(saved);
   const research = doc.sources.at(-1)?.research;
-  const claims = research?.claims ?? [];
+  const saved = doc.facts.offer?.value?.trim();
+  const cited =
+    doc.facts.offer?.part != null
+      ? research?.items[doc.facts.offer.part]
+      : undefined;
+  if (saved && (!research || doc.facts.offer?.part == null || offerSource(cited)))
+    return clipOffer(saved);
+  if (!research) return "";
+  const items = research.items ?? [];
   for (const topic of ["Product", "Business model"]) {
-    const quote = claims.find((claim) => claim.topic === topic)?.quote;
-    if (quote?.trim()) return clipOffer(quote);
+    const claim = (research.claims ?? []).find(
+      (row) =>
+        row.topic === topic &&
+        offerSource(items.find((item) => item.id === row.source)),
+    );
+    if (claim?.quote?.trim()) return clipOffer(claim.quote);
   }
-  const page = research?.items.find((item) => item.kind === "Public page")?.excerpt;
+  const page = items.find((item) => item.kind === "Public page")?.excerpt;
   if (page?.trim()) return clipOffer(page);
-  return clipOffer(research?.identity?.excerpt || "");
+  const wiki =
+    items.find(
+      (item) =>
+        item.kind === "Company overview · verify identity" ||
+        /wikipedia\.org/i.test(item.url),
+    )?.excerpt || research.identity?.excerpt;
+  if (wiki?.trim()) return clipOffer(wiki);
+  const pricing = (research.claims ?? []).find(
+    (row) =>
+      row.topic === "Pricing" &&
+      offerSource(items.find((item) => item.id === row.source)),
+  );
+  return clipOffer(pricing?.quote || "");
 }
 function launchGroups(doc: Project, groups?: LaunchGroup[]) {
   const source = groups?.length
@@ -471,6 +506,13 @@ function Home({
                   {research.identity && (
                     <p className="launchHint">{research.identity.excerpt}</p>
                   )}
+                  {research.gaps
+                    .filter((gap) => /news|429/i.test(gap))
+                    .map((gap) => (
+                      <p className="launchHint" key={gap}>
+                        {gap}
+                      </p>
+                    ))}
                   <div className="launchPills">
                     {research.identity?.title && (
                       <span>{research.identity.title}</span>

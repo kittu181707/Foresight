@@ -1,6 +1,10 @@
 import json
+import os
 
-from foresight import discovery
+from fastapi.testclient import TestClient
+
+from foresight import discovery, market
+from foresight.main import create_app
 
 
 def page(title, extract):
@@ -122,3 +126,352 @@ def test_cited_offer_uses_business_model_when_no_product_claim():
     )
     assert offer["value"] == "Netflix is a subscription streaming service."
     assert offer["source_index"] == 2
+
+
+SHOPIFY_HEADLINE = "Shopify Unveils Shell: AI-Powered Custom Software for All Entrepreneurs"
+SHOPIFY_WIKI = (
+    "Shopify Inc. is a Canadian multinational e-commerce company that provides a platform "
+    "for online stores and retail point-of-sale systems."
+)
+SHOPIFY_PAGE = "Shopify is a commerce platform that lets you start, grow, and manage a business."
+SHOPIFY_PRICE = "Shopify plans start with a monthly subscription for online stores."
+SHOPIFY_MODEL = "Shopify earns revenue from subscriptions and merchant services."
+
+
+def shopify_research(**overrides):
+    result = {
+        "claims": [
+            {"topic": "Product", "source": 1, "quote": SHOPIFY_HEADLINE},
+            {"topic": "Product", "source": 3, "quote": SHOPIFY_WIKI},
+            {"topic": "Pricing", "source": 2, "quote": SHOPIFY_PRICE},
+            {"topic": "Business model", "source": 2, "quote": SHOPIFY_MODEL},
+        ],
+        "items": [
+            {
+                "id": 1,
+                "kind": "News headline",
+                "url": "https://news.google.com/articles/shopify-shell",
+                "excerpt": SHOPIFY_HEADLINE,
+            },
+            {
+                "id": 2,
+                "kind": "Public page",
+                "url": "https://www.shopify.com/",
+                "excerpt": SHOPIFY_PAGE,
+            },
+            {
+                "id": 3,
+                "kind": "Company overview · verify identity",
+                "url": "https://en.wikipedia.org/wiki/Shopify",
+                "excerpt": SHOPIFY_WIKI,
+            },
+        ],
+        "identity": {
+            "excerpt": SHOPIFY_WIKI,
+            "url": "https://en.wikipedia.org/wiki/Shopify",
+        },
+    }
+    result.update(overrides)
+    return result
+
+
+def test_cited_offer_prefers_product_model_official_wikipedia_then_pricing():
+    product = discovery.cited_offer(shopify_research())
+    assert product["value"] == SHOPIFY_WIKI
+    assert product["source_index"] == 3
+
+    model = discovery.cited_offer(
+        shopify_research(
+            claims=[
+                {"topic": "Product", "source": 1, "quote": SHOPIFY_HEADLINE},
+                {"topic": "Pricing", "source": 2, "quote": SHOPIFY_PRICE},
+                {"topic": "Business model", "source": 2, "quote": SHOPIFY_MODEL},
+            ]
+        )
+    )
+    assert model["value"] == SHOPIFY_MODEL
+    assert model["source_index"] == 2
+
+    page = discovery.cited_offer(
+        shopify_research(
+            claims=[
+                {"topic": "Product", "source": 1, "quote": SHOPIFY_HEADLINE},
+                {"topic": "Pricing", "source": 2, "quote": SHOPIFY_PRICE},
+            ]
+        )
+    )
+    assert page["value"] == SHOPIFY_PAGE
+    assert page["source_index"] == 2
+
+    pricing = discovery.cited_offer(
+        shopify_research(
+            claims=[{"topic": "Pricing", "source": 2, "quote": SHOPIFY_PRICE}],
+            items=[
+                {
+                    "id": 1,
+                    "kind": "News headline",
+                    "url": "https://news.google.com/articles/shopify-shell",
+                    "excerpt": SHOPIFY_HEADLINE,
+                },
+                {
+                    "id": 2,
+                    "kind": "Public page",
+                    "url": "https://www.shopify.com/pricing",
+                    "excerpt": SHOPIFY_PRICE,
+                },
+            ],
+            identity=None,
+        )
+    )
+    assert pricing["value"] == SHOPIFY_PRICE
+    assert pricing["source_index"] == 2
+
+    wiki = discovery.cited_offer(
+        shopify_research(
+            claims=[{"topic": "Product", "source": 1, "quote": SHOPIFY_HEADLINE}],
+            items=[
+                {
+                    "id": 1,
+                    "kind": "News headline",
+                    "url": "https://news.google.com/articles/shopify-shell",
+                    "excerpt": SHOPIFY_HEADLINE,
+                },
+                {
+                    "id": 2,
+                    "kind": "Company overview · verify identity",
+                    "url": "https://en.wikipedia.org/wiki/Shopify",
+                    "excerpt": SHOPIFY_WIKI,
+                },
+            ],
+        )
+    )
+    assert wiki["value"] == SHOPIFY_WIKI
+    assert wiki["source_index"] == 2
+
+
+def test_cited_offer_stays_empty_without_product_copy():
+    offer = discovery.cited_offer(
+        {
+            "claims": [
+                {"topic": "Product", "source": 1, "quote": SHOPIFY_HEADLINE},
+                {
+                    "topic": "Financial baseline",
+                    "source": 2,
+                    "quote": "Shopify reported quarterly revenue growth.",
+                },
+            ],
+            "items": [
+                {
+                    "id": 1,
+                    "kind": "News headline",
+                    "url": "https://news.google.com/articles/shopify-shell",
+                    "excerpt": SHOPIFY_HEADLINE,
+                },
+                {
+                    "id": 2,
+                    "kind": "Web citation",
+                    "url": "https://example.invalid/shopify-earnings",
+                    "excerpt": "Shopify reported quarterly revenue growth.",
+                },
+            ],
+            "identity": None,
+        }
+    )
+    assert offer is None
+
+
+def test_news_http_429_keeps_official_page(monkeypatch):
+    from urllib.error import HTTPError
+
+    from foresight import signals
+
+    def fetch(url, headers=None):
+        if "news.google.com" in url:
+            raise HTTPError(url, 429, "Too Many Requests", hdrs=None, fp=None)
+        raise AssertionError(url)
+
+    monkeypatch.setattr(signals, "fetch", fetch)
+    monkeypatch.setattr(
+        signals,
+        "webpage",
+        lambda url: (url, [("Page", "Shopify is a commerce platform for online stores.")]),
+    )
+    items, gaps = signals.sources(
+        {
+            "query": "Shopify",
+            "country": "",
+            "urls": ["https://www.shopify.com/"],
+            "news": True,
+            "store": False,
+            "brave": False,
+            "indicator": "",
+        }
+    )
+    assert any(item["kind"] == "Public page" for item in items)
+    assert any("429" in gap for gap in gaps)
+    assert not any(item["kind"] == "News headline" for item in items)
+
+
+def discover_client(tmp_path, monkeypatch):
+    monkeypatch.setenv("FORESIGHT_PROVIDER", "openrouter")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "offline-unit-test")
+    monkeypatch.setattr(market, "lab_info", lambda: {"name": "test"})
+    url = os.getenv("TEST_DATABASE_URL") or f"sqlite:///{tmp_path / 'offer.db'}"
+    return TestClient(create_app(url), headers={"X-Foresight": "workspace"})
+
+
+def test_discover_does_not_prefill_offer_from_news_headline(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        discovery,
+        "identity",
+        lambda _: {
+            "kind": "Company overview · verify identity",
+            "title": "Shopify",
+            "url": "https://en.wikipedia.org/wiki/Shopify",
+            "excerpt": SHOPIFY_WIKI,
+            "captured": "today",
+            "published": None,
+            "prices": [],
+            "alternates": [],
+        },
+    )
+    monkeypatch.setattr(
+        discovery.signals,
+        "sources",
+        lambda _: (
+            [
+                {
+                    "id": 1,
+                    "kind": "News headline",
+                    "excerpt": SHOPIFY_HEADLINE,
+                    "url": "https://news.google.com/articles/shopify-shell",
+                    "captured": "today",
+                    "published": None,
+                    "prices": [],
+                }
+            ],
+            [],
+        ),
+    )
+    monkeypatch.setattr(discovery.signals, "benchmark_sources", lambda _: ([], []))
+    calls = {"n": 0}
+
+    def complete(*_):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return {
+                "message": {
+                    "content": json.dumps(
+                        {
+                            "claims": [
+                                {"topic": "Product", "source": 1, "quote": SHOPIFY_HEADLINE}
+                            ],
+                            "customer_locations": [],
+                            "industry": None,
+                        }
+                    )
+                }
+            }
+        return {"message": {"content": json.dumps({"segments": []})}}
+
+    monkeypatch.setattr(market, "complete", complete)
+    with discover_client(tmp_path, monkeypatch) as client:
+        path = (
+            "/api/projects/"
+            + client.post(
+                "/api/projects",
+                json={"question": "Research Shopify", "objective": "Review the public offer"},
+            ).json()["id"]
+        )
+        response = client.post(
+            path + "/discover",
+            json={
+                "revision": 1,
+                "query": "Shopify",
+                "country": "",
+                "url": "",
+                "company": True,
+                "news": True,
+                "store": False,
+                "brave": False,
+                "demographics": False,
+            },
+        )
+        assert response.is_success, response.text
+        doc = response.json()
+        assert doc["facts"]["offer"]["value"] == discovery.clip_offer(SHOPIFY_WIKI)
+        assert SHOPIFY_HEADLINE not in doc["facts"]["offer"]["value"]
+
+
+def test_discover_keeps_wikipedia_when_news_returns_429(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        discovery,
+        "identity",
+        lambda _: {
+            "kind": "Company overview · verify identity",
+            "title": "Shopify",
+            "url": "https://en.wikipedia.org/wiki/Shopify",
+            "excerpt": SHOPIFY_WIKI,
+            "captured": "today",
+            "published": None,
+            "prices": [],
+            "alternates": [],
+        },
+    )
+    monkeypatch.setattr(
+        discovery.signals,
+        "sources",
+        lambda _: (
+            [
+                {
+                    "id": 1,
+                    "kind": "Public page",
+                    "excerpt": SHOPIFY_PAGE,
+                    "url": "https://www.shopify.com/",
+                    "captured": "today",
+                    "published": None,
+                    "prices": [],
+                }
+            ],
+            ["News returned HTTP 429."],
+        ),
+    )
+    monkeypatch.setattr(
+        discovery.signals,
+        "benchmark_sources",
+        lambda _: ([], ["Customer metrics · News returned HTTP 429."]),
+    )
+    monkeypatch.setattr(
+        market,
+        "complete",
+        lambda *_: (_ for _ in ()).throw(OSError("model unavailable")),
+    )
+    with discover_client(tmp_path, monkeypatch) as client:
+        path = (
+            "/api/projects/"
+            + client.post(
+                "/api/projects",
+                json={"question": "Research Shopify", "objective": "Review the public offer"},
+            ).json()["id"]
+        )
+        response = client.post(
+            path + "/discover",
+            json={
+                "revision": 1,
+                "query": "Shopify",
+                "country": "",
+                "url": "https://www.shopify.com/",
+                "company": True,
+                "news": True,
+                "store": False,
+                "brave": False,
+                "demographics": False,
+            },
+        )
+        assert response.is_success, response.text
+        research = response.json()["sources"][-1]["research"]
+        kinds = {item["kind"] for item in research["items"]}
+        assert "Public page" in kinds
+        assert "Company overview · verify identity" in kinds
+        assert any("429" in gap for gap in research["gaps"])
+        assert response.json()["facts"]["offer"]["value"] == SHOPIFY_PAGE
