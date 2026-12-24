@@ -310,11 +310,7 @@ def discover(q):
             if resolved["title"].casefold() != q.query.strip().casefold() or resolved.get(
                 "alternates"
             ):
-                note = (
-                    "Resolved the company overview to "
-                    + resolved["title"].rstrip(".")
-                    + "."
-                )
+                note = "Resolved the company overview to " + resolved["title"].rstrip(".") + "."
                 if resolved.get("alternates"):
                     note += " Other matches: " + ", ".join(resolved["alternates"]) + "."
                 gaps.append(note + " Confirm this is the intended company.")
@@ -357,8 +353,12 @@ def discover(q):
                     )
             if len(items) == before:
                 gaps.append("Web grounding returned no new citations.")
-        except (OSError, KeyError, IndexError, TypeError, ValueError, AttributeError):
-            gaps.append("Web grounding unavailable. Check OpenRouter key, model and credits.")
+        except (OSError, KeyError, IndexError, TypeError, ValueError, AttributeError) as exc:
+            detail = " ".join(str(exc).split())[:180]
+            gaps.append(
+                "Web grounding unavailable. Check OpenRouter key, model and credits."
+                + (" " + detail if detail else "")
+            )
     if (q.ticker or q.company) and sec_configured():
         try:
             statements = filings(q.ticker, settings["query"])
@@ -456,9 +456,11 @@ def discover(q):
             {g["name"].casefold() for g in segments}
         ) != len(segments):
             segments = []
-    except (ValueError, KeyError, TypeError, OSError, TransportError):
+    except (ValueError, KeyError, TypeError, OSError, TransportError) as exc:
+        detail = " ".join(str(exc).split())[:180]
         gaps.append(
             "Company or population analysis unavailable. Review the saved sources and any verified claims."
+            + (" " + detail if detail else "")
         )
     if not segments:
         gaps.append("No complete audience proposal. Define groups manually.")
