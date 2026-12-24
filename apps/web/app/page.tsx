@@ -105,6 +105,9 @@ function Home({
   open,
   create,
   busy,
+  resume,
+  clearResume,
+  review,
 }: {
   list: Summary[];
   open: (id: string) => void;
@@ -119,6 +122,9 @@ function Home({
     preview?: (p: Project) => void,
   ) => void;
   busy: boolean;
+  resume?: Project | null;
+  clearResume: () => void;
+  review: (doc: Project) => void;
 }) {
   const [company, setCompany] = useState(""),
     [web, ground] = useState(true);
@@ -132,6 +138,16 @@ function Home({
   const [draft, keep] = useState<Project>();
   const [priced, setPriced] = useState(false);
   const quick = auto && !!company.trim();
+  useEffect(() => {
+    if (!resume) return;
+    keep(resume);
+    automaticMode(true);
+    setCompany(
+      resume.sources.at(-1)?.research?.identity?.title ||
+        resume.sources.at(-1)?.name ||
+        resume.question.replace(/^Research\s+/i, ""),
+    );
+  }, [resume]);
   function submit(event: FormEvent, sourced = false) {
     event.preventDefault();
     const runNow = !sourced && quick;
@@ -181,6 +197,7 @@ function Home({
       ),
   );
   const research = draft?.sources.at(-1)?.research;
+  const audienceReady = !!research?.segments.length;
   return (
     <div className="launch">
       <section className="launchHero">
@@ -211,10 +228,20 @@ function Home({
                   autoComplete="off"
                 />
               </label>
+              <label>
+                Official product or pricing page · optional
+                <input
+                  type="url"
+                  disabled={busy}
+                  value={url}
+                  onChange={(e) => link(e.target.value)}
+                  placeholder="https://  Use this if the company name is ambiguous"
+                />
+              </label>
               <details className="researchBox">
-                <summary>Market and evidence sources</summary>
+                <summary>Market country</summary>
                 <label>
-                  Market country · optional
+                  Two-letter country code · optional
                   <input
                     disabled={busy}
                     value={country}
@@ -225,17 +252,7 @@ function Home({
                         e.target.value.toUpperCase().replace(/[^A-Z]/g, ""),
                       )
                     }
-                    placeholder="Two-letter country code"
-                  />
-                </label>
-                <label>
-                  Official product or pricing page · optional
-                  <input
-                    type="url"
-                    disabled={busy}
-                    value={url}
-                    onChange={(e) => link(e.target.value)}
-                    placeholder="https://"
+                    placeholder="US"
                   />
                 </label>
               </details>
@@ -288,7 +305,9 @@ function Home({
             <>
               <div className="between">
                 <div>
-                  <b>Profile ready · {company}</b>
+                  <b>
+                    Profile ready · {research?.identity?.title || company}
+                  </b>
                   <p className="launchHint">
                     Review the saved research, then describe the decision.
                   </p>
@@ -298,6 +317,7 @@ function Home({
                   disabled={busy}
                   onClick={() => {
                     keep(undefined);
+                    clearResume();
                     setCompany("");
                     region("");
                     link("");
@@ -311,7 +331,13 @@ function Home({
               </div>
               {research && (
                 <div className="launchProfile">
+                  {research.identity && (
+                    <p className="launchHint">{research.identity.excerpt}</p>
+                  )}
                   <div className="launchPills">
+                    {research.identity?.title && (
+                      <span>{research.identity.title}</span>
+                    )}
                     {research.industry?.sector && (
                       <span>{research.industry.sector}</span>
                     )}
@@ -371,11 +397,36 @@ function Home({
                 </label>
                 <button
                   className="primary"
-                  disabled={busy || !question.trim()}
+                  disabled={busy || !question.trim() || !audienceReady}
                 >
                   Run simulation
                 </button>
               </div>
+              {!audienceReady && (
+                <>
+                  <p className="launchHint">
+                    This profile has no sourced audience yet. Review the draft
+                    and define the groups, or rebuild it with an official
+                    product page.
+                  </p>
+                  {draft && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => review(draft)}
+                    >
+                      Review saved draft
+                    </button>
+                  )}
+                </>
+              )}
+              {!!research?.identity?.alternates.length && (
+                <p className="launchHint">
+                  Other company matches:{" "}
+                  {research.identity.alternates.join(", ")}. Confirm the
+                  overview before you simulate.
+                </p>
+              )}
               {behavior === "purchase" && (
                 <div className="launchChecks">
                   <label>
@@ -585,7 +636,8 @@ function Home({
 
 export default function Page() {
   const [list, setList] = useState<Summary[]>([]),
-    [project, setProject] = useState<Project | null>(null);
+    [project, setProject] = useState<Project | null>(null),
+    [resume, setResume] = useState<Project | null>(null);
   const [busy, setBusy] = useState("Opening workspace"),
     [error, setError] = useState(""),
     [privacy, setPrivacy] = useState(false);
@@ -615,13 +667,30 @@ export default function Page() {
     if (dirty && !confirm("Discard unsaved changes?")) return;
     void run("Opening projects", async () => {
       setList(await request<Summary[]>(""));
+      setResume(null);
       show(null);
     });
   }
   function open(id: string) {
-    void run("Loading evidence", async () =>
-      show(await request<Project>("/" + encodeURIComponent(id))),
-    );
+    void run("Loading evidence", async () => {
+      const doc = await request<Project>("/" + encodeURIComponent(id));
+      if (
+        !doc.confirmed &&
+        (doc.objective.startsWith("Research ") ||
+          doc.question.startsWith("Research ")) &&
+        doc.sources.some((source) => source.research)
+      ) {
+        setResume(doc);
+        setProject(null);
+        setList(await request<Summary[]>(""));
+        setLoaded(true);
+        history.replaceState(null, "", "?project=" + doc.id);
+        window.scrollTo(0, 0);
+        return;
+      }
+      setResume(null);
+      show(doc);
+    });
   }
   useEffect(() => {
     if (init.current) return;
@@ -735,6 +804,12 @@ export default function Page() {
             <Home
               list={list}
               busy={!!busy}
+              resume={resume}
+              clearResume={() => setResume(null)}
+              review={(doc) => {
+                setResume(null);
+                show(doc);
+              }}
               open={open}
               create={(
                 question,

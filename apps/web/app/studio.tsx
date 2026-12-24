@@ -47,15 +47,15 @@ const modes = [
 ] as const;
 
 const sections = [
-  ["comparison", "Compare", Columns2],
   ["market", "Market", Users],
+  ["comparison", "Compare", Columns2],
   ["research", "Research", Telescope],
   ["validation", "Validation", ClipboardCheck],
   ["evidence", "Evidence", FileText],
 ] as const;
 
 function ProjectRail({ project }: { project: Project }) {
-  const [active, setActive] = useState<string>("comparison");
+  const [active, setActive] = useState<string>("market");
   useEffect(() => {
     const locate = () => {
       let current: string = document.querySelector("#market + #comparison")
@@ -267,9 +267,7 @@ export default function Studio({
       <div className={locked ? "studioLayout" : "draftLayout"}>
         {locked && <ProjectRail project={p} />}
         <fieldset disabled={busy}>
-          {locked && !p.comparisons?.length && (
-            <Market key={p.id} project={p} />
-          )}
+          {locked && <Market key={p.id} project={p} />}
           {locked && (
             <Compare
               project={p}
@@ -278,9 +276,6 @@ export default function Studio({
               flag={flag}
               dirty={dirty}
             />
-          )}
-          {locked && !!p.comparisons?.length && (
-            <Market key={p.id} project={p} />
           )}
           {!locked && (
             <details className="editTitle">

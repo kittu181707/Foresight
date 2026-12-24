@@ -33,7 +33,7 @@ For local use set FORESIGHT_PROVIDER=ollama, FORESIGHT_MODEL and FORESIGHT_EMBED
 
 ## Oracus comparison
 
-Reviewed [Oracus backend](https://github.com/ishan-kshirsagar0-7/Oracus-AI/tree/6786381081e4ae152ad34e78c5e90f2a1bb40f99/backend) as a workflow reference. The public API uses a ten-permit simulation semaphore. Foresight uses its own worker and measurement definitions. AWS Bedrock is optional. OpenRouter can already route to Amazon Nova 2 Lite if that model is selected; Foresight does not require a separate AWS account to reproduce the company-profile and focus-group flow.
+Reviewed [Oracus backend](https://github.com/ishan-kshirsagar0-7/Oracus-AI/tree/6786381081e4ae152ad34e78c5e90f2a1bb40f99/backend) as a workflow reference. The public API uses a ten-permit simulation semaphore. Foresight uses its own worker and measurement definitions. AWS Bedrock is optional. OpenRouter can route to Amazon Nova 2 Lite with `FORESIGHT_MARKET_MODEL=amazon/nova-2-lite-v1` and `FORESIGHT_ANALYSIS_MODEL=amazon/nova-2-lite-v1`. Foresight does not require a separate AWS account to reproduce the company-profile and focus-group flow. The default models stay on the current OpenRouter chat and embedding models unless those variables are set.
 
 | Reference stage | Foresight implementation | Important difference |
 | --- | --- | --- |

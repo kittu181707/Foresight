@@ -970,6 +970,13 @@ export default function Dashboard({
     }),
   );
   const replies = responses(people);
+  const previous = data.previous;
+  const changed = previous
+    ? Object.entries(previous.choices).filter(([key, choice]) => {
+        const response = records[key + "." + previous.arm];
+        return response && response.choice !== choice;
+      }).length
+    : 0;
   const benchmarks = (
     <Benchmarks baseline={baseline} score={nps(replies)} failed={failed} />
   );
@@ -1002,6 +1009,31 @@ export default function Dashboard({
             View playbook <ChevronRight size={16} />
           </span>
         </button>
+      )}
+      {previous && (
+        <section className="fd-compare" aria-label="Revision comparison">
+          <b>Same profiles, revised offer</b>
+          <p>
+            Revision {previous.iteration} kept this audience fixed. Only the
+            proposed offer changed, so the earlier verdict can be compared with
+            the new one.
+          </p>
+          {run.analysis.rounds.map((round, i) => {
+            const before = previous.shares[i];
+            const after = round.shares?.[previous.arm];
+            return (
+              <p key={i}>
+                Trial {i + 1} · {before}% →{" "}
+                {after == null
+                  ? "Pending"
+                  : after + "% (" + (after - before).toFixed(2) + " pp)"}
+              </p>
+            );
+          })}
+          <p>
+            {changed} recorded choice{changed === 1 ? "" : "s"} changed.
+          </p>
+        </section>
       )}
       <div className="edge" aria-label="What this report adds">
         <article>

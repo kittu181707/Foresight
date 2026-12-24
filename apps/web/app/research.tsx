@@ -65,6 +65,12 @@ export type Research = {
   segments: Segment[];
   gaps: string[];
   country: string;
+  identity?: {
+    title: string;
+    url: string;
+    excerpt: string;
+    alternates: string[];
+  } | null;
 };
 export function Discovery({ start }: { start: (body: object) => void }) {
   const [query, set] = useState(""),
@@ -220,6 +226,21 @@ export function Findings({ data }: { data: Research }) {
   return (
     <div className="researchBox">
       <h3>Research notes</h3>
+      {data.identity && (
+        <article>
+          <strong>Resolved company · {data.identity.title}</strong>
+          <p>{data.identity.excerpt}</p>
+          <a href={data.identity.url} target="_blank" rel="noreferrer">
+            Company overview <ExternalLink />
+          </a>
+          {data.identity.alternates.length > 0 && (
+            <p className="caution">
+              Other matches: {data.identity.alternates.join(", ")}. Confirm the
+              official page if this is the wrong company.
+            </p>
+          )}
+        </article>
+      )}
       {data.execution && (
         <p className="hint">
           {data.execution.seconds.toFixed(1)}s · {data.execution.calls} remote

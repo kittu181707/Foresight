@@ -416,6 +416,21 @@
 .fd-stepper select {
   min-width: 0;
 }
+.fd-compare {
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #f8faff;
+}
+.fd-compare b {
+  display: block;
+}
+.fd-compare p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
 .fd-print-actions {
   display: none;
 }

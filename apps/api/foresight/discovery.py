@@ -141,13 +141,32 @@ def company_name(name):
     )
 
 
-def identity(query):
-    params = urlencode(
+COMPANY = re.compile(
+    r"\b(company|corporation|manufacturer|business|enterprise|firm|platform|service|brand|retailer|software|company's|subsidiary|startup|bank|organization|organisation|provider|product|network|app|chain|store|marketplace|conglomerate|multinational|automaker)\b",
+    re.IGNORECASE,
+)
+WIKI_ERRORS = (
+    ValueError,
+    KeyError,
+    IndexError,
+    TypeError,
+    OSError,
+    TransportError,
+    AttributeError,
+)
+
+
+def wiki_json(params):
+    return json.loads(signals.fetch("https://en.wikipedia.org/w/api.php?" + urlencode(params)))
+
+
+def wiki_page(title):
+    pages = wiki_json(
         {
             "action": "query",
             "format": "json",
             "formatversion": 2,
-            "titles": query,
+            "titles": title,
             "redirects": 1,
             "prop": "extracts|info",
             "inprop": "url",
@@ -155,24 +174,20 @@ def identity(query):
             "exintro": 1,
             "exchars": 800,
         }
-    )
-    pages = json.loads(signals.fetch("https://en.wikipedia.org/w/api.php?" + params))["query"][
-        "pages"
-    ]
-    if len(pages) != 1:
+    )["query"]["pages"]
+    if len(pages) != 1 or pages[0].get("missing"):
         raise ValueError
-    page = pages[0]
+    return pages[0]
+
+
+def overview_from_page(page):
     text = page.get("extract", "").strip()
-    if not re.search(
-        r"\b(company|corporation|manufacturer|business|enterprise|firm|platform|service|brand|retailer|software|company's|subsidiary|startup|bank|organization|organisation|provider|product|network|app|chain|store|marketplace|conglomerate|multinational|automaker)\b",
-        text,
-        re.IGNORECASE,
-    ):
+    if not COMPANY.search(text):
         raise ValueError("The overview may describe a different entity.")
     if (
         not text
         or "may refer to:" in text.lower()
-        or not page["fullurl"].startswith("https://en.wikipedia.org/")
+        or not str(page.get("fullurl", "")).startswith("https://en.wikipedia.org/")
     ):
         raise ValueError
     return {
@@ -182,7 +197,54 @@ def identity(query):
         "captured": datetime.now(UTC).isoformat(),
         "published": None,
         "prices": [],
+        "title": page.get("title") or "",
     }
+
+
+def mentions(query, title, excerpt):
+    tokens = company_name(query).split()
+    words = set(company_name(title + " " + excerpt).split())
+    return bool(tokens) and all(token in words for token in tokens)
+
+
+def identity(query):
+    """Resolve a company overview, including names whose default article is not a company."""
+    try:
+        found = overview_from_page(wiki_page(query))
+        if mentions(query, found["title"], found["excerpt"]):
+            found["alternates"] = []
+            return found
+    except WIKI_ERRORS:
+        pass
+    hits = (
+        wiki_json(
+            {
+                "action": "query",
+                "format": "json",
+                "list": "search",
+                "srsearch": query.strip() + " company",
+                "srlimit": 5,
+                "srnamespace": 0,
+            }
+        )
+        .get("query", {})
+        .get("search", [])
+    )
+    matches = []
+    for hit in hits:
+        try:
+            found = overview_from_page(wiki_page(hit.get("title") or ""))
+        except WIKI_ERRORS:
+            continue
+        if mentions(query, found["title"], found["excerpt"]):
+            matches.append(found)
+        if len(matches) == 3:
+            break
+    if not matches:
+        raise ValueError("No unambiguous company overview.")
+    chosen = dict(matches[0])
+    chosen["alternates"] = [item["title"] for item in matches[1:]]
+    return chosen
 
 
 def sec_configured():
@@ -223,25 +285,41 @@ def discover(q):
         "brave": q.brave,
         "indicator": "",
     }
+    resolved = None
+    if q.company:
+        try:
+            resolved = identity(q.query)
+            settings["query"] = resolved["title"] or q.query
+        except WIKI_ERRORS:
+            resolved = None
     with ThreadPoolExecutor(max_workers=3) as pool:
-        overview = pool.submit(identity, q.query) if q.company else None
         metrics = pool.submit(signals.benchmark_sources, settings) if q.company and q.news else None
         items, gaps = signals.sources(settings)
-        if overview:
-            try:
-                items.append(dict(overview.result(), id=len(items) + 1))
-            except (
-                ValueError,
-                KeyError,
-                IndexError,
-                TypeError,
-                OSError,
-                TransportError,
-                AttributeError,
+        if q.company and resolved:
+            items.append(
+                {
+                    "id": len(items) + 1,
+                    "kind": resolved["kind"],
+                    "url": resolved["url"],
+                    "excerpt": resolved["excerpt"],
+                    "captured": resolved["captured"],
+                    "published": resolved["published"],
+                    "prices": resolved["prices"],
+                }
+            )
+            if resolved["title"].casefold() != q.query.strip().casefold() or resolved.get(
+                "alternates"
             ):
-                gaps.append(
-                    "No unambiguous company overview. Check identity against a direct source."
+                note = (
+                    "Resolved the company overview to "
+                    + resolved["title"].rstrip(".")
+                    + "."
                 )
+                if resolved.get("alternates"):
+                    note += " Other matches: " + ", ".join(resolved["alternates"]) + "."
+                gaps.append(note + " Confirm this is the intended company.")
+        elif q.company:
+            gaps.append("No unambiguous company overview. Check identity against a direct source.")
         if metrics:
             headlines, issues = metrics.result()
             gaps.extend(issues)
@@ -253,7 +331,7 @@ def discover(q):
 
         try:
             before = len(items)
-            query = q.query + " " + q.country
+            query = settings["query"] + " " + q.country
             if q.company:
                 query += ". Include public business model, customer pain points and reported company Net Promoter Score (NPS) with date, population and source if available. Look for dated reported ARPU, customer acquisition cost or cost per unit with currency and dated company-specific customer age or regional shares covering the full population, including annual income by band where published."
             for cite in providers.web(query):
@@ -283,7 +361,7 @@ def discover(q):
             gaps.append("Web grounding unavailable. Check OpenRouter key, model and credits.")
     if (q.ticker or q.company) and sec_configured():
         try:
-            statements = filings(q.ticker, q.query)
+            statements = filings(q.ticker, settings["query"])
             for statement in statements:
                 items.append(dict(statement, id=len(items) + 1))
             if not {"revenue", "operating income", "net income"}.issubset(
@@ -385,7 +463,9 @@ def discover(q):
     if not segments:
         gaps.append("No complete audience proposal. Define groups manually.")
     mix = (
-        demographics.extract(company_name(q.query), q.country, items, places) if q.company else None
+        demographics.extract(company_name(settings["query"]), q.country, items, places)
+        if q.company
+        else None
     )
     if q.company and not mix:
         gaps.append(
@@ -404,6 +484,16 @@ def discover(q):
         "gaps": gaps,
         "country": q.country,
         "industry": industry,
+        "identity": (
+            {
+                "title": resolved["title"],
+                "url": resolved["url"],
+                "excerpt": resolved["excerpt"],
+                "alternates": resolved.get("alternates") or [],
+            }
+            if resolved
+            else None
+        ),
     }
 
 
