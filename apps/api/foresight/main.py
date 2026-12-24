@@ -140,6 +140,7 @@ def create_app(database_url=None):
                     "/resume",
                     "/playbook",
                     "/themes",
+                    "/diagnostic",
                     "/iterate",
                 )
             )

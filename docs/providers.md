@@ -12,9 +12,12 @@ On a shared server set SECURE_COOKIES=1 and a strong, separate FORESIGHT_ACCESS_
 | FORESIGHT_MARKET_MODEL | openai/gpt-4.1-nano on OpenRouter for profiles and matched choices |
 | FORESIGHT_ANALYSIS_MODEL | openai/gpt-4.1-mini on OpenRouter for discovery, agent reports, playbooks, follow-up rounds and layout selection |
 | FORESIGHT_EMBED_MODEL | openai/text-embedding-3-small on OpenRouter for objection grouping |
-| FORESIGHT_CONCURRENCY | 10 concurrent remote requests per API process, clamped to 1–16 |
-| FORESIGHT_MAX_CALLS | Ceiling per approved market or lab job, 1–1005. Each market has a separate 1,000-step cap. Standalone actions such as layout, search and playbook requests are outside that budget. |
+| FORESIGHT_CONCURRENCY | 10 concurrent remote requests per API process, clamped to 1–100 |
+| FORESIGHT_REQUESTS_PER_MINUTE | Nonnegative integer. Zero disables pacing. Positive values space remote request starts evenly within each API process. |
+| FORESIGHT_MAX_CALLS | Ceiling per approved market or lab job, 1–1005. Automated markets include one embedding request per batch of up to 32 reactions on the selected offer plus two analysis requests. Each market has a separate 1,000-step cap. Standalone actions such as layout, search and playbook requests are outside that budget. |
 | FORESIGHT_ACCESS_CODE | Server-selected code required for AI actions when configured. Required in hosted cloud mode with secure cookies. |
+
+A provider rate limit starts a cooldown for the process. Inspect the saved run before resuming. Requests already dispatched may incur charges even when validation fails. Retry missing analysis stages manually after the cooldown.
 
 For a compatible service set FORESIGHT_PROVIDER=compatible, FORESIGHT_CHAT_URL, FORESIGHT_CHAT_KEY and FORESIGHT_CHAT_MODEL. Supply FORESIGHT_EMBED_URL and FORESIGHT_EMBED_MODEL for embeddings. Both endpoints must be trusted HTTPS services using the same credential. Chat requires JSON Schema, a seed and the chat completions response shape. The OpenRouter search option is provider specific.
 

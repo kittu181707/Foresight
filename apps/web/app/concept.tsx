@@ -34,6 +34,7 @@ export default function Concept({
   );
   const arms = optimize ? 2 ** Object.keys(levers).length : 2;
   const steps = count * (1 + arms * trials);
+  const [automate, auto] = useState(false);
   const nonce = useRef("");
   const segments = source?.research?.segments ?? [];
   const groups = segments.length
@@ -208,6 +209,16 @@ export default function Concept({
           </select>
         </label>
       </div>
+      <div className="sourceChecks">
+        <label>
+          <input
+            type="checkbox"
+            checked={automate}
+            onChange={(e) => auto(e.target.checked)}
+          />{" "}
+          Include reaction themes, diagnosis and playbook
+        </label>
+      </div>
       <div className="between studyReview">
         <span role="status" className="hint">
           {valid
@@ -243,6 +254,7 @@ export default function Concept({
             submit({
               revision: project.revision,
               version: 0,
+              automate,
               nonce: nonce.current,
               public_offer: offer,
               ...audience,

@@ -25,6 +25,14 @@ const labels = {
   positive: "Positive",
   neutral: "Neutral",
   mixed: "Mixed",
+  growth: "Growing engagement",
+  steady: "Steady engagement",
+  flight: "Flight risk",
+  netGrowth: "Net engagement change",
+  promoters: "Promoters",
+  passive: "Passives",
+  detractors: "Detractors",
+  wtpCoverage: "Willingness-to-pay coverage",
   negative: "Negative",
   recommendation: "Simulated NPS",
   ratingResponses: "Ratings",
@@ -85,7 +93,7 @@ function show(k: Field, value: number | null) {
       "polarization",
     ].includes(k)
       ? ""
-      : ["trialSpread", "groupSpread", "net"].includes(k)
+      : ["trialSpread", "groupSpread", "net", "netGrowth"].includes(k)
         ? " pp"
         : "%")
   );
@@ -579,6 +587,68 @@ const library = createLibrary({
   root: "Report",
   components: [root, ...blocks],
 });
+function SegmentPlan({ run, advice }: { run: Run; advice: Advice }) {
+  const actions = [...advice.actions].sort((a, b) => a.group - b.group);
+  const [selected, select] = useState(0);
+  const current = actions[selected];
+  if (!current) return null;
+  const segment = run.data.design.groups[current.group];
+  return (
+    <section className="fd-plan" aria-label="Segment recommendations">
+      <div className="between">
+        <h4>Segment strategy</h4>
+        <span>
+          {selected + 1} / {actions.length}
+        </span>
+      </div>
+      <div className="fd-stepper">
+        <button
+          type="button"
+          onClick={() =>
+            select((selected + actions.length - 1) % actions.length)
+          }
+          aria-label="Previous segment"
+        >
+          ←
+        </button>
+        <select
+          aria-label="Strategy by segment"
+          value={selected}
+          onChange={(e) => select(Number(e.target.value))}
+        >
+          {actions.map((x, i) => (
+            <option key={x.group} value={i}>
+              {run.data.design.groups[x.group].name}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          onClick={() => select((selected + 1) % actions.length)}
+          aria-label="Next segment"
+        >
+          →
+        </button>
+      </div>
+      <article aria-live="polite">
+        <small>
+          {segment.weight}% assumed share · {segment.size} profiles
+        </small>
+        <p>
+          <b>Action</b> · {current.action}
+        </p>
+        <p>
+          <b>Risk</b> · {current.risk}
+        </p>
+        {current.economics && (
+          <p>
+            <b>Economics</b> · {current.economics}
+          </p>
+        )}
+      </article>
+    </section>
+  );
+}
 export default function Observatory(props: Props) {
   const { run, path } = props;
   const [advice, record] = useState<Advice | undefined>(run.data.advice),
@@ -613,6 +683,16 @@ export default function Observatory(props: Props) {
         {advice.model} · {date(advice.created)}
       </small>
       <p>{advice.diagnosis}</p>
+      {advice.rationale && (
+        <p>
+          <b>Strategic rationale</b> · {advice.rationale}
+        </p>
+      )}
+      {advice.positioning && (
+        <p>
+          <b>Positioning</b> · {advice.positioning}
+        </p>
+      )}
       <p>
         <b>Counterargument</b> · {advice.counterargument}
       </p>
@@ -633,19 +713,22 @@ export default function Observatory(props: Props) {
           ))}
         </section>
       )}
-      {advice.actions.map((a) => (
-        <p key={a.group}>
-          <b>{run.data.design.groups[a.group].name}</b> · {a.action}
-          <br />
-          Risk · {a.risk}
-          {a.economics && (
-            <>
-              <br />
-              Economics · {a.economics}
-            </>
-          )}
-        </p>
-      ))}
+      <SegmentPlan run={run} advice={advice} />
+      <div className="fd-print-actions">
+        {advice.actions.map((a) => (
+          <p key={a.group}>
+            <b>{run.data.design.groups[a.group].name}</b> · {a.action}
+            <br />
+            Risk · {a.risk}
+            {a.economics && (
+              <>
+                <br />
+                Economics · {a.economics}
+              </>
+            )}
+          </p>
+        ))}
+      </div>
       <p>
         <b>Next experiment</b> · {advice.next_test}
       </p>
@@ -658,15 +741,20 @@ export default function Observatory(props: Props) {
           <blockquote>{advice.revision_terms}</blockquote>
           <p>
             Keep this audience, the baseline and every other offer fixed.
-            Re-evaluate {run.data.snapshot.rows[run.analysis.winner || 1].name}{" "}
+            Re-evaluate{" "}
+            {
+              run.data.snapshot.rows[
+                advice.revision_arm || run.analysis.winner || 1
+              ].name
+            }{" "}
             only.{" "}
             {run.data.snapshot.version > 0 && "Price and cost remain fixed."}
           </p>
           <p className="hint">
             {run.analysis.profiles * run.data.design.repeats} new decisions plus
-            embeddings and a new playbook. The provider receives profiles,
-            revised terms, reactions and research. Charges may apply. A saved
-            revision will reopen without another charge.
+            embeddings, diagnosis and a new playbook. The provider receives
+            profiles, revised terms, reactions and research. Charges may apply.
+            A saved revision will reopen without another charge.
           </p>
           <button
             className="primary"
@@ -858,10 +946,25 @@ export default function Observatory(props: Props) {
                 : [],
             ],
             [
+              "Diagnostic report",
+              run.data.diagnostic
+                ? [
+                    run.data.diagnostic.summary,
+                    ...run.data.diagnostic.risks.map((x) => "Risk · " + x),
+                    ...run.data.diagnostic.opportunities.map(
+                      (x) => "Opportunity · " + x,
+                    ),
+                    run.data.diagnostic.uncertainty,
+                  ]
+                : [],
+            ],
+            [
               "Playbook",
               advice
                 ? [
                     advice.recommendation || "",
+                    advice.rationale || "",
+                    advice.positioning || "",
                     advice.diagnosis,
                     advice.revision_terms || "",
                     ...advice.actions.map(

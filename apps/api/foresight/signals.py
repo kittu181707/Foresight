@@ -24,8 +24,13 @@ def fetch(url, headers=None):
     for attempt in range(2):
         try:
             with urlopen(request, timeout=18) as response:
-                raw = response.read(1_500_001)
-                if len(raw) > 1_500_000:
+                limit = (
+                    5_000_000
+                    if urlsplit(url).hostname in ("www.sec.gov", "data.sec.gov")
+                    else 1_500_000
+                )
+                raw = response.read(limit + 1)
+                if len(raw) > limit:
                     raise ValueError
                 return raw
         except (OSError, HTTPException) as exc:
@@ -36,6 +41,44 @@ def fetch(url, headers=None):
             ):
                 raise
             time.sleep(1)
+
+
+BENCHMARK = re.compile(
+    r"\b(?:NPS|net promoter score|(?:churn|retention|conversion|acquisition|renewal) rate)\b", re.I
+)
+AUDIENCE = re.compile(
+    r"\b(?:customer|subscriber|segment|audience|demographic|retention|income|loyalty|age group)s?\b",
+    re.I,
+)
+
+
+def excerpt(parts, query, limit=850):
+    """Preserve literal sentences. Do not turn neighboring page fragments into a single claim."""
+    body = "\n".join(t for _, t in parts)[:150000]
+    phrases = list(
+        dict.fromkeys(
+            " ".join(s.split()) for s in re.split(r"[\r\n]+|(?<=[.!?;])\s+", body) if s.strip()
+        )
+    )
+    if not phrases:
+        return ""
+    # Reserve separate space for company measures, pricing and audience context.
+    name = query.strip().casefold()
+    candidates = [s for s in phrases if 5 <= len(s) <= 480]
+    priority = []
+    for kind in (BENCHMARK, MONEY, AUDIENCE):
+        relevant = [s for s in candidates if kind.search(s)]
+        relevant.sort(key=lambda s: name not in s.casefold())
+        priority.append(relevant)
+    text = []
+    left = limit
+    for s in [*priority[0][:2], phrases[0], *priority[1][:2], *priority[2][:2], *phrases]:
+        if left < 5:
+            break
+        if s not in text and len(s) <= left:
+            text.append(s)
+            left -= len(s) + 3
+    return " | ".join(text) or phrases[0][:limit]
 
 
 def sources(settings):
@@ -77,9 +120,7 @@ def sources(settings):
 
     def page(url):
         final, parts = webpage(url)
-        lines = [line.strip() for _, t in parts for line in t.splitlines() if line.strip()]
-        relevant = [line for line in lines if MONEY.search(line)]
-        add("Public page", final, " | ".join(lines[:2] + relevant[:8] + lines[2:]))
+        add("Public page", final, excerpt(parts, query))
 
     for url in settings["urls"]:
         collect(url, lambda url=url: page(url))
@@ -136,10 +177,8 @@ def sources(settings):
     def economy():
         code = settings["indicator"]
         url = f"https://api.worldbank.org/v2/country/{country}/indicator/{code}?format=json&per_page=12"
-        rows = json.loads(fetch(url))[1]
-        points = [str(r["date"]) + " = " + str(r["value"]) for r in rows if r["value"] is not None][
-            :5
-        ]
+        rows = [r for r in json.loads(fetch(url))[1] if r["value"] is not None]
+        points = [str(r["date"]) + " = " + str(r["value"]) for r in rows[:5]]
         if points:
             add(
                 "World Bank",

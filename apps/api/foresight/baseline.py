@@ -1,4 +1,4 @@
-"""Freeze only short, explicitly attributed NPS excerpts. No model estimates."""
+"""Freeze dated, explicitly attributed survey and behavior measurements."""
 
 from datetime import UTC, datetime
 import re
@@ -21,19 +21,31 @@ _UNCERTAIN = re.compile(
 )
 
 
-def _match(text, company):
+_BEHAVIOR = re.compile(
+    r"\b(?P<metric>churn|retention|acquisition|conversion|renewal)\s+rate"
+    r"(?:\s+(?:in|for)\s+(?:FY\s*)?(?:19|20)\d{2})?"
+    r"\s*(?:is|was|of|stood at|stands at|reached|equals)?\s*[:=]?\s*"
+    r"(?P<value>\d{1,3}(?:\.\d+)?)\s*(?:%|percent\b)"
+    r"(?!\s*(?:[-–—]|to\b|increase|decrease|improvement|lower|higher|of\b))",
+    re.I,
+)
+
+
+def _match(text, company, pattern=_SCORE):
     subject = re.compile(
         r"(?<!\w)"
         + re.escape(company)
-        + r"(?:['’]s)?\s*(?:(?:reported|reports|has|had|recorded|achieved|earned)\s+)?"
-        r"(?:an?\s+|the\s+|its\s+)?(?:(?:FY\s*)?(?:19|20)\d{2}\s+)?$",
+        + r"(?!\w)(?:\s+(?:Inc\.?|Corp\.?|Ltd\.?|plc))?(?:['’]s)?\s*"
+        r"(?:(?:reported|reports|has|had|recorded|achieved|earned|posted)\s+)?"
+        r"(?:an?\s+|the\s+|its\s+)?(?:(?:FY\s*)?(?:19|20)\d{2}\s+)?"
+        r"(?:(?:customer|subscriber|annual|yearly|monthly|quarterly|average|paid)\s+){0,3}$",
         re.I,
     )
-    for raw in re.split(r"[\r\n]+|(?<=[.!?;])\s+", text):
+    for raw in re.split(r"[\r\n|]+|(?<=[.!?;])\s+", text):
         line = " ".join(raw.split())
         if not line or len(line) > 480 or _UNCERTAIN.search(line):
             continue
-        hits = list(_SCORE.finditer(line))
+        hits = list(pattern.finditer(line))
         if len(hits) != 1 or not subject.search(line[: hits[0].start()]):
             continue
         nps = float(hits[0]["value"].replace("−", "-"))
@@ -43,7 +55,11 @@ def _match(text, company):
         period = next(iter(years), None)
         if period and int(period) > datetime.now(UTC).year:
             continue
-        yield nps, line, period
+        if pattern is _BEHAVIOR:
+            if period:
+                yield hits[0]["metric"].lower(), nps, line, period
+        else:
+            yield nps, line, period
 
 
 def extract(doc):
@@ -57,12 +73,14 @@ def extract(doc):
     result = {
         "nps": None,
         "candidates": [],
+        "behavior": [],
         "note": "Research a single named company to attribute its reported NPS.",
     }
     if len(companies) != 1:
         return result
     company = next(iter(companies.values()))
     seen = set()
+    behavioral_seen = set()
     for s in sources:
         if s.get("research"):
             snippets = (
@@ -86,6 +104,24 @@ def extract(doc):
                     url = None
             except ValueError:
                 url = None
+            if len(result["behavior"]) < 30:
+                for metric, value, line, period in _match(text, company, _BEHAVIOR):
+                    identity = (url or label, line)
+                    if identity in behavioral_seen:
+                        continue
+                    behavioral_seen.add(identity)
+                    result["behavior"].append(
+                        dict(
+                            metric=metric,
+                            value=value,
+                            period=period,
+                            quote=line,
+                            source=label,
+                            url=url,
+                        )
+                    )
+                    if len(result["behavior"]) >= 30:
+                        break
             for nps, line, period in _match(text, company):
                 identity = (url or label, line)
                 if identity in seen:
@@ -128,5 +164,6 @@ def report(run):
     return {
         "nps": None,
         "candidates": [],
+        "behavior": [],
         "note": "This run did not freeze company NPS evidence. Create a new study with dated sources.",
     }

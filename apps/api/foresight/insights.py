@@ -88,6 +88,15 @@ def indicators(run):
         retained = [
             r[a] for pid, _, r in pairs if run["records"][pid].get("relationship") == "existing"
         ]
+        actions = Counter(r[a].get("engagement", "unknown") for _, _, r in pairs)
+        growth = sum(actions[k] for k in ("increase", "join", "return"))
+        flight = actions["reduce"] + actions["leave"]
+        wtp = [
+            r[a]
+            for _, _, r in pairs
+            if r[a].get("willingness_to_pay") is not None and r[a].get("wtp_currency")
+        ]
+        units = {r["wtp_currency"] for r in wtp}
         metrics.append(
             {
                 **{
@@ -98,6 +107,18 @@ def indicators(run):
                 if len(ratings) == n
                 else None,
                 "ratingResponses": len(ratings),
+                "growth": rate(growth) if not actions["unknown"] else None,
+                "steady": rate(actions["maintain"]) if not actions["unknown"] else None,
+                "flight": rate(flight) if not actions["unknown"] else None,
+                "netGrowth": rate(growth - flight) if not actions["unknown"] else None,
+                "promoters": rate(sum(v >= 9 for v in ratings)) if len(ratings) == n else None,
+                "detractors": rate(sum(v <= 6 for v in ratings)) if len(ratings) == n else None,
+                "passive": rate(sum(7 <= v <= 8 for v in ratings)) if len(ratings) == n else None,
+                "meanWtp": round(mean(r["willingness_to_pay"] for r in wtp), 2)
+                if len(units) == 1
+                else None,
+                "wtpCurrency": next(iter(units)) if len(units) == 1 else None,
+                "wtpCoverage": rate(len(wtp)),
                 **cohorts.statistics(run, pairs, a),
                 "sentimentMean": round(mean(scored), 3) if scored and len(scored) == n else None,
                 "polarization": round(pstdev(scored), 3) if n > 1 and len(scored) == n else None,
@@ -300,8 +321,8 @@ def themes(run, arm, *, all_choices=False):
         return {"model": name, "groups": []}
     try:
         vectors = []
-        for start in range(0, len(reasons), 32):
-            batch = [r for _, r in reasons[start : start + 32]]
+        for start in range(0, len(reasons), providers.EMBED_BATCH):
+            batch = [r for _, r in reasons[start : start + providers.EMBED_BATCH]]
             raw = (
                 providers.embed(name, batch)
                 if providers.provider() != "ollama"
@@ -392,10 +413,6 @@ def install(app, worker, project, get):
     @app.get(base + "/baseline")
     def frozen_baseline(request: Request, pid: str, rid: str):
         return baseline.report(load(request, pid, rid))
-
-    @app.post(base + "/themes")
-    def reaction_themes(request: Request, pid: str, rid: str, arm: int):
-        return all_themes(load(request, pid, rid), arm)
 
     @app.post(base + "/objections/{arm}")
     def objections(request: Request, pid: str, rid: str, arm: int):

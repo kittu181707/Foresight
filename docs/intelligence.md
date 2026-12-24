@@ -10,11 +10,17 @@ Use **Compare offers** to change price, plan features, packaging, eligibility or
 
 Save the comparison. In **Virtual market**, review the latest audience proposal or create behavioral groups manually. Proposed weights are assumptions. Population allocation reserves at least one profile per group and distributes remaining places by target deficit. Edit the briefs, counts and weights before review. The model sees a group's brief before seeing any assigned offer. All arms share the same profiles. The customer sees only common public text, assigned terms and price. The same terms flow through later rounds and blind invitations.
 
+## Automated analysis
+
+Six model roles handle company research, audience design, profile creation, individual decisions, diagnosis and strategy. The roles can share a provider. Review the cited evidence and proposed weights before treating any group as representative. If sources cannot support a complete audience, define it in the draft.
+
+Use the focus group to compare one profile across offers. Open the segment matrix to investigate differences in simulated reactions. Deep Analysis separates calculated indicators from model interpretations. The playbook explains the proposed change for each group. A revised offer requires approval before another simulation starts.
+
 ## Limits and controls
 
 - Up to twelve groups, 100 profiles in total, seven priced offers or sixteen decision combinations including the baseline, and three trials. The market allows 1,000 steps. Steps equal profiles multiplied by one plus the product of offers and trials. The separate market lab allows 1,000 follow-up choices plus five agent roles.
 - Review the provider and maximum calls before approving. A 100-profile two-offer single-trial run requires 300 steps. Cloud workers dispatch up to ten requests concurrently by default. A profile must exist before its decisions run. Local mode runs sequentially. A larger cap makes no promise about throughput. Inference seconds measure recorded attempts, excluding queue time and database writes. An interrupted attempt may be missing timing information.
-- No live provider is called when reading saved indicators. Asking for an AI report layout contacts the selected analysis model. Selecting an individual panel uses the saved run. Automatic studies cluster all reactions to the leading change or the first alternative when the baseline leads. Other offers can be clustered on request. Objection grouping is a separate manual action.
+- No live provider is called when reading saved indicators. Asking for an AI report layout contacts the selected analysis model. Selecting an individual panel uses the saved run. Automatic studies cluster reactions to the leading change or the first alternative when the baseline leads. Pivot runs focus on the revised offer. Other offers can be clustered on request. Objection grouping is a separate manual action.
 - Previous completed records remain readable. Older runs without ratings or sentiment show unavailable metrics. An interrupted run with an earlier prompt fingerprint cannot resume under the new prompt. Start a fresh comparison for a new run.
 
 ## Server configuration

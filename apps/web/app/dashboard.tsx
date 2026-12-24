@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useId } from "react";
 import { ArrowUpRight, ChevronRight } from "lucide-react";
-import type { Run } from "./market";
+import type { Run, Diagnostic } from "./market";
 import type { Research } from "./research";
 import { request, date } from "./model";
 import "./dashboard.css";
@@ -28,6 +28,14 @@ type Dossier = NonNullable<Run["data"]["audience_sources"]>[number] &
   };
 type Baseline = {
   nps: number | null;
+  behavior?: {
+    metric: "churn" | "retention" | "conversion" | "renewal" | "acquisition";
+    value: number;
+    period: string;
+    quote: string;
+    source: string;
+    url: string | null;
+  }[];
   note: string;
   candidates: {
     nps: number;
@@ -246,20 +254,116 @@ function Benchmarks({
   );
 }
 
+const groupColors = [
+  "#3059dc",
+  "#148677",
+  "#a67315",
+  "#8154b0",
+  "#bd425a",
+  "#397fa7",
+  "#466648",
+  "#9c5432",
+  "#467cca",
+  "#82546c",
+  "#638a37",
+  "#585f74",
+];
+function Composition({
+  run,
+  people,
+  group,
+  filter,
+}: {
+  run: Run;
+  people: Person[];
+  group: string;
+  filter: (g: string) => void;
+}) {
+  const groups = run.data.design.groups;
+  const profiled = people.filter((p) => p.profile);
+  const selected = group ? groups[Number(group)] : null;
+  const count = selected
+    ? profiled.filter((p) => p.group === Number(group)).length
+    : profiled.length;
+  return (
+    <div className="fd-composition">
+      <div className="fd-ring">
+        <svg viewBox="0 0 116 116" aria-hidden="true">
+          {groups.map((g, i) => {
+            const before = groups.slice(0, i).reduce((n, x) => n + x.weight, 0);
+            const arc = g.weight - (groups.length > 1 ? 0.32 : 0);
+            return (
+              <circle
+                key={g.name}
+                cx={58}
+                cy={58}
+                r={48}
+                fill="none"
+                pathLength={100}
+                transform="rotate(-90 58 58)"
+                strokeDasharray={arc + " " + (100 - arc)}
+                strokeDashoffset={-before}
+                stroke={groupColors[i % groupColors.length]}
+                strokeWidth={group === String(i) ? 17 : 12}
+                opacity={group && group !== String(i) ? 0.23 : 1}
+                onClick={() => filter(group === String(i) ? "" : String(i))}
+              >
+                <title>{g.name + " · " + g.weight + "%"}</title>
+              </circle>
+            );
+          })}
+        </svg>
+        <span aria-live="polite">
+          <strong>{count}</strong>
+          {count === 1 ? "profile" : "profiles"}
+        </span>
+      </div>
+      <div>
+        {groups.map((g, i) => (
+          <button
+            key={g.name}
+            type="button"
+            className="fd-slice"
+            aria-pressed={group === String(i)}
+            onClick={() => filter(group === String(i) ? "" : String(i))}
+          >
+            <i style={{ background: groupColors[i % groupColors.length] }} />
+            <span>{g.name}</span>
+            <b>{g.weight}%</b>
+            <span>
+              {profiled.filter((p) => p.group === i).length} / {g.size}
+            </span>
+          </button>
+        ))}
+        {selected && <p className="fd-note">{selected.brief}</p>}
+      </div>
+    </div>
+  );
+}
+
 function People({
   people,
   run,
   results,
+  initialGroup = "",
+  trial,
+  arm,
 }: {
   people: Person[];
   run: Run;
   results: boolean;
+  initialGroup?: string;
+  trial: number;
+  arm: number;
 }) {
   const [query, search] = useState(""),
-    [group, filter] = useState(""),
+    [group, filter] = useState(initialGroup),
     [mood, pick] = useState("");
   const groups = run.data.design.groups;
-  const replies = responses(people);
+  const selected = group
+    ? people.filter((p) => String(p.group) === group)
+    : people;
+  const replies = responses(selected);
   const votes = moods.map((s) => ({
     s,
     n: replies.filter((r) => (r.sentiment ?? "unrated") === s).length,
@@ -268,7 +372,9 @@ function People({
     (p) =>
       p.profile &&
       (!group || String(p.group) === group) &&
-      (!results || !mood || (p.response?.sentiment ?? "unrated") === mood) &&
+      (!results ||
+        !mood ||
+        (p.response && (p.response.sentiment ?? "unrated") === mood)) &&
       [
         p.id,
         p.profile.name,
@@ -286,7 +392,13 @@ function People({
     <>
       {results ? (
         <>
-          <h3>Market sentiment</h3>
+          <div className="fd-title">
+            <h3>Market pulse</h3>
+            <span>
+              {group ? groups[Number(group)].name : "All segments"} ·{" "}
+              {replies.length} responses
+            </span>
+          </div>
           <div className="fd-band" aria-hidden>
             {votes.map((v) => (
               <span data-mood={v.s} key={v.s} style={{ flex: v.n }} />
@@ -320,36 +432,25 @@ function People({
             ))}
           </div>
           <p className="fd-note">
-            {replies.length} of {people.length} simulated responses. Growth
-            includes joining, returning or increasing use. Risk includes leaving
-            or reducing use.
+            {replies.length} of {selected.length} simulated responses. Select a
+            sentiment to filter the reactions below. Growth includes joining,
+            returning or increasing use. Risk includes leaving or reducing use.
           </p>
         </>
       ) : (
         <>
           <h3>Audience composition</h3>
           <p className="fd-note">
-            Profiles are fictional. Bars show assumed group weights. Counts show
-            generated profiles.
+            Profiles are fictional. Select a segment to explore its customers.
+            The chart shows assumed market weights. Counts show generated versus
+            planned profiles.
           </p>
-          {groups.map((g, i) => (
-            <button
-              key={i}
-              className="fd-allocation"
-              aria-pressed={group === String(i)}
-              onClick={() => filter(group === String(i) ? "" : String(i))}
-            >
-              <span>{g.name}</span>
-              <span>
-                <i style={{ width: g.weight + "%" }} />
-              </span>
-              <b>{g.weight}%</b>
-              <span>
-                {people.filter((p) => p.group === i && p.profile).length} /{" "}
-                {g.size}
-              </span>
-            </button>
-          ))}
+          <Composition
+            people={people}
+            run={run}
+            group={group}
+            filter={filter}
+          />
         </>
       )}
       <h3>
@@ -389,6 +490,20 @@ function People({
           </select>
         )}
       </div>
+      {(group || query || mood) && (
+        <button
+          type="button"
+          className="fd-link"
+          onClick={() => {
+            filter("");
+            pick("");
+            search("");
+            more(12);
+          }}
+        >
+          Clear filters
+        </button>
+      )}
       {!visible.length && <p>No generated profiles match these filters.</p>}
       {visible
         .slice(0, limit)
@@ -431,6 +546,33 @@ function People({
               {p?.habits} {p?.pain_point}
             </p>
             <p>Alternative · {p?.alternative}</p>
+            {p?.current_provider && (
+              <p>Current provider · {p.current_provider}</p>
+            )}
+            {results && r?.passage && (
+              <p className="fd-note">Cited offer detail · {r.passage}</p>
+            )}
+            <div className="fd-replay">
+              <b>Same profile across offers · Trial {trial + 1}</b>
+              {run.data.snapshot.rows.map((offer, a) => {
+                const answer: RecordEntry | undefined =
+                  run.data.records[[id, trial, a].join(".")];
+                return (
+                  <div
+                    key={a}
+                    className={a === arm && results ? "fd-current" : ""}
+                  >
+                    <strong>{offer.name}</strong>
+                    <span>
+                      {answer?.choice ?? "Missing"} ·{" "}
+                      {money(answer?.willingness_to_pay, answer?.wtp_currency)}{" "}
+                      WTP
+                    </span>
+                    <span>{answer?.reason}</span>
+                  </div>
+                );
+              })}
+            </div>
           </details>
         ))}
       {visible.length > limit && (
@@ -441,11 +583,19 @@ function People({
     </>
   );
 }
-function Risks({ run, people }: { run: Run; people: Person[] }) {
+function Risks({
+  run,
+  people,
+  inspect,
+}: {
+  run: Run;
+  people: Person[];
+  inspect: (group: number) => void;
+}) {
   return (
     <>
       <h3>Segment risk matrix</h3>
-      <div className="resultTable" tabIndex={0}>
+      <div className="resultTable fd-risk" tabIndex={0}>
         <table>
           <thead>
             <tr>
@@ -479,7 +629,17 @@ function Risks({ run, people }: { run: Run; people: Person[] }) {
               ).length;
               return (
                 <tr key={g}>
-                  <th>{group.name}</th>
+                  <th>
+                    <button
+                      type="button"
+                      className="fd-link"
+                      onClick={() => inspect(g)}
+                    >
+                      {group.name}
+                      <ChevronRight size={14} />
+                    </button>
+                    <span className="fd-weight">{group.weight}% assumed</span>
+                  </th>
                   <td>
                     {pool.length}/{members.length}
                   </td>
@@ -520,15 +680,138 @@ function Risks({ run, people }: { run: Run; people: Person[] }) {
         </table>
       </div>
       <p className="fd-note">
-        Selected trial, unweighted responses for this offer. Churn risk covers
-        current customers who would leave or reduce use. Willingness to pay
-        averages available estimates in one currency. A dash means insufficient
-        data.
+        Select a segment to read its reactions. Selected trial, unweighted
+        responses for this offer. Churn risk covers current customers who would
+        leave or reduce use. Willingness to pay averages available estimates in
+        one currency. A dash means insufficient data.
       </p>
     </>
   );
 }
 
+type Indicator = Record<string, number | string | null>;
+const scorecard = [
+  ["weighted", "Weighted intent", "%"],
+  ["recommendation", "Simulated NPS", ""],
+  ["sentimentMean", "Mean sentiment", ""],
+  ["polarization", "Sentiment spread", ""],
+  ["churnRisk", "Existing customer risk", "%"],
+  ["acquisition", "Prospective joins", "%"],
+  ["winBack", "Former returns", "%"],
+  ["loyaltyParadox", "Unhappy but staying", "%"],
+  ["growth", "Growing", "%"],
+  ["steady", "Steady", "%"],
+  ["flight", "At risk", "%"],
+  ["netGrowth", "Net growth", " pp"],
+  ["incomeCorrelation", "Income correlation", ""],
+  ["revenueSentiment", "Revenue-weighted sentiment", ""],
+  ["meanWtp", "Mean willingness to pay", ""],
+  ["wtpCoverage", "Price estimate coverage", "%"],
+] as const;
+function Metrics({ base, run, arm }: { base: string; run: Run; arm: number }) {
+  const [rows, save] = useState<Indicator[]>(),
+    [error, fail] = useState("");
+  useEffect(() => {
+    let active = true;
+    request<Indicator[]>(base + "/indicators")
+      .then((data) => {
+        if (active) save(data);
+      })
+      .catch((e) => {
+        if (active) fail(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [base]);
+  if (error) return <p role="alert">{error}</p>;
+  if (!rows) return <p>Reading matched responses…</p>;
+  const current = rows[arm],
+    reference = rows[0];
+  const value = (row: Indicator, k: string, s: string) =>
+    typeof row[k] !== "number"
+      ? "—"
+      : k === "meanWtp"
+        ? money(row[k] as number, String(row.wtpCurrency ?? ""))
+        : format(row[k] as number, 3) + s;
+  return (
+    <>
+      <h3>Matched indicators · All trials</h3>
+      <p className="fd-note">
+        Every row uses profiles that responded to every offer in that trial. The
+        baseline is simulated. A dash marks missing evidence. Price estimates
+        use the stated currency and period.
+      </p>
+      <div className="fd-measures">
+        {scorecard.map(([key, label, suffix]) => (
+          <article key={key}>
+            <span>{label}</span>
+            <strong>{value(current, key, suffix)}</strong>
+            {arm > 0 && (
+              <small>Baseline · {value(reference, key, suffix)}</small>
+            )}
+          </article>
+        ))}
+      </div>
+      <p className="fd-note">
+        {run.data.snapshot.rows[arm].name} · {current.matched} matched responses
+        · {current.coverage}% coverage. Net growth subtracts the at-risk share
+        from growing engagement. Risk includes reduction and departure.
+      </p>
+    </>
+  );
+}
+function Interpretation({ base, run }: { base: string; run: Run }) {
+  const [report, set] = useState<Diagnostic | undefined>(run.data.diagnostic),
+    [pending, wait] = useState(false),
+    [message, warn] = useState("");
+  async function generate() {
+    wait(true);
+    warn("");
+    try {
+      set(await request<Diagnostic>(base + "/diagnostic", "POST", {}));
+    } catch (e) {
+      warn((e as Error).message);
+    } finally {
+      wait(false);
+    }
+  }
+  if (!report)
+    return run.state === "complete" ? (
+      <section>
+        <p>
+          Send aggregate results, offer terms and available simulated themes to
+          the analysis provider. One model call, charges may apply.
+        </p>
+        <button type="button" disabled={pending} onClick={generate}>
+          {pending ? "Preparing diagnosis…" : "Generate diagnosis"}
+        </button>
+        {message && <p role="alert">{message}</p>}
+      </section>
+    ) : null;
+  return (
+    <section>
+      <h3>Diagnostic report · All offers</h3>
+      <p>{report.summary}</p>
+      <div className="fd-grid">
+        {[
+          ["Risks", report.risks],
+          ["Opportunities", report.opportunities],
+        ].map(([label, items]) => (
+          <article key={String(label)}>
+            <b>{String(label)}</b>
+            {(items as string[]).map((v, i) => (
+              <p key={i}>{v}</p>
+            ))}
+          </article>
+        ))}
+      </div>
+      <p className="fd-note">
+        {report.uncertainty} · {report.model}
+      </p>
+    </section>
+  );
+}
 export default function Dashboard({
   run,
   path,
@@ -545,7 +828,8 @@ export default function Dashboard({
   };
   const { design, snapshot, records } = data;
   const sources = (data.audience_sources ?? []) as Dossier[];
-  const [tab, choose] = useState(design.automate ? 5 : 0),
+  const [selection, showSegment] = useState({ group: "", revision: 0 });
+  const [tab, choose] = useState(0),
     [trial, repeat] = useState(0),
     [arm, pick] = useState(data.previous?.arm || run.analysis.winner || 1);
   const [saved, setBaseline] = useState<Baseline>(),
@@ -633,6 +917,19 @@ export default function Dashboard({
           {design.groups.length} segments · {design.repeats} trial(s)
         </span>
       </div>
+      {data.advice?.recommendation && (
+        <button type="button" className="fd-verdict" onClick={() => choose(5)}>
+          <span>Strategic verdict</span>
+          <strong>
+            {data.advice.recommendation === "Proceed"
+              ? "Proceed to validation"
+              : data.advice.recommendation}
+          </strong>
+          <span>
+            View playbook <ChevronRight size={16} />
+          </span>
+        </button>
+      )}
       <div className="fd-tabs" role="tablist" aria-label="Report sections">
         {sections.map((s, i) => (
           <button
@@ -664,7 +961,7 @@ export default function Dashboard({
           </button>
         ))}
       </div>
-      {[1, 3, 4].includes(tab) && (
+      {[1, 2, 3, 4].includes(tab) && (
         <div className="fd-filters">
           <label>
             Offer
@@ -702,6 +999,26 @@ export default function Dashboard({
         <Company key="company" run={run} sources={sources} />,
         <div key="landscape">
           {benchmarks}
+          <h3>Reported customer behavior</h3>
+          {baseline?.behavior?.length ? (
+            <div className="fd-grid">
+              {baseline.behavior.map((x, i) => (
+                <article key={i}>
+                  <b>
+                    {x.metric} · {x.period}
+                  </b>
+                  <strong>{format(x.value, 2)}%</strong>
+                  <p>{x.quote}</p>
+                  <Ref url={x.url}>{x.source}</Ref>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <p className="fd-note">
+              No attributable, dated behavioral benchmarks were captured.
+              Include a source naming the company, metric, period and rate.
+            </p>
+          )}
           <h3>Reported financials</h3>
           {items.length ? (
             items.map((v, i) => (
@@ -727,10 +1044,38 @@ export default function Dashboard({
             </p>
           ))}
         </div>,
-        <People key="profiles" people={people} run={run} results={false} />,
-        <People key="reactions" people={people} run={run} results />,
+        <People
+          key="profiles"
+          people={people}
+          run={run}
+          results={false}
+          trial={trial}
+          arm={arm}
+        />,
+        <People
+          key={"reactions" + selection.revision}
+          people={people}
+          run={run}
+          results
+          initialGroup={selection.group}
+          trial={trial}
+          arm={arm}
+        />,
         <div key="analysis">
-          <Risks run={run} people={people} />
+          <Interpretation run={run} base={base} />
+          {tab === 4 && <Metrics base={base} run={run} arm={arm} />}
+          <Risks
+            run={run}
+            people={people}
+            inspect={(g) => {
+              showSegment((prev) => ({
+                group: String(g),
+                revision: prev.revision + 1,
+              }));
+              choose(3);
+              document.getElementById(id + "-t3")?.focus();
+            }}
+          />
           {benchmarks}
           <h3>Reaction themes · All trials</h3>
           {clusters ? (

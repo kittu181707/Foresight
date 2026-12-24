@@ -178,7 +178,8 @@ def freeze(doc, design):
     seed = secrets.randbits(32)
     assignment = cohorts.allocate(design, seed)
     model = model_info()
-    if model.get("remote") and tasks > providers.max_calls():
+    extra = providers.analysis_calls(count * design.repeats) if design.automate else 0
+    if model.get("remote") and tasks + extra > providers.max_calls():
         raise ValueError("This run exceeds the server cloud call limit. Reduce profiles or trials.")
     return {
         "design": design.model_dump(),
@@ -189,6 +190,7 @@ def freeze(doc, design):
             {
                 "id": s["id"],
                 "query": s["name"],
+                "execution": s["research"].get("execution"),
                 "captured": s["created"],
                 "segments": s["research"]["segments"],
                 "company": s["research"].get("company", False),

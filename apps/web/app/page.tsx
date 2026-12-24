@@ -95,6 +95,7 @@ function Home({
     o: string,
     company: string,
     web: boolean,
+    scope: { country: string; url: string },
     launch?: Launch,
     existing?: Project,
     preview?: (p: Project) => void,
@@ -108,6 +109,8 @@ function Home({
   const [auto, automaticMode] = useState(false),
     [count, number] = useState(100),
     [behavior, goal] = useState("purchase");
+  const [country, region] = useState(""),
+    [url, link] = useState("");
   const [draft, keep] = useState<Project>();
   const quick = auto && !!company.trim();
   function submit(event: FormEvent) {
@@ -118,6 +121,7 @@ function Home({
         quick ? behavior + " intent vs current offer" : objective.trim(),
         company.trim(),
         web,
+        { country, url: url.trim() },
         quick ? { count, behavior } : undefined,
         draft,
       );
@@ -251,7 +255,43 @@ function Home({
             <p className="hint">
               Creating the project sends this name to Google News, Wikipedia and
               eligible SEC lookups and public excerpts to the configured AI
-              provider. Charges may apply.
+              provider for company and audience analysis. Charges may apply.
+            </p>
+            <details className="researchBox">
+              <summary>Market and evidence sources</summary>
+              <label>
+                Market country · optional
+                <input
+                  disabled={busy || !!draft}
+                  value={country}
+                  maxLength={2}
+                  pattern="[A-Z]{2}"
+                  onChange={(e) =>
+                    region(e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))
+                  }
+                  placeholder="Two-letter country code"
+                />
+              </label>
+              <label>
+                Official product or pricing page · optional
+                <input
+                  type="url"
+                  disabled={busy || !!draft}
+                  value={url}
+                  onChange={(e) => link(e.target.value)}
+                  placeholder="https://"
+                />
+              </label>
+              <p className="hint">
+                The public page is read for evidence. Selecting a country adds
+                World Bank context. Country statistics describe the market
+                population.
+              </p>
+            </details>
+            <p className="hint">
+              {draft
+                ? "The saved profile will be reused."
+                : "Build a profile to inspect sources before choosing a scenario."}
             </p>
             <div className="sourceChecks">
               <label>
@@ -271,7 +311,14 @@ function Home({
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => keep(undefined)}
+                    onClick={() => {
+                      keep(undefined);
+                      setCompany("");
+                      region("");
+                      link("");
+                      automaticMode(false);
+                      ground(false);
+                    }}
                   >
                     Use another company
                   </button>
@@ -287,13 +334,18 @@ function Home({
               <button
                 type="button"
                 className="secondary"
-                disabled={busy}
+                disabled={
+                  busy ||
+                  country.length === 1 ||
+                  (!!url.trim() && !/^https?:\/\//i.test(url.trim()))
+                }
                 onClick={() =>
                   create(
                     company.trim(),
                     ("Research " + company.trim()).slice(0, 400),
                     company.trim(),
                     web,
+                    { country, url: url.trim() },
                     undefined,
                     undefined,
                     (p) => {
@@ -364,8 +416,8 @@ function Home({
               proposed audience weights as assumptions. Review the saved
               evidence before acting. The model receives the scenario, public
               evidence and simulated responses. Two matched trials · {5 * count}{" "}
-              simulation steps plus research, embeddings and advisor calls.
-              Charges may apply.
+              simulation steps plus research, embeddings, diagnosis and advisor
+              calls. Charges may apply.
             </p>
           </>
         ) : (
@@ -390,7 +442,12 @@ function Home({
             className="primary"
             disabled={busy || !question.trim() || (!quick && !objective.trim())}
           >
-            {quick ? "Research and run" : "Create project"} <ArrowRight />
+            {quick
+              ? draft
+                ? "Run simulation"
+                : "Research and run"
+              : "Create project"}{" "}
+            <ArrowRight />
           </button>
         </div>
       </form>
@@ -556,6 +613,7 @@ export default function Page() {
                 objective,
                 company,
                 web,
+                scope,
                 launch,
                 existing,
                 preview,
@@ -588,14 +646,14 @@ export default function Page() {
                             {
                               query: company,
                               company: true,
-                              url: "",
-                              country: "",
+                              url: scope.url,
+                              country: scope.country,
                               revision: doc.revision,
                               news: true,
                               web,
                               store: false,
                               brave: false,
-                              demographics: false,
+                              demographics: !!scope.country,
                             },
                           );
                         if (preview) {

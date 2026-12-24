@@ -12,8 +12,8 @@ from sqlalchemy import JSON, Column, Integer, String, Table, select, update
 from sqlalchemy.exc import IntegrityError
 
 from . import insights, market, providers, advisor
-from concurrent.futures import ThreadPoolExecutor
-from itertools import batched
+from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
+from itertools import islice
 
 
 def job_table(metadata, name="market_runs"):
@@ -27,6 +27,29 @@ def job_table(metadata, name="market_runs"):
         Column("revision", Integer, nullable=False),
         Column("data", JSON, nullable=False),
     )
+
+
+def infer_metered(data, key, usage):
+    with providers.measure() as meter:
+        try:
+            answer = market.infer(data, key)
+            return answer
+        finally:
+            usage.update(meter)
+
+
+def record(data, stage, meter, elapsed):
+    stats = data.setdefault("execution", {}).setdefault(
+        stage, dict(seconds=0.0, calls=0, cost_count=0, cost_usd=0.0)
+    )
+    stats["seconds"] = round(stats["seconds"] + elapsed, 3)
+    for field in ("calls", "cost_count", "cost_usd"):
+        stats[field] = round(stats[field] + meter.get(field, 0), 9)
+    if stage in ("profiles", "decisions"):
+        data["inference_seconds"] = round(data.get("inference_seconds", 0) + elapsed, 3)
+        if meter.get("cost_count"):
+            data["cost_count"] = data.get("cost_count", 0) + meter["cost_count"]
+            data["cost_usd"] = round(data.get("cost_usd", 0) + meter["cost_usd"], 9)
 
 
 class Worker:
@@ -104,10 +127,11 @@ class Worker:
         self.execute(data, progress)
 
     def parallel(self, data, checkpoint):
-        # Only this thread writes job state. Reserve each batch before dispatching it.
+        # Reserve a wave before dispatch. Refill half-empty pools to avoid waiting
+        # for the slowest response before submitting any more requests.
         width = providers.parallelism()
         with ThreadPoolExecutor(max_workers=width) as pool:
-            for phase in (1, 3):
+            for phase, stage in ((1, "profiles"), (3, "decisions")):
                 pending = (
                     k
                     for k in market.schedule(data)
@@ -116,54 +140,85 @@ class Worker:
                     and not data["tries"].get(k)
                     and (phase == 1 or k.rsplit(".", 2)[0] in data["records"])
                 )
-                for batch in batched(pending, width):
-                    try:
-                        if market.model_info() != data["model"]:
-                            raise ValueError
-                    except (ValueError, KeyError, OSError):
-                        data["notice"] = "Restore the original inference provider to resume."
-                        checkpoint("paused")
-                        return
-                    data.pop("notice", None)
-                    for key in batch:
-                        data["tries"][key] = 1
-                    data["attempts"] += len(batch)
+                active = {}
+                failure = None
+                exhausted = False
+                invalid = 0
+                while active or not exhausted:
+                    if not failure and not exhausted:
+                        batch = list(islice(pending, width - len(active)))
+                        if not batch:
+                            exhausted = True
+                        else:
+                            try:
+                                if market.model_info() != data["model"]:
+                                    raise ValueError
+                            except (ValueError, KeyError, OSError):
+                                failure = "Restore the original inference provider to resume."
+                            if not failure:
+                                data.pop("notice", None)
+                                for key in batch:
+                                    data["tries"][key] = 1
+                                data["attempts"] += len(batch)
+                                if not checkpoint("running"):
+                                    return
+                                start = time.monotonic()
+                                for key in batch:
+                                    usage = {}
+                                    active[pool.submit(infer_metered, data, key, usage)] = (
+                                        key,
+                                        usage,
+                                    )
+                    if not active:
+                        break
+                    # Drain the outstanding requests on failure, without dispatching new work.
+                    target = 0 if failure or exhausted else width // 2
+                    while active:
+                        done, _ = wait(active, return_when=FIRST_COMPLETED)
+                        for f in done:
+                            key, usage = active.pop(f)
+                            try:
+                                answer = f.result()
+                                answer.pop("_usd", None)
+                                data["records"][key] = answer
+                                data["errors"].pop(key, None)
+                                invalid = 0
+                            except providers.Deferred as exc:
+                                # Gateway confirms no outbound request took place.
+                                data["tries"].pop(key, None)
+                                data["attempts"] -= 1
+                                failure = str(exc)
+                            except providers.RemoteFailure as exc:
+                                failure = str(exc)
+                                data["errors"][key] = failure
+                            except (
+                                ValueError,
+                                OSError,
+                                KeyError,
+                                TypeError,
+                                IndexError,
+                                AttributeError,
+                            ):
+                                data["errors"][key] = "Invalid response or inference failure"
+                                invalid += 1
+                                if invalid >= width:
+                                    failure = "No valid responses in the latest requests."
+                            finally:
+                                record(data, stage, usage, 0)
+                        if len(active) <= target:
+                            break
+                    record(data, stage, {}, time.monotonic() - start)
+                    start = time.monotonic()
                     if not checkpoint("running"):
                         return
-                    began = time.monotonic()
-                    futures = {k: pool.submit(market.infer, data, k) for k in batch}
-                    failure = None
-                    for k, f in futures.items():
-                        try:
-                            answer = f.result()
-                            cost = answer.pop("_usd", None)
-                            if cost is not None:
-                                data["cost_usd"] = round(data.get("cost_usd", 0) + cost, 9)
-                                data["cost_count"] = data.get("cost_count", 0) + 1
-                            data["records"][k] = answer
-                        except providers.RemoteFailure as exc:
-                            failure = str(exc)
-                            data["errors"][k] = failure
-                        except (
-                            ValueError,
-                            OSError,
-                            KeyError,
-                            TypeError,
-                            IndexError,
-                            AttributeError,
-                        ):
-                            data["errors"][k] = "Invalid response or inference failure"
-                    data["inference_seconds"] = round(
-                        data.get("inference_seconds", 0) + time.monotonic() - began, 3
+                    if failure and not active:
+                        break
+                if failure:
+                    data["notice"] = (
+                        failure + " Paused to limit spend. Resume skips dispatched calls."
                     )
-                    if failure or not any(k in data["records"] for k in batch):
-                        data["notice"] = (
-                            failure or "No valid model responses in this batch."
-                        ) + " Paused to limit spend. Resume skips reserved calls."
-                        checkpoint("paused")
-                        return
-                    if not checkpoint("running"):
-                        return
+                    checkpoint("paused")
+                    return
         count = len(data["records"])
         checkpoint("complete" if count == data["steps"] else "partial" if count else "failed")
 
@@ -196,8 +251,11 @@ class Worker:
                     data["errors"].pop(key, None)
                 except (ValueError, OSError, KeyError, TypeError):
                     data["errors"][key] = "Invalid response or inference failure"
-                data["inference_seconds"] = round(
-                    data.get("inference_seconds", 0) + time.monotonic() - began, 3
+                record(
+                    data,
+                    "profiles" if key.count(".") == 1 else "decisions",
+                    {},
+                    time.monotonic() - began,
                 )
                 if not checkpoint("running"):
                     return
@@ -210,19 +268,23 @@ class Worker:
 def finish(data, checkpoint):
     # Reserve optional paid stages before dispatch so resuming never repeats a charge.
     analysis = market.analyze(data)
-    arm = analysis["winner"] or 1
-    for stage in ("themes", "playbook"):
+    arm = data.get("previous", {}).get("arm") or analysis["winner"] or 1
+    for stage in ("themes", "diagnostic", "playbook"):
         if stage in data.setdefault("reserved_stages", []):
             continue
         data["reserved_stages"].append(stage)
         data["stage"] = stage
         if not checkpoint("running"):
             return False
+        started = time.monotonic()
         try:
-            if stage == "themes":
-                data["themes"] = {str(arm): insights.all_themes(data, arm)}
-            else:
-                data["advice"] = advisor.generate(data)
+            with providers.measure() as meter:
+                if stage == "themes":
+                    data["themes"] = {str(arm): insights.all_themes(data, arm)}
+                elif stage == "diagnostic":
+                    data["diagnostic"] = advisor.diagnose(data)
+                else:
+                    data["advice"] = advisor.generate(data)
         except (
             HTTPException,
             ValueError,
@@ -233,10 +295,16 @@ def finish(data, checkpoint):
             AttributeError,
         ):
             data.setdefault("stage_errors", []).append(stage)
+        finally:
+            record(data, stage, meter, time.monotonic() - started)
         if not checkpoint("running"):
             return False
     data.pop("stage", None)
-    missed = [s for s, k in (("themes", "themes"), ("playbook", "advice")) if not data.get(k)]
+    missed = [
+        s
+        for s, k in (("themes", "themes"), ("diagnostic", "diagnostic"), ("playbook", "advice"))
+        if not data.get(k)
+    ]
     if missed:
         data["notice"] = (
             "Simulation complete. Unavailable stages: "
@@ -345,9 +413,12 @@ def install(app, worker, project, now):
             )
         snap = data["snapshot"]
         analysis = market.analyze(data)
-        arm = analysis["winner"] or 1
+        arm = advice.get("revision_arm") or analysis["winner"] or 1
         new_calls = analysis["profiles"] * data["design"]["repeats"]
-        if data["model"].get("remote") and new_calls > providers.max_calls():
+        if (
+            data["model"].get("remote")
+            and new_calls + providers.analysis_calls(new_calls) > providers.max_calls()
+        ):
             raise HTTPException(422, "The revision exceeds the current server limit.")
         variant = snap["inputs"]["variants"][arm - 1]
         prior_choices = {
@@ -389,6 +460,8 @@ def install(app, worker, project, now):
             "cost_usd",
             "cost_count",
             "inference_seconds",
+            "execution",
+            "diagnostic",
             "notice",
             "advice",
             "themes",

@@ -54,7 +54,23 @@ type Summary = {
   state: string;
   created: string;
 };
+export type Timing = {
+  seconds: number;
+  calls: number;
+  cost_count: number;
+  cost_usd: number;
+};
+export type Diagnostic = {
+  summary: string;
+  risks: string[];
+  opportunities: string[];
+  uncertainty: string;
+  model: string;
+};
 export type Advice = {
+  revision_arm?: number | null;
+  rationale?: string | null;
+  positioning?: string | null;
   model: string;
   created: string;
   segment_tradeoffs?: {
@@ -91,6 +107,8 @@ export type Run = Summary & {
       offer: string;
     };
     stage?: string;
+    diagnostic?: Diagnostic;
+    execution?: Record<string, Timing>;
     advice?: Advice;
     snapshot: Snapshot;
     model: { remote?: string; name: string; digest: string; prompt: string };
@@ -118,12 +136,72 @@ export type Run = Summary & {
     audience_sources?: {
       id: string;
       query: string;
+      execution?: Timing | null;
       captured: string;
       sources: { id: number; url: string }[];
     }[];
   };
 };
 const blank = () => ({ name: "", brief: "", size: "", weight: "" });
+function Execution({ run }: { run: Run }) {
+  const d = run.data;
+  const phases = Object.entries(d.execution ?? {});
+  if (!phases.length) return null;
+  const prior = d.audience_sources?.filter((s) => s.execution) ?? [];
+  const sums = phases.reduce(
+    (a, [, x]) => ({
+      seconds: a.seconds + x.seconds,
+      calls: a.calls + x.calls,
+      cost_usd: a.cost_usd + x.cost_usd,
+      cost_count: a.cost_count + x.cost_count,
+    }),
+    { seconds: 0, calls: 0, cost_usd: 0, cost_count: 0 },
+  );
+  const row = (name: string, x: Timing) => (
+    <tr key={name}>
+      <th>{name}</th>
+      <td>{x.seconds.toFixed(1)}s</td>
+      <td>{x.calls}</td>
+      <td>{x.cost_count ? "$" + x.cost_usd.toFixed(6) : "—"}</td>
+      <td>
+        {x.cost_count} / {x.calls}
+      </td>
+    </tr>
+  );
+  return (
+    <details className="researchBox">
+      <summary>
+        Execution details · {sums.seconds.toFixed(1)}s recorded · {sums.calls}{" "}
+        remote requests
+      </summary>
+      <div className="resultTable" tabIndex={0}>
+        <table>
+          <thead>
+            <tr>
+              <th>Stage</th>
+              <th>Time</th>
+              <th>Remote calls</th>
+              <th>Reported USD</th>
+              <th>Cost coverage</th>
+            </tr>
+          </thead>
+          <tbody>
+            {phases.map(([key, v]) => row(key, v))}
+            {row("Run subtotal", sums)}
+            {prior.map((s, i) =>
+              row("Source " + (i + 1) + " · " + s.query, s.execution!),
+            )}
+          </tbody>
+        </table>
+      </div>
+      <p>
+        Run subtotal excludes previously captured research, queue time, manual
+        analysis and unreported costs. Source rows are separate. Missing charges
+        stay unknown.
+      </p>
+    </details>
+  );
+}
 const running = (s?: string) => s === "queued" || s === "running";
 const offers = (s: Snapshot) => [s.inputs.baseline, ...s.inputs.variants];
 
@@ -404,6 +482,7 @@ export default function Market({ project: p }: { project: Project }) {
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
   const seq = useRef(0);
+  const [automate, auto] = useState(false);
   const [audience, updateAudience] = useState(() => initialAudience(p));
   const nonce = useRef("");
   const d = run?.data;
@@ -719,6 +798,19 @@ export default function Market({ project: p }: { project: Project }) {
                 profiles maximum
               </span>
             </div>
+            <div className="sourceChecks">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={automate}
+                  onChange={(e) => {
+                    auto(e.target.checked);
+                    nonce.current = "";
+                  }}
+                />{" "}
+                Include reaction themes, diagnosis and playbook
+              </label>
+            </div>
             <AudienceForm
               project={p}
               groups={groups}
@@ -740,6 +832,7 @@ export default function Market({ project: p }: { project: Project }) {
                   void open(path, {
                     revision: p.revision,
                     version: snap.version,
+                    automate,
                     ...audience,
                     nonce: nonce.current,
                     groups: groups.map((g) => ({
@@ -855,7 +948,9 @@ export default function Market({ project: p }: { project: Project }) {
                   {d.model.remote
                     ? "Charges may apply. No automatic retries."
                     : "Up to one retry per step."}{" "}
-                  Maximum {d.limit} calls.
+                  Maximum {d.limit} simulation calls.
+                  {d.design.automate &&
+                    " Additional provider calls for embeddings, diagnosis and the playbook will use simulated feedback, financial inputs and public research. Charges may apply."}
                 </p>
               </>
             )}
@@ -922,11 +1017,13 @@ export default function Market({ project: p }: { project: Project }) {
               <strong role="status">
                 {d.stage === "themes"
                   ? "Clustering reactions"
-                  : d.stage === "playbook"
-                    ? "Preparing decision playbook"
-                    : Object.keys(d.records).length < run.analysis.profiles
-                      ? "Building customer profiles"
-                      : "Evaluating offers in matched trials"}
+                  : d.stage === "diagnostic"
+                    ? "Interpreting risks and opportunities"
+                    : d.stage === "playbook"
+                      ? "Preparing decision playbook"
+                      : Object.keys(d.records).length < run.analysis.profiles
+                        ? "Building customer profiles"
+                        : "Evaluating offers in matched trials"}
               </strong>
             )}
             <progress value={Object.keys(d.records).length} max={d.steps} />
@@ -946,6 +1043,7 @@ export default function Market({ project: p }: { project: Project }) {
               </p>
             )}
             {d.notice && <p>{d.notice}</p>}
+            <Execution run={run} />
             <div className="between">
               <button onClick={fresh}>New experiment</button>
               {run.state === "ready" && (

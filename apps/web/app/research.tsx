@@ -3,6 +3,25 @@ import { Search, ExternalLink } from "lucide-react";
 import { date } from "./model";
 type Segment = { name: string; brief: string; weight: number; source: number };
 export type Research = {
+  benchmarks?: {
+    nps: number | null;
+    note: string;
+    candidates: { source: string; quote: string; url: string | null }[];
+    behavior: {
+      metric: string;
+      value: number;
+      period: string;
+      source: string;
+      url: string | null;
+      quote: string;
+    }[];
+  };
+  execution?: {
+    seconds: number;
+    calls: number;
+    cost_count: number;
+    cost_usd: number;
+  };
   industry?: {
     sector: string;
     source: number;
@@ -185,6 +204,42 @@ export function Findings({ data }: { data: Research }) {
   return (
     <div className="researchBox">
       <h3>Research notes</h3>
+      {data.execution && (
+        <p className="hint">
+          {data.execution.seconds.toFixed(1)}s · {data.execution.calls} remote
+          model calls ·{" "}
+          {data.execution.cost_count
+            ? "USD " +
+              data.execution.cost_usd.toFixed(6) +
+              " reported for " +
+              data.execution.cost_count +
+              " calls"
+            : "No model charges reported"}
+        </p>
+      )}
+      {data.benchmarks && (
+        <details>
+          <summary>
+            Reported NPS · {data.benchmarks.nps ?? "Unavailable"} ·{" "}
+            {data.benchmarks.behavior.length} behavior observations
+          </summary>
+          <p>{data.benchmarks.note}</p>
+          {[...data.benchmarks.candidates, ...data.benchmarks.behavior].map(
+            (x, i) => (
+              <p key={i}>
+                {x.quote} ·{" "}
+                {x.url ? (
+                  <a href={x.url} target="_blank" rel="noreferrer">
+                    {x.source}
+                  </a>
+                ) : (
+                  x.source
+                )}
+              </p>
+            ),
+          )}
+        </details>
+      )}
       {data.industry && (
         <article>
           <strong>
