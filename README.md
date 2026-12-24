@@ -1,24 +1,42 @@
 # Foresight
 
-Foresight helps teams test a launch before they spend on it. Enter a company, review the public profile, simulate how a target audience would react, then check that prediction against independent feedback or observed outcomes.
+Foresight is a company-first market simulation workspace. Enter a company, inspect the cited public profile, price a decision if willingness to pay matters, then run a matched 100-persona study. The report opens on six tabs: Company Intel, Market Landscape, Focus Group, Simulation Results, Deep Analysis and Strategic Playbook. A losing proposal can pivot and re-simulate on the same audience. Simulated choices stay separate from surveys and observed outcomes.
 
-Simulated choices represent hypotheses. Foresight keeps them separate from survey answers, purchases and signups.
+[Open the hosted Foresight workspace](https://foresight-smoky.vercel.app). Use the same browser profile to return to projects. The API may take a minute to wake after inactivity.
 
-[Open the hosted Foresight workspace](https://foresight-smoky.vercel.app). Use the same browser profile to return to your projects. The API may take a minute to wake after inactivity.
+## What a judge can do in one sitting
+
+1. Enter a company name and build the profile.
+2. Read the collapsed baseline, describe the decision, and optionally enter current and proposed prices.
+3. Run the default study: 100 personas, one matched trial, playbook on.
+4. Land on Company Intel and move through the six tabs.
+5. If the playbook returns Pivot, re-simulate the revised terms. Proceed stays locked until repeat trials agree.
+
+Foresight does not invent prices, demographics, NPS or company facts. Missing Wikipedia, official-page or news evidence is shown as a gap. Adaption chat has no web grounding, so the hosted path uses Wikipedia, news and any official page you supply.
 
 ## Repository
 
-| Directory | Contents |
+| Path | Contents |
 | --- | --- |
-| [apps/api](apps/api) | FastAPI, evidence processing, simulation, analytics and API tests |
-| [apps/web](apps/web) | Next.js workspace, OpenUI panels, blind surveys and web tests |
-| [docs](docs) | User guides, architecture and configuration |
+| [apps/api](apps/api) | FastAPI service: discovery, matched simulation, analytics, playbook rules and tests |
+| [apps/web](apps/web) | Next.js workspace: launch path, live run, six-tab report and advanced tools |
+| [docs](docs) | Architecture, workflow, providers and intelligence notes |
+
+```
+company name
+  -> public profile (Wikipedia, official page, news)
+  -> audience and current offer
+  -> optional prices
+  -> 100-persona matched simulation
+  -> six-tab report
+  -> pivot / iterate
+```
 
 ## Run locally
 
-Use Python 3.12 x64, uv, Node.js 24 and npm. For Windows on ARM, install x64 Python with `uv python install cpython-3.12-windows-x86_64-none` and select it when creating the API environment. OCR and OpenCV need compatible native wheels.
+Use Python 3.12 x64, uv, Node.js 24 and npm. For Windows on ARM, install x64 Python with `uv python install cpython-3.12-windows-x86_64-none` and select it when creating the API environment.
 
-Foresight uses OpenRouter by default when that key is set. Amazon Bedrock remains available with `FORESIGHT_PROVIDER=bedrock` after the AWS account can invoke Nova and Titan. An OpenAI-compatible endpoint can be used with `FORESIGHT_PROVIDER=compatible`. Keep keys out of browser code and Git. Cloud requests can incur charges. See the [provider guide](docs/providers.md).
+Copy provider settings onto the API host only. The hosted demo uses `FORESIGHT_PROVIDER=compatible`. Keep keys out of browser code and Git. See the [provider guide](docs/providers.md).
 
 In one terminal, start the API.
 
@@ -36,25 +54,23 @@ npm ci
 npm run dev -- --hostname 127.0.0.1 --port 3173
 ```
 
-Open [Foresight](http://127.0.0.1:3173) and keep using the same browser profile and hostname. Set `FORESIGHT_API` before building or starting Next.js if the API runs elsewhere. For a production build, run `npm run build` followed by `npm run start -- --hostname 127.0.0.1 --port 3173`.
+Open [Foresight](http://127.0.0.1:3173). Set `FORESIGHT_API` before building or starting Next.js if the API runs elsewhere. For a production build, run `npm run build` followed by `npm run start -- --hostname 127.0.0.1 --port 3173`.
 
 ### Data and ownership
 
-- Set `DATABASE_URL` to a PostgreSQL connection URL before starting the API to use PostgreSQL. An empty development environment uses a local SQLite file in the API working directory. Tables are created at startup.
-- An opaque HTTP-only cookie grants access to one workspace for 90 days. The server stores its hash, project data, normalized text and citations. Clearing cookies or switching hosts loses access. Use **Delete project** before clearing the browser. Data remains in the database until removed.
-- For HTTPS set `SECURE_COOKIES=1`. The default setup is intended for local review. A public service will need durable account recovery, access policies, rate limits, file processing isolation, storage and retention controls.
-- No original media is retained after extraction. Public page imports contact the requested website. File parsing and image text recognition run on the API host.
+- Set `DATABASE_URL` to PostgreSQL for a shared database. An empty development environment uses a local SQLite file in the API working directory.
+- An opaque HTTP-only cookie grants access to one workspace for 90 days. Clearing cookies or switching hosts loses access.
+- For HTTPS set `SECURE_COOKIES=1`.
+- Public page imports contact the requested website. Original uploads are discarded after extraction.
 
 ## Guides
 
-- [Set up research, models and analytics](docs/intelligence.md)
-- [Compare offers, simulate a market and validate a decision](docs/workflow.md)
-- [Explore the architecture and local walkthrough](docs/architecture.md)
-- [Read the project overview](docs/submission.md)
+- [Architecture and hosted deployment](docs/architecture.md)
+- [Decision workflow, including the company-first path](docs/workflow.md)
+- [Research sources and model roles](docs/intelligence.md)
+- [Provider configuration](docs/providers.md)
 
 ## Checks
-
-Run checks locally or start the manual CI workflow in GitHub Actions. Browser checks are optional.
 
 ```sh
 cd apps/api
@@ -67,11 +83,15 @@ npm test
 npm run build
 ```
 
-Run the final browser checks separately when ready.
+Browser checks are optional:
 
 ```sh
 npx playwright install chromium
 npm run test:e2e
 ```
 
-Start both servers for the browser tests. Use a dedicated test database. Set `TEST_DATABASE_URL` to run API tests against an isolated PostgreSQL database. Set `PLAYWRIGHT_BINARY` to use an installed Chromium browser. The browser tests use fresh contexts, create temporary projects, and remove them when successful. Test examples live outside the application runtime.
+Start both servers for the browser tests. Use a dedicated test database. Set `TEST_DATABASE_URL` to run API tests against isolated PostgreSQL.
+
+## Honest limits
+
+Profiles are fictional. Segment weights are assumptions. A single matched trial can support a pivot when the proposed offer clearly loses, but it cannot authorize Proceed. Preference is not conversion. Treat every playbook as a hypothesis for a real customer test.

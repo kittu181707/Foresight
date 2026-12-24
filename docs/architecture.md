@@ -36,7 +36,9 @@ flowchart TD
 
 ## Local walkthrough
 
-Follow the [setup instructions](../README.md). Configure the provider on the API server using the [provider guide](providers.md). A new browser workspace starts empty. No test project, price, customer profile or answer is included at startup.
+Follow the [setup instructions](../README.md). Configure the provider on the API server using the [provider guide](providers.md). A new browser workspace starts empty. No test project, price, customer profile or answer is included at startup. The hosted workspace is [https://foresight-smoky.vercel.app](https://foresight-smoky.vercel.app).
+
+The default path is company name, public profile, decision, optional prices, then a 100-persona matched run. After the run, the six-tab report opens on Company Intel. Review, approval and the pricing calculator stay in the advanced workspace.
 
 1. Create a decision. Import a public URL or a text brief, inspect the passage and confirm the offer. Use an unfamiliar product to check that the result follows the supplied material.
 2. Enter a currency, baseline sales, costs and capacities. Duplicate an offer, change a single price and save. Ask how many sales the new price needs. Compare OpenUI and the full table.

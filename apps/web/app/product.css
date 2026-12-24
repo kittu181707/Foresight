@@ -380,6 +380,93 @@ select:focus {
   background: #10182c;
   border-radius: 14px;
 }
+.fd .fd-verdict[data-verdict="Pivot"] {
+  background: #3d2a10;
+}
+.fd .fd-verdict[data-verdict="Proceed"] {
+  background: #0f3d2e;
+}
+.fd .fd-verdict[data-verdict="Stop"] {
+  background: #4a1820;
+}
+.fd-kpis {
+  margin: 0 0 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  padding: 4px 16px;
+}
+.fd-kpis small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.fd-intelHead,
+.fd-sourceCard,
+.fd-news,
+.fd-pivot {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  padding: 16px 18px;
+  margin: 0 0 14px;
+}
+.fd-intelHead small,
+.fd-sourceCard b,
+.fd-news b {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.fd-news p {
+  margin: 8px 0 0;
+}
+.reportBar {
+  margin: 8px 0 16px;
+}
+.marketReport {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+.priceControl {
+  margin-top: 16px;
+}
+.priceToggle {
+  display: inline-flex;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+  gap: 4px;
+}
+.priceToggle button {
+  padding: 8px 12px;
+  border-radius: 8px;
+}
+.priceToggle button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.priceStrip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.launchTune {
+  flex: 1;
+}
+@media (max-width: 720px) {
+  .priceStrip {
+    grid-template-columns: 1fr 1fr;
+  }
+}
 
 .fd-people {
   display: grid;

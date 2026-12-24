@@ -24,7 +24,10 @@ type RecordEntry = Run["data"]["records"][string] & {
 type Dossier = NonNullable<Run["data"]["audience_sources"]>[number] &
   Partial<Research> & {
     company_profile?: Record<string, Research["claims"]> | null;
+    identity?: Research["identity"];
+    items?: Research["items"];
     sources: Array<{ id: number; url: string; excerpt?: string }>;
+    captured: string;
   };
 type Baseline = {
   economics?: {
@@ -137,44 +140,138 @@ function Ref({
     <span>{children}</span>
   );
 }
+function companyTokens(name: string) {
+  return name
+    .toLocaleLowerCase()
+    .replace(/[^a-z0-9 ]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+}
+function mentionsCompany(name: string, text: string) {
+  const tokens = companyTokens(name);
+  const words = new Set(companyTokens(text));
+  return tokens.length > 0 && tokens.every((token) => words.has(token));
+}
+function sourceKind(item: { kind?: string; url: string }) {
+  if (item.kind) return item.kind;
+  if (/wikipedia\.org/i.test(item.url)) return "Company overview · verify identity";
+  if (/news\.google\.com/i.test(item.url)) return "News headline";
+  return "Public page";
+}
+function intelItems(source: Dossier) {
+  if (source.items?.length) return source.items;
+  return source.sources.map((row) => ({
+    id: row.id,
+    url: row.url,
+    kind: sourceKind(row),
+    excerpt: ("excerpt" in row ? String(row.excerpt || "") : "") as string,
+    captured: source.captured,
+  }));
+}
+function intelGaps(source: Dossier) {
+  const items = intelItems(source);
+  const wiki =
+    !!source.identity?.url ||
+    items.some((item) => /wikipedia\.org/i.test(item.url));
+  const official = items.some(
+    (item) =>
+      sourceKind(item) === "Public page" && !/wikipedia\.org/i.test(item.url),
+  );
+  const news = items.some(
+    (item) =>
+      sourceKind(item) === "News headline" &&
+      mentionsCompany(source.query, item.excerpt || ""),
+  );
+  return [
+    !wiki && "Wikipedia overview missing.",
+    !official && "Official page missing.",
+    !news && "Company news missing.",
+  ].filter(Boolean) as string[];
+}
 function Company({ run, sources }: { run: Run; sources: Dossier[] }) {
   const { facts, design } = run.data;
   return (
     <>
-      <h3>Offer under study</h3>
-      <p>{design.public_offer}</p>
-      <div className="fd-grid">
-        {[
-          ["Audience", facts.audience?.value],
-          ["Alternatives", facts.alternatives?.value],
-          [
-            "Pricing",
-            [facts.currency?.value, facts.price?.value]
-              .filter(Boolean)
-              .join(" "),
-          ],
-          ["Industry", design.industry],
-        ].map(([key, v]) =>
-          v ? (
-            <article key={key}>
-              <b>{key}</b>
-              <p>{v}</p>
-            </article>
-          ) : null,
-        )}
+      <div className="fd-intelHead">
+        <div>
+          <small>Offer under study</small>
+          <p>{design.public_offer}</p>
+        </div>
+        <div className="fd-stats">
+          {[
+            ["Audience", facts.audience?.value],
+            ["Alternatives", facts.alternatives?.value],
+            [
+              "Pricing",
+              [facts.currency?.value, facts.price?.value]
+                .filter(Boolean)
+                .join(" "),
+            ],
+            ["Industry", design.industry],
+          ].map(([key, v]) =>
+            v ? (
+              <div key={key}>
+                {key}
+                <strong>{v}</strong>
+              </div>
+            ) : null,
+          )}
+        </div>
       </div>
       {!sources.length && (
         <p className="fd-note">No company research was attached to this run.</p>
       )}
       {sources.map((s) => {
+        const items = intelItems(s);
+        const wiki = items.filter((item) => /wikipedia\.org/i.test(item.url));
+        const official = items.filter(
+          (item) =>
+            sourceKind(item) === "Public page" &&
+            !/wikipedia\.org/i.test(item.url),
+        );
+        const news = items.filter(
+          (item) =>
+            sourceKind(item) === "News headline" &&
+            mentionsCompany(s.query, item.excerpt || ""),
+        );
         const entries = Object.entries<Research["claims"]>(
           s.company_profile ?? {},
         ).filter(([, v]) => v?.length);
+        const gaps = intelGaps(s);
         return (
-          <section key={s.id}>
-            <h3>
-              {s.query} · {date(s.captured)}
-            </h3>
+          <section key={s.id} className="fd-intel">
+            <div className="fd-title">
+              <h3>{s.identity?.title || s.query}</h3>
+              <span>{date(s.captured)}</span>
+            </div>
+            {(s.identity?.excerpt || wiki[0]?.excerpt) && (
+              <article className="fd-sourceCard">
+                <b>Wikipedia</b>
+                <p>{s.identity?.excerpt || wiki[0]?.excerpt}</p>
+                <Ref url={s.identity?.url || wiki[0]?.url}>Overview</Ref>
+              </article>
+            )}
+            {official.length > 0 && (
+              <div className="fd-grid">
+                {official.map((item) => (
+                  <article key={item.id}>
+                    <b>Official page</b>
+                    <p>{item.excerpt}</p>
+                    <Ref url={item.url}>Source {item.id}</Ref>
+                  </article>
+                ))}
+              </div>
+            )}
+            {news.length > 0 && (
+              <div className="fd-news">
+                <b>News</b>
+                {news.map((item) => (
+                  <p key={item.id}>
+                    <Ref url={item.url}>{item.excerpt}</Ref>
+                  </p>
+                ))}
+              </div>
+            )}
             <div className="fd-grid">
               {(entries.length
                 ? entries
@@ -187,7 +284,10 @@ function Company({ run, sources }: { run: Run; sources: Dossier[] }) {
                       <p key={i}>
                         {c.quote}{" "}
                         <Ref
-                          url={s.sources.find((x) => x.id === c.source)?.url}
+                          url={
+                            items.find((x) => x.id === c.source)?.url ||
+                            s.sources.find((x) => x.id === c.source)?.url
+                          }
                         >
                           [{c.source}]
                         </Ref>
@@ -197,22 +297,8 @@ function Company({ run, sources }: { run: Run; sources: Dossier[] }) {
                 ) : null,
               )}
             </div>
-            <details>
-              <summary>Review {s.sources.length} original sources</summary>
-              {s.sources.map(
-                (e: { id: number; url: string; excerpt?: string }) => (
-                  <p key={e.id}>
-                    <Ref url={e.url}>
-                      [{e.id}] {e.url}
-                    </Ref>
-                    <br />
-                    {e.excerpt}
-                  </p>
-                ),
-              )}
-            </details>
-            {s.gaps?.map((gap, i) => (
-              <p key={i} className="fd-note">
+            {gaps.map((gap) => (
+              <p key={gap} className="fd-note">
                 {gap}
               </p>
             ))}
@@ -1055,7 +1141,12 @@ export default function Dashboard({
         </span>
       </div>
       {data.advice?.recommendation && (
-        <button type="button" className="fd-verdict" onClick={() => choose(5)}>
+        <button
+          type="button"
+          className="fd-verdict"
+          data-verdict={data.advice.recommendation}
+          onClick={() => choose(5)}
+        >
           <span>Strategic verdict</span>
           <strong>
             {data.advice.recommendation === "Proceed"
@@ -1066,6 +1157,25 @@ export default function Dashboard({
             View playbook <ChevronRight size={16} />
           </span>
         </button>
+      )}
+      {run.analysis.rounds[0]?.shares && (
+        <div className="fd-stats fd-kpis">
+          {snapshot.rows.map((row, i) => (
+            <div key={row.name}>
+              {row.name}
+              <strong>{format(run.analysis.rounds[trial]?.shares?.[i])}%</strong>
+              <small>Matched intent · trial {trial + 1}</small>
+            </div>
+          ))}
+          <div>
+            Coverage
+            <strong>
+              {run.analysis.rounds[trial]?.matched ?? 0}/
+              {run.analysis.profiles}
+            </strong>
+            <small>{run.analysis.verdict}</small>
+          </div>
+        </div>
       )}
       {previous && (
         <section className="fd-compare" aria-label="Revision comparison">
@@ -1092,36 +1202,6 @@ export default function Dashboard({
           </p>
         </section>
       )}
-      <div className="edge" aria-label="What this report adds">
-        <article>
-          <b>Matched offers</b>
-          <p>
-            The same profiles judge the current offer and the proposed change,
-            so a switch is visible.
-          </p>
-        </article>
-        <article>
-          <b>Cited research</b>
-          <p>
-            Company claims stay attached to sources. Missing evidence is shown
-            as a gap.
-          </p>
-        </article>
-        <article>
-          <b>Repeat trials</b>
-          <p>
-            {design.repeats} trial{design.repeats === 1 ? "" : "s"} check
-            whether the same audience keeps the same conclusion.
-          </p>
-        </article>
-        <article>
-          <b>Reality check</b>
-          <p>
-            Freeze this prediction, then compare it with a blind survey or
-            observed signups and purchases.
-          </p>
-        </article>
-      </div>
       <div className="fd-tabs" role="tablist" aria-label="Report sections">
         {sections.map((s, i) => (
           <button

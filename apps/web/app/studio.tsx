@@ -154,6 +154,8 @@ export default function Studio({
   const [q, question] = useState(p.question),
     [o, objective] = useState(p.objective);
   const [editing, setEditing] = useState(false);
+  const [advanced, setAdvanced] = useState(false);
+  const guided = p.sources.some((source) => source.research);
   const [facts, set] = useState(p.facts);
   const [mode, tab] = useState(0),
     [brief, write] = useState(""),
@@ -282,11 +284,38 @@ export default function Studio({
         <h1>{q || "Untitled decision"}</h1>
         <p>{o}</p>
       </div>
-      <div className={locked ? "studioLayout" : "draftLayout"}>
-        {locked && <ProjectRail project={p} />}
+      {locked && guided && (
+        <div className="between reportBar">
+          <span>
+            {advanced
+              ? "Advanced workspace"
+              : "Simulation report"}
+          </span>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => setAdvanced((value) => !value)}
+          >
+            {advanced ? "Back to report" : "Open advanced workspace"}
+          </button>
+        </div>
+      )}
+      <div
+        className={
+          locked && (!guided || advanced) ? "studioLayout" : "draftLayout"
+        }
+      >
+        {locked && (!guided || advanced) && <ProjectRail project={p} />}
         <fieldset disabled={busy}>
-          {locked && <Market key={p.id} project={p} />}
           {locked && (
+            <Market
+              key={p.id}
+              project={p}
+              guided={guided}
+              advanced={!guided || advanced}
+            />
+          )}
+          {locked && (!guided || advanced) && (
             <Compare
               project={p}
               update={update}
@@ -326,7 +355,11 @@ export default function Studio({
               </div>
             </details>
           )}
-          <details className="evidenceDrawer" open={!locked}>
+          <details
+            className="evidenceDrawer"
+            open={!locked}
+            hidden={locked && guided && !advanced}
+          >
             <summary>Evidence and baseline</summary>
             {locked && (
               <h2 id="research" className="railTarget">

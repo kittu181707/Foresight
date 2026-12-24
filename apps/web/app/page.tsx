@@ -144,7 +144,12 @@ async function automatic(
         ? (research?.customer_mix?.evidence ?? null)
         : null,
       repeats: 1,
-      constraint: version ? "contribution" : "none",
+      constraint:
+        version &&
+        launch.pricing?.baseline.cost &&
+        launch.pricing.variants[0]?.cost
+          ? "contribution"
+          : "none",
       automate: true,
       behavior: launch.behavior,
       industry: research?.industry?.sector || null,
@@ -194,8 +199,17 @@ function Home({
     [url, link] = useState("");
   const [draft, keep] = useState<Project>();
   const [priced, setPriced] = useState(false);
+  const [adjust, setAdjust] = useState(false);
   const [offer, setOffer] = useState("");
   const [groups, setGroups] = useState<LaunchGroup[]>(fallbackGroups);
+  const [currency, setCurrency] = useState("USD");
+  const [currentPrice, setCurrentPrice] = useState("");
+  const [newPrice, setNewPrice] = useState("");
+  const [units, setUnits] = useState("");
+  const [currentCost, setCurrentCost] = useState("");
+  const [newCost, setNewCost] = useState("");
+  const [currentCapacity, setCurrentCapacity] = useState("");
+  const [newCapacity, setNewCapacity] = useState("");
   const quick = auto && !!company.trim();
   const groupTotal = groups.reduce((sum, group) => sum + Number(group.weight || 0), 0);
   const groupsReady =
@@ -238,23 +252,23 @@ function Home({
     const runNow = !sourced && quick;
     let pricing: Launch["pricing"];
     if (runNow && priced && behavior === "purchase") {
-      const data = new FormData(event.currentTarget as HTMLFormElement);
-      const field = (key: string) => String(data.get(key) ?? "").trim();
       pricing = {
-        currency: field("currency").toUpperCase(),
-        units: Number(field("units")),
+        currency: currency.trim().toUpperCase(),
+        units: Number(units),
         baseline: {
-          price: field("currentPrice"),
-          cost: field("currentCost"),
-          capacity: Number(field("currentCapacity")),
+          price: currentPrice.replace(/[^0-9.]/g, ""),
+          cost: currentCost.trim()
+            ? currentCost.replace(/[^0-9.]/g, "")
+            : null,
+          capacity: currentCapacity.trim() ? Number(currentCapacity) : null,
         },
         variants: [
           {
             name: "Proposed change",
             terms: question.trim(),
-            price: field("newPrice"),
-            cost: field("newCost"),
-            capacity: Number(field("newCapacity")),
+            price: newPrice.replace(/[^0-9.]/g, ""),
+            cost: newCost.trim() ? newCost.replace(/[^0-9.]/g, "") : null,
+            capacity: newCapacity.trim() ? Number(newCapacity) : null,
           },
         ],
       };
@@ -285,28 +299,33 @@ function Home({
   );
   const research = draft?.sources.at(-1)?.research;
   const audienceReady = groupsReady && !!offer.trim();
+  const priceReady =
+    !priced ||
+    (currency.trim().length >= 3 &&
+      currentPrice.trim() &&
+      newPrice.trim() &&
+      Number(units) >= 1);
   return (
     <div className="launch">
       <section className="launchHero">
         <small>Foresight</small>
         <h1>Test the market before you launch.</h1>
         <p>
-          Enter a company, inspect the public profile, then simulate how a
-          target audience would react to your decision. Simulated choices stay
-          separate from surveys and real outcomes.
+          Enter a company, confirm the public profile, then simulate 100 people
+          against the decision. Simulated choices stay separate from surveys.
         </p>
         <div className="launchSteps">
           <article>
-            <b>1 · Company profile</b>
-            <span>Resolve the business, cite sources and freeze a baseline.</span>
+            <b>1 · Company</b>
+            <span>Public profile, cited sources, audience.</span>
           </article>
           <article>
-            <b>2 · 100-person market</b>
-            <span>Generate behavioral profiles and matched offer reactions.</span>
+            <b>2 · Decision</b>
+            <span>Price the change if willingness to pay matters.</span>
           </article>
           <article>
-            <b>3 · Interactive report</b>
-            <span>Inspect intel, landscape, people, results and the playbook.</span>
+            <b>3 · Report</b>
+            <span>Six tabs, then pivot and re-simulate.</span>
           </article>
         </div>
         <form
@@ -329,18 +348,18 @@ function Home({
                   autoComplete="off"
                 />
               </label>
-              <label>
-                Official product or pricing page · optional
-                <input
-                  type="url"
-                  disabled={busy}
-                  value={url}
-                  onChange={(e) => link(e.target.value)}
-                  placeholder="https://  Use this if the company name is ambiguous"
-                />
-              </label>
               <details className="researchBox">
-                <summary>Market country</summary>
+                <summary>Official page or market country</summary>
+                <label>
+                  Official product or pricing page · optional
+                  <input
+                    type="url"
+                    disabled={busy}
+                    value={url}
+                    onChange={(e) => link(e.target.value)}
+                    placeholder="https://"
+                  />
+                </label>
                 <label>
                   Two-letter country code · optional
                   <input
@@ -356,18 +375,16 @@ function Home({
                     placeholder="US"
                   />
                 </label>
-              </details>
-              <div className="launchChecks">
-                <label>
+                <label className="launchChecks">
                   <input
                     type="checkbox"
                     disabled={busy}
                     checked={web}
                     onChange={(e) => ground(e.target.checked)}
                   />
-                  Include live web search
+                  Include live web search when the provider supports it
                 </label>
-              </div>
+              </details>
               <div className="launchRow" style={{ marginTop: 16 }}>
                 <button
                   type="button"
@@ -398,8 +415,8 @@ function Home({
                 </button>
               </div>
               <p className="launchHint">
-                Foresight pulls public company context, audience clues and
-                cited sources before any simulation starts.
+                Wikipedia, news and any official page you add are cited before
+                the simulation starts.
               </p>
             </>
           ) : (
@@ -410,7 +427,7 @@ function Home({
                     Profile ready · {research?.identity?.title || company}
                   </b>
                   <p className="launchHint">
-                    Review the saved research, then describe the decision.
+                    Describe the decision. Adjust the baseline only if needed.
                   </p>
                 </div>
                 <button
@@ -452,135 +469,258 @@ function Home({
                     )}
                   </div>
                   <details className="researchBox">
-                    <summary>Review company intelligence and audience</summary>
+                    <summary>Cited company sources</summary>
                     <Findings data={research} />
                   </details>
                 </div>
               )}
-              <label>
-                Current offer
-                <textarea
-                  required
-                  maxLength={4000}
-                  placeholder="The product, price and terms customers see today"
-                  value={offer}
-                  onChange={(e) => setOffer(e.target.value)}
-                />
-              </label>
-              <fieldset className="launchGroups">
-                <legend>Audience groups · weights must sum to 100</legend>
-                {groups.map((group, index) => (
-                  <div className="launchGroup" key={index}>
-                    <label>
-                      Group
-                      <input
-                        value={group.name}
-                        maxLength={60}
-                        onChange={(e) =>
-                          setGroups((current) =>
-                            current.map((item, slot) =>
-                              slot === index
-                                ? { ...item, name: e.target.value }
-                                : item,
-                            ),
-                          )
-                        }
-                      />
-                    </label>
-                    <label>
-                      Weight
-                      <input
-                        type="number"
-                        min={1}
-                        max={100}
-                        value={group.weight || ""}
-                        onChange={(e) =>
-                          setGroups((current) =>
-                            current.map((item, slot) =>
-                              slot === index
-                                ? { ...item, weight: Number(e.target.value) }
-                                : item,
-                            ),
-                          )
-                        }
-                      />
-                    </label>
-                    <label className="launchBrief">
-                      Who they are
-                      <input
-                        value={group.brief}
-                        maxLength={400}
-                        onChange={(e) =>
-                          setGroups((current) =>
-                            current.map((item, slot) =>
-                              slot === index
-                                ? { ...item, brief: e.target.value }
-                                : item,
-                            ),
-                          )
-                        }
-                      />
-                    </label>
+              <details
+                className="researchBox"
+                open={adjust || !audienceReady}
+                onToggle={(event) => {
+                  if (audienceReady)
+                    setAdjust((event.currentTarget as HTMLDetailsElement).open);
+                }}
+              >
+                <summary>Current offer and audience</summary>
+                <label>
+                  Current offer
+                  <textarea
+                    required
+                    maxLength={4000}
+                    placeholder="The product, price and terms customers see today"
+                    value={offer}
+                    onChange={(e) => setOffer(e.target.value)}
+                  />
+                </label>
+                <fieldset className="launchGroups">
+                  <legend>Audience groups · weights must sum to 100</legend>
+                  {groups.map((group, index) => (
+                    <div className="launchGroup" key={index}>
+                      <label>
+                        Group
+                        <input
+                          value={group.name}
+                          maxLength={60}
+                          onChange={(e) =>
+                            setGroups((current) =>
+                              current.map((item, slot) =>
+                                slot === index
+                                  ? { ...item, name: e.target.value }
+                                  : item,
+                              ),
+                            )
+                          }
+                        />
+                      </label>
+                      <label>
+                        Weight
+                        <input
+                          type="number"
+                          min={1}
+                          max={100}
+                          value={group.weight || ""}
+                          onChange={(e) =>
+                            setGroups((current) =>
+                              current.map((item, slot) =>
+                                slot === index
+                                  ? { ...item, weight: Number(e.target.value) }
+                                  : item,
+                              ),
+                            )
+                          }
+                        />
+                      </label>
+                      <label className="launchBrief">
+                        Who they are
+                        <input
+                          value={group.brief}
+                          maxLength={400}
+                          onChange={(e) =>
+                            setGroups((current) =>
+                              current.map((item, slot) =>
+                                slot === index
+                                  ? { ...item, brief: e.target.value }
+                                  : item,
+                              ),
+                            )
+                          }
+                        />
+                      </label>
+                    </div>
+                  ))}
+                  <div className="launchRow">
+                    <button
+                      type="button"
+                      disabled={busy || groups.length >= 12}
+                      onClick={() =>
+                        setGroups((current) => [
+                          ...current,
+                          { name: "", brief: "", weight: 1 },
+                        ])
+                      }
+                    >
+                      Add group
+                    </button>
+                    <span className="launchHint">Total weight {groupTotal}</span>
                   </div>
-                ))}
-                <div className="launchRow">
-                  <button
-                    type="button"
-                    disabled={busy || groups.length >= 12}
-                    onClick={() =>
-                      setGroups((current) => [
-                        ...current,
-                        { name: "", brief: "", weight: 1 },
-                      ])
-                    }
-                  >
-                    Add group
-                  </button>
-                  <span className="launchHint">Total weight {groupTotal}</span>
-                </div>
-              </fieldset>
+                </fieldset>
+              </details>
               <label>
-                Describe the decision to simulate
+                Decision to simulate
                 <textarea
                   required
                   maxLength={400}
-                  placeholder="e.g. Launch a foldable phone at USD 1899 this September"
+                  placeholder="e.g. Keep Premium and add a family plan"
                   value={question}
                   onChange={(e) => setQ(e.target.value)}
                 />
               </label>
+              {behavior === "purchase" && (
+                <div className="priceControl">
+                  <div className="priceToggle" role="group" aria-label="Price the decision">
+                    <button
+                      type="button"
+                      aria-pressed={!priced}
+                      onClick={() => setPriced(false)}
+                    >
+                      Terms only
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={priced}
+                      onClick={() => setPriced(true)}
+                    >
+                      Price this decision
+                    </button>
+                  </div>
+                  {priced && (
+                    <>
+                      <div className="priceStrip">
+                        <label>
+                          Currency
+                          <input
+                            value={currency}
+                            maxLength={3}
+                            onChange={(e) =>
+                              setCurrency(
+                                e.target.value
+                                  .toUpperCase()
+                                  .replace(/[^A-Z]/g, ""),
+                              )
+                            }
+                          />
+                        </label>
+                        <label>
+                          Current price
+                          <input
+                            inputMode="decimal"
+                            value={currentPrice}
+                            onChange={(e) => setCurrentPrice(e.target.value)}
+                            placeholder="Enter current price"
+                          />
+                        </label>
+                        <label>
+                          Proposed price
+                          <input
+                            inputMode="decimal"
+                            value={newPrice}
+                            onChange={(e) => setNewPrice(e.target.value)}
+                            placeholder="Enter proposed price"
+                          />
+                        </label>
+                        <label>
+                          Planning volume
+                          <input
+                            inputMode="numeric"
+                            value={units}
+                            onChange={(e) => setUnits(e.target.value)}
+                            placeholder="Units this period"
+                          />
+                        </label>
+                      </div>
+                      <details className="researchBox">
+                        <summary>Optional costs and capacity</summary>
+                        <div className="priceStrip">
+                          <label>
+                            Current unit cost
+                            <input
+                              inputMode="decimal"
+                              value={currentCost}
+                              onChange={(e) => setCurrentCost(e.target.value)}
+                            />
+                          </label>
+                          <label>
+                            Proposed unit cost
+                            <input
+                              inputMode="decimal"
+                              value={newCost}
+                              onChange={(e) => setNewCost(e.target.value)}
+                            />
+                          </label>
+                          <label>
+                            Current capacity
+                            <input
+                              inputMode="numeric"
+                              value={currentCapacity}
+                              onChange={(e) =>
+                                setCurrentCapacity(e.target.value)
+                              }
+                            />
+                          </label>
+                          <label>
+                            Proposed capacity
+                            <input
+                              inputMode="numeric"
+                              value={newCapacity}
+                              onChange={(e) => setNewCapacity(e.target.value)}
+                            />
+                          </label>
+                        </div>
+                      </details>
+                    </>
+                  )}
+                </div>
+              )}
               <div className="launchRow">
-                <label>
-                  Personas
-                  <input
-                    type="number"
-                    min={2}
-                    max={100}
-                    required
-                    value={count || ""}
-                    onChange={(e) => number(Number(e.target.value))}
-                  />
-                </label>
-                <label>
-                  Measure
-                  <select
-                    value={behavior}
-                    onChange={(e) => goal(e.target.value)}
-                  >
-                    {[
-                      "purchase",
-                      "adoption",
-                      "retention",
-                      "referral",
-                      "reactivation",
-                    ].map((x) => (
-                      <option key={x}>{x}</option>
-                    ))}
-                  </select>
-                </label>
+                <details className="researchBox launchTune">
+                  <summary>
+                    {count} personas · {behavior}
+                  </summary>
+                  <label>
+                    Personas
+                    <input
+                      type="number"
+                      min={2}
+                      max={100}
+                      required
+                      value={count || ""}
+                      onChange={(e) => number(Number(e.target.value))}
+                    />
+                  </label>
+                  <label>
+                    Measure
+                    <select
+                      value={behavior}
+                      onChange={(e) => goal(e.target.value)}
+                    >
+                      {[
+                        "purchase",
+                        "adoption",
+                        "retention",
+                        "referral",
+                        "reactivation",
+                      ].map((x) => (
+                        <option key={x}>{x}</option>
+                      ))}
+                    </select>
+                  </label>
+                </details>
                 <button
                   className="primary"
-                  disabled={busy || !question.trim() || !audienceReady}
+                  disabled={
+                    busy || !question.trim() || !audienceReady || !priceReady
+                  }
                 >
                   Run simulation
                 </button>
@@ -591,13 +731,20 @@ function Home({
                   before running the simulation.
                 </p>
               )}
+              {priced && !priceReady && (
+                <p className="launchHint">
+                  Enter the currency, both prices and a planning volume. Costs
+                  stay optional.
+                </p>
+              )}
               {draft && (
                 <button
                   type="button"
+                  className="fd-link"
                   disabled={busy}
                   onClick={() => review(draft)}
                 >
-                  Review saved draft
+                  Open advanced workspace
                 </button>
               )}
               {!!research?.identity?.alternates.length && (
@@ -606,80 +753,6 @@ function Home({
                   {research.identity.alternates.join(", ")}. Confirm the
                   overview before you simulate.
                 </p>
-              )}
-              {behavior === "purchase" && (
-                <div className="launchChecks">
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={priced}
-                      onChange={(e) => setPriced(e.target.checked)}
-                    />
-                    Also check price against costs and capacity
-                  </label>
-                </div>
-              )}
-              {priced && behavior === "purchase" && (
-                <fieldset className="researchBox">
-                  <legend>Offer economics</legend>
-                  <div className="marketFields">
-                    <label>
-                      Currency code
-                      <input
-                        name="currency"
-                        required
-                        pattern="[a-zA-Z]{3}"
-                        maxLength={3}
-                      />
-                    </label>
-                    <label>
-                      Current units sold
-                      <input
-                        name="units"
-                        type="number"
-                        required
-                        min={1}
-                        max={100000}
-                      />
-                    </label>
-                  </div>
-                  {["current", "new"].map((prefix) => (
-                    <div className="marketFields" key={prefix}>
-                      <label>
-                        {prefix === "current" ? "Current" : "Proposed"} price
-                        <input
-                          required
-                          name={prefix + "Price"}
-                          type="number"
-                          step="0.01"
-                          min="0.01"
-                          max="99999999.99"
-                        />
-                      </label>
-                      <label>
-                        Unit cost
-                        <input
-                          required
-                          name={prefix + "Cost"}
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          max="99999999.99"
-                        />
-                      </label>
-                      <label>
-                        Capacity in units
-                        <input
-                          required
-                          name={prefix + "Capacity"}
-                          type="number"
-                          min={1}
-                          max={100000}
-                        />
-                      </label>
-                    </div>
-                  ))}
-                </fieldset>
               )}
               <p className="launchMeta">
                 <span>{count} profiles</span>

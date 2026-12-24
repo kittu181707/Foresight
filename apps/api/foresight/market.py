@@ -223,6 +223,7 @@ def freeze(doc, design):
                 "claims": s["research"].get("claims", []),
                 "customer_mix": s["research"].get("customer_mix"),
                 "company_profile": s["research"].get("company_profile", {}),
+                "identity": s["research"].get("identity"),
                 "items": s["research"]["items"],
                 "gaps": s["research"].get("gaps", []),
                 "sources": [

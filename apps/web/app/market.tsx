@@ -480,7 +480,15 @@ function Responses({ run }: { run: Run }) {
   );
 }
 
-export default function Market({ project: p }: { project: Project }) {
+export default function Market({
+  project: p,
+  guided = false,
+  advanced = true,
+}: {
+  project: Project;
+  guided?: boolean;
+  advanced?: boolean;
+}) {
   const path = "/" + p.id + "/market";
   const eligible = (p.comparisons || []).filter(
     (s) => s.confirmed === p.confirmed,
@@ -647,7 +655,11 @@ export default function Market({ project: p }: { project: Project }) {
   }
 
   return (
-    <section id="market" className="card panel market">
+    <section
+      id="market"
+      className={guided && !advanced ? "market marketReport" : "card panel market"}
+    >
+      {(advanced || !guided) && (
       <div className="between">
         <div>
           <small>SIMULATION · HYPOTHETICAL AUDIENCE</small>
@@ -671,29 +683,42 @@ export default function Market({ project: p }: { project: Project }) {
           ))}
         </select>
       </div>
+      )}
       {error && (
         <p role="alert" className="caution">
           {error}
         </p>
       )}
       {live && run && (
-        <Theater
-          stage={d?.stage}
-          completed={d?.progress?.completed ?? Object.keys(d?.records ?? {}).length}
-          total={d?.steps ?? 1}
-          profiles={run.analysis.profiles}
-          company={d?.audience_sources?.at(-1)?.query}
-        />
+        <>
+          <Theater
+            stage={d?.stage}
+            completed={
+              d?.progress?.completed ?? Object.keys(d?.records ?? {}).length
+            }
+            total={d?.steps ?? 1}
+            profiles={run.analysis.profiles}
+            company={d?.audience_sources?.at(-1)?.query}
+          />
+          {guided && !advanced && (
+            <button className="secondary" onClick={() => control("cancel")}>
+              Cancel after current batch
+            </button>
+          )}
+        </>
       )}
       <fieldset disabled={busy}>
-        {!run && (
+        {!run && (advanced || !guided) && (
           <Concept
             project={p}
             submit={(body) => void open(path, body)}
             expanded={!snap}
           />
         )}
-        {!run && snap && (
+        {!run && guided && !advanced && (
+          <p className="hint">Preparing the matched simulation…</p>
+        )}
+        {!run && snap && (advanced || !guided) && (
           <div
             onChange={() => {
               nonce.current = "";
@@ -921,7 +946,7 @@ export default function Market({ project: p }: { project: Project }) {
             </div>
           </div>
         )}
-        {!run && !snap && (
+        {!run && !snap && (advanced || !guided) && (
           <p>
             For financial constraints or competitor price scenarios, save a
             priced comparison.
@@ -929,6 +954,9 @@ export default function Market({ project: p }: { project: Project }) {
         )}
         {run && d && current && (
           <div key={run.id}>
+            {(advanced ||
+              (!live && !["complete", "partial"].includes(run.state))) && (
+            <>
             <div className="marketGroup">
               <div className="between">
                 <b>
@@ -1206,8 +1234,19 @@ export default function Market({ project: p }: { project: Project }) {
                 </button>
               )}
             </div>
+            </>
+            )}
             {run.state === "ready" && p.revision !== d.design.revision && (
               <p>Project changed. Create a new preview.</p>
+            )}
+            {run.state === "ready" && guided && !advanced && (
+              <button
+                className="primary"
+                disabled={p.revision !== d.design.revision}
+                onClick={() => control("approve")}
+              >
+                <Play /> Approve and run
+              </button>
             )}
             {run.state !== "ready" && (
               <>
@@ -1230,15 +1269,18 @@ export default function Market({ project: p }: { project: Project }) {
                       run={run}
                       path={path}
                       history={history}
+                      compact={!advanced}
                     />
                   </Dashboard>
                 )}
+                {advanced && (
                 <details className="researchBox">
                   <summary>Matched trial tables and recorded responses</summary>
                 <Results a={run.analysis} s={current} />
                 <Responses run={run} />
                 </details>
-                {run && (
+                )}
+                {run && advanced && (
                   <details id="validation" className="researchBox">
                     <summary>Validation, stress tests and market lab</summary>
                     {run.state !== "complete" && (

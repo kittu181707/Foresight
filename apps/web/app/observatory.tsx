@@ -66,6 +66,7 @@ type Props = {
   run: Run;
   path: string;
   history: Pick<Run, "id" | "created" | "state" | "behavior" | "competitor">[];
+  compact?: boolean;
 };
 type Data = Props & { arm: number; rows: Metric[] };
 const Context = createContext<Data | null>(null);
@@ -778,7 +779,11 @@ export default function Observatory(props: Props) {
     message("");
     try {
       record(
-        await request<Advice>(path + "/" + run.id + "/playbook", "POST", {}),
+        await request<Advice>(
+          path + "/" + run.id + "/playbook" + (advice ? "?refresh=true" : ""),
+          "POST",
+          {},
+        ),
       );
     } catch (e) {
       message((e as Error).message);
@@ -855,25 +860,13 @@ export default function Observatory(props: Props) {
         <b>Stopping rule</b> · {advice.stop_rule}
       </p>
       {advice.recommendation === "Pivot" && advice.revision_terms && (
-        <section>
+        <section className="fd-pivot">
           <h4>Revised proposal</h4>
           <blockquote>{advice.revision_terms}</blockquote>
           <p>
-            Keep this audience, the baseline and every other offer fixed.
-            Re-evaluate{" "}
-            {
-              run.data.snapshot.rows[
-                advice.revision_arm || run.analysis.winner || 1
-              ].name
-            }{" "}
-            only.{" "}
-            {run.data.snapshot.version > 0 && "Price and cost remain fixed."}
-          </p>
-          <p className="hint">
-            {run.analysis.profiles * run.data.design.repeats} new decisions plus
-            embeddings, diagnosis and a new playbook. The provider receives
-            profiles, revised terms, reactions and research. A saved revision
-            reopens without new calls.
+            Same audience and baseline. Only the proposed offer is
+            re-simulated.
+            {run.data.snapshot.version > 0 && " Price and cost stay fixed."}
           </p>
           <button
             className="primary"
@@ -936,11 +929,12 @@ export default function Observatory(props: Props) {
       active = false;
     };
   }, [path, run.id]);
-  if (error) return <p role="alert">{error}</p>;
-  if (!rows.length) return <p>Calculating matched indicators…</p>;
+  if (!props.compact && error) return <p role="alert">{error}</p>;
+  if (!props.compact && !rows.length)
+    return <p>Calculating matched indicators…</p>;
   const checks = diagnostics(run);
   const data = { ...props, rows, arm },
-    metric = rows[arm];
+    metric = rows[arm] ?? rows[0];
   const program = [
     "root = Report([" + layout.map((_, i) => "p" + i).join(", ") + "])",
     ...layout.map((name, i) => "p" + i + " = " + name + '("run")'),
@@ -961,7 +955,14 @@ export default function Observatory(props: Props) {
             {warning && <p role="alert">{warning}</p>}
           </div>
         ))}
+      {run.state === "complete" && brief && (
+        <button className="secondary" disabled={pending} onClick={advise}>
+          {pending ? "Refreshing playbook…" : "Refresh playbook"}
+        </button>
+      )}
 
+      {props.compact ? null : (
+        <>
       {run.state === "complete" && run.data.snapshot.version > 0 && (
         <PriceExperiments {...props} />
       )}
@@ -1240,6 +1241,8 @@ export default function Observatory(props: Props) {
           independent evidence.
         </p>
       </div>
+        </>
+      )}
     </section>
   );
 }

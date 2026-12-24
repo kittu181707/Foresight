@@ -147,9 +147,7 @@ def normalize_weights(rows):
             weight = min(weight, remain - leftover)
         remain -= weight
         scaled.append({**row, "weight": weight})
-    if sum(row["weight"] for row in scaled) != 100 or any(
-        row["weight"] < 1 for row in scaled
-    ):
+    if sum(row["weight"] for row in scaled) != 100 or any(row["weight"] < 1 for row in scaled):
         return []
     return scaled
 
@@ -433,6 +431,19 @@ def discover(q):
             gaps.extend(errors)
             for row in extra:
                 items.append(dict(row, id=len(items) + 1))
+    if q.company:
+        query_name = settings["query"]
+        kept = [
+            item
+            for item in items
+            if item.get("kind") != "News headline"
+            or mentions(query_name, item.get("excerpt", ""), item.get("excerpt", ""))
+        ]
+        items = [dict(row, id=index + 1) for index, row in enumerate(kept)]
+        if not any(item.get("kind") == "News headline" for item in items):
+            gaps.append("No company news headlines were captured.")
+        if not q.url:
+            gaps.append("No official page was supplied.")
     if not items:
         raise HTTPException(
             422, "No readable evidence. Check the query or add a public page. " + " ".join(gaps)
