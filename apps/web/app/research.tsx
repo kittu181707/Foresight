@@ -43,7 +43,7 @@ export type Research = {
     sector: string;
     source: number;
     quote: string;
-    purchase_cycle: string;
+    purchase_cycle: string | null;
     decision_factors: string;
     barriers: string;
   } | null;
@@ -289,7 +289,7 @@ export function Findings({ data }: { data: Research }) {
             {data.industry.sector} · [{data.industry.source}]
           </strong>
           <p>{data.industry.quote}</p>
-          <p>Industry hypotheses · {data.industry.purchase_cycle}</p>
+          <p>Industry hypotheses · {data.industry.purchase_cycle?.trim() || "unknown"}</p>
           <p>{data.industry.decision_factors}</p>
           <p>Barriers · {data.industry.barriers}</p>
         </article>

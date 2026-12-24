@@ -62,9 +62,18 @@ class Industry(Strict):
     sector: market.Text
     source: int
     quote: market.Text
-    purchase_cycle: market.Text
+    purchase_cycle: market.Text | None = None
     decision_factors: market.Text
     barriers: market.Text
+
+    @field_validator("purchase_cycle", mode="before")
+    @classmethod
+    def unknown_cycle(cls, value):
+        if value is None:
+            return None
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
 
 CLAIM_LIMIT = 32

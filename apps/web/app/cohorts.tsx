@@ -29,6 +29,7 @@ export function initialAudience(p: Project): Audience {
           sector.decision_factors,
           sector.barriers,
         ]
+          .filter((part) => part?.trim())
           .join(" · ")
           .slice(0, 400)
       : null,
