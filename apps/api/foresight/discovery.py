@@ -108,10 +108,15 @@ def identity(query):
     )
 
 
+def sec_configured():
+    contact = os.getenv("FORESIGHT_SEC_CONTACT", "").strip()
+    return bool(contact.isascii() and re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", contact))
+
+
 def filings(ticker, query=""):
     """Exact US ticker lookup. Retain reported period and filing accession."""
     contact = os.getenv("FORESIGHT_SEC_CONTACT", "").strip()
-    if "@" not in contact:
+    if not sec_configured():
         raise ValueError
     headers = {"User-Agent": "Foresight research " + contact}
     tickers = json.loads(signals.fetch("https://www.sec.gov/files/company_tickers.json", headers))
@@ -135,10 +140,6 @@ def filings(ticker, query=""):
         "NetIncomeLoss",
         "OperatingIncomeLoss",
     ):
-        if concept in ("Revenues", "SalesRevenueNet") and any(
-            r["measure"] == "revenue" for r in results
-        ):
-            continue
         url = f"https://data.sec.gov/api/xbrl/companyconcept/CIK{cik}/us-gaap/{concept}.json"
         try:
             facts = json.loads(signals.fetch(url, headers))
@@ -165,6 +166,16 @@ def filings(ticker, query=""):
             selected = [row]
             if prior:
                 selected.append(max(prior, key=lambda r: (r["end"], r["filed"])))
+            # A discontinued revenue concept can have older years than its replacement.
+            # Keep a single concept for a comparable current/prior pair.
+            if concept not in ("OperatingIncomeLoss", "NetIncomeLoss"):
+                previous = [x for x in results if x["measure"] == "revenue"]
+                if previous and (previous[0]["period"], len(previous)) >= (
+                    row["end"],
+                    len(selected),
+                ):
+                    continue
+                results = [x for x in results if x["measure"] != "revenue"]
             for row in selected:
                 text = f"{company['title']} ({ticker}) · {concept} · USD {row['val']:,} · {row['start']} to {row['end']} · 10-K {row['accn']}"
                 results.append(
@@ -238,7 +249,7 @@ def discover(q):
                 gaps.append("Web grounding returned no new citations.")
         except (OSError, KeyError, IndexError, TypeError, ValueError, AttributeError):
             gaps.append("Web grounding unavailable. Check OpenRouter key, model and credits.")
-    if q.ticker or (q.company and os.getenv("FORESIGHT_SEC_CONTACT")):
+    if (q.ticker or q.company) and sec_configured():
         try:
             statements = filings(q.ticker, q.query)
             for statement in statements:
@@ -249,8 +260,8 @@ def discover(q):
                 )
         except (KeyError, ValueError, OSError, TypeError, TransportError):
             gaps.append("SEC lookup unavailable. Check ticker and server contact configuration.")
-    elif q.company:
-        gaps.append("Automatic US filings require FORESIGHT_SEC_CONTACT on the API server.")
+    elif q.company or q.ticker:
+        gaps.append("US filings require a valid FORESIGHT_SEC_CONTACT email on the API server.")
     if q.demographics and q.country:
         codes = (
             "SP.POP.0014.TO.ZS",

@@ -1,5 +1,6 @@
 import {
   AudienceForm,
+  audienceIssue,
   initialAudience,
   AudienceSummary,
   type Audience,
@@ -390,6 +391,7 @@ export default function Market({ project: p }: { project: Project }) {
   const total = groups.reduce((n, g) => n + Number(g.weight), 0);
   const valid =
     snap &&
+    !audienceIssue(audience, groups) &&
     text.trim() &&
     repeat &&
     constraint &&

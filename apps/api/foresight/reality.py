@@ -43,6 +43,7 @@ class Window(Strict):
     connector: Literal["csv", "ga4", "posthog"] = "csv"
     start: date
     end: date
+    matched_population: bool = Field(default=False, strict=True)
     outcome: Literal["purchases", "signups", "adoption", "retention", "referral", "reactivation"]
 
 
@@ -50,6 +51,7 @@ class Import(Strict):
     source: Text
     start: date
     end: date
+    matched_population: bool = Field(default=False, strict=True)
     outcome: Literal["purchases", "signups", "adoption", "retention", "referral", "reactivation"]
     csv_text: str = Field(min_length=1, max_length=32768)
 
@@ -115,6 +117,42 @@ def status(row):
     if sum("answer" in v for v in data["people"].values()) >= data["protocol"]["target"]:
         return "complete"
     return "open"
+
+
+def observed_report(observation, frozen):
+    """Compare a single observed window with immutable intent estimates."""
+    offers = frozen["offers"]
+    behavior = frozen["design"].get("behavior", "purchase")
+    event = "purchases" if behavior == "purchase" else behavior
+    counts = [
+        {**c, "interval": interval(c["events"], c["exposures"]), "gap": None}
+        for c in observation["counts"]
+    ]
+    result = {**observation, "counts": counts, "comparison": None}
+    if observation["outcome"] != event:
+        result["note"] = f"Different outcome. The frozen study measured {behavior} intent."
+    elif not observation.get("matched_population"):
+        result["note"] = "Matching audience and offer terms were not confirmed for this import."
+    elif any(not c["exposures"] for c in counts):
+        result["note"] = "Comparison requires at least one eligible exposure for every offer."
+    else:
+        predicted = [o["prediction"] for o in offers]
+        observed = [100 * c["events"] / c["exposures"] for c in counts]
+        errors = [p - r for p, r in zip(predicted, observed, strict=True)]
+        for c, error in zip(counts, errors, strict=True):
+            c["gap"] = round(error, 3)
+        result["comparison"] = {
+            "mae": round(mean(abs(x) for x in errors), 3),
+            "bias": round(mean(errors), 3),
+            "flat": round(mean(abs(predicted[0] - r) for r in observed), 3),
+            "lift_mae": round(mean(abs(x - errors[0]) for x in errors[1:]), 3),
+        }
+        result["note"] = (
+            "The observation window starts on or before the freeze date. Earlier outcomes may have influenced this retrospective comparison."
+            if observation["start"] <= frozen["created"][:10]
+            else "The observation window starts after the prediction was frozen."
+        )
+    return result
 
 
 def report(row):
@@ -204,7 +242,7 @@ def report(row):
         "warnings": warnings,
         "errors": errors,
         "verdict": notes,
-        "imports": d["imports"],
+        "imports": [observed_report(o, d["frozen"]) for o in d["imports"]],
     }
 
 
@@ -363,7 +401,12 @@ def install(app, engine, checks, runs, project, now, identifier):
             raise HTTPException(503, "Configure the server analytics URL and key first.")
         if body.end < body.start or body.end > datetime.now(UTC).date():
             raise HTTPException(422, "Choose a completed period.")
-        params = urlencode(dict(body.model_dump(mode="json", exclude={"connector"}), check_id=cid))
+        params = urlencode(
+            dict(
+                body.model_dump(mode="json", exclude={"connector", "matched_population"}),
+                check_id=cid,
+            )
+        )
         req = Remote(endpoint + "?" + params, headers={"Accept": "text/csv"})
         req.add_unredirected_header("Authorization", "Bearer " + key)
         try:
@@ -389,7 +432,10 @@ def install(app, engine, checks, runs, project, now, identifier):
             meta = body.model_dump(mode="json", exclude={"csv_text"})
             if len(d["imports"]) >= 30:
                 raise HTTPException(422, "This check already holds 30 observation sets.")
-            if any(all(x[k] == v for k, v in meta.items()) for x in d["imports"]):
+            if any(
+                all(x[k] == meta[k] for k in ("source", "start", "end", "outcome"))
+                for x in d["imports"]
+            ):
                 raise HTTPException(409, "This source, outcome and period are already recorded.")
             d["imports"].append({**meta, "created": now(), "counts": counts})
             save(conn, row, revision)

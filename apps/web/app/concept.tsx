@@ -1,4 +1,4 @@
-import { AudienceForm, initialAudience } from "./cohorts";
+import { audienceIssue, AudienceForm, initialAudience } from "./cohorts";
 import { useState, useRef } from "react";
 import type { Project } from "./model";
 import { ArrowRight } from "lucide-react";
@@ -48,7 +48,9 @@ export default function Concept({
           },
         ]
       : [];
+  const issue = audienceIssue(audience, groups, behavior);
   const valid =
+    !issue &&
     groups.length > 0 &&
     Number.isInteger(count) &&
     count >= groups.length &&
@@ -77,7 +79,7 @@ export default function Concept({
   return (
     <details
       open={expanded}
-      className="researchBox"
+      className="researchBox decisionSetup"
       onChange={() => {
         nonce.current = "";
       }}
@@ -105,11 +107,13 @@ export default function Concept({
             "referral",
             "reactivation",
           ].map((k) => (
-            <option key={k}>{k}</option>
+            <option key={k} value={k}>
+              {k[0].toUpperCase() + k.slice(1)}
+            </option>
           ))}
         </select>
       </label>
-      <label>
+      <label className="studyToggle">
         <input
           type="checkbox"
           checked={optimize}
@@ -124,16 +128,20 @@ export default function Concept({
             billing interval in any price. Leave unused dimensions empty. All
             combinations are tested against the baseline.
           </p>
-          {Object.entries(inputs).map(([key, v]) => (
-            <label key={key}>
-              {key}
-              <input
-                maxLength={400}
-                value={v}
-                onChange={(ev) => adjust({ ...inputs, [key]: ev.target.value })}
-              />
-            </label>
-          ))}
+          <div className="marketFields">
+            {Object.entries(inputs).map(([key, v]) => (
+              <label key={key}>
+                {key[0].toUpperCase() + key.slice(1)}
+                <input
+                  maxLength={400}
+                  value={v}
+                  onChange={(ev) =>
+                    adjust({ ...inputs, [key]: ev.target.value })
+                  }
+                />
+              </label>
+            ))}
+          </div>
         </>
       ) : (
         <label>
@@ -169,6 +177,7 @@ export default function Concept({
       )}
       <AudienceForm
         project={project}
+        behavior={behavior}
         groups={groups}
         value={audience}
         update={(v) => {
@@ -199,17 +208,32 @@ export default function Concept({
           </select>
         </label>
       </div>
-      <div className="between">
-        <span className="hint">
+      <div className="between studyReview">
+        <span role="status" className="hint">
           {valid
             ? arms +
               " offers · " +
               steps +
               " model steps · Review before approval"
-            : steps > 1000
-              ? steps +
-                " steps exceeds 1,000. Reduce profiles, trials or dimensions."
-              : "Complete the offer, change and audience."}
+            : issue ||
+              (!Number.isInteger(count) ||
+              count < Math.max(1, groups.length) ||
+              count > 100
+                ? "Choose " +
+                  Math.max(1, groups.length) +
+                  " to 100 whole profiles."
+                : steps > 1000
+                  ? steps +
+                    " steps exceed the 1,000-step limit. Reduce to " +
+                    Math.floor(1000 / (1 + arms * trials)) +
+                    " profiles or fewer."
+                  : optimize && arms === 1
+                    ? "Add at least one change."
+                    : !optimize &&
+                        proposal.trim() === offer.trim() &&
+                        !!offer.trim()
+                      ? "The change must differ from the baseline."
+                      : "Complete the offer, change and audience.")}
         </span>
         <button
           className="primary"

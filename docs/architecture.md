@@ -19,6 +19,11 @@ flowchart TD
     Lab --> Sources[Approved public data providers]
     API --> Checks[Frozen predictions and observed counts]
     Survey[Blind survey] --> Checks
+    Analytics[GA4, PostHog or aggregate CSV] --> Checks
+    Checks --> Gaps[Observed rates and conditional error analysis]
+    Market --> Quality[Repeatability and profile sensitivity]
+    Quality --> PDF[Browser PDF export]
+    Gaps --> PDF
 ```
 
 | Decision | Source of truth | How to challenge it |

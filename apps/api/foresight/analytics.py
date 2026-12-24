@@ -18,9 +18,35 @@ EVENTS = {
 }
 
 
+def configuration():
+    """Return only static environment variable names, never IDs or tokens."""
+    missing = {"GA4": [], "PostHog": []}
+    for service, fields in (
+        ("GA4", ("GA4_PROPERTY", "GA4_TOKEN")),
+        ("PostHog", ("POSTHOG_PROJECT", "POSTHOG_KEY")),
+    ):
+        for field in fields:
+            try:
+                setting(field, field.endswith(("_PROPERTY", "_PROJECT")))
+            except HTTPException:
+                missing[service].append("FORESIGHT_" + field)
+    if region() not in ("us", "eu"):
+        missing["PostHog"].append("FORESIGHT_POSTHOG_REGION")
+    return missing
+
+
+def region():
+    return os.getenv("FORESIGHT_POSTHOG_REGION", "us").strip().lower()
+
+
 def setting(name, numeric=False):
     value = os.getenv("FORESIGHT_" + name, "").strip()
-    if not value or (numeric and not re.fullmatch("[0-9]+", value)):
+    if (
+        not value
+        or not value.isascii()
+        or not value.isprintable()
+        or (numeric and not re.fullmatch("[1-9][0-9]*", value))
+    ):
         raise HTTPException(503, "Configure FORESIGHT_" + name + " on the API server.")
     return value
 
@@ -96,8 +122,10 @@ def ga4(cid, window):
 
 def posthog(cid, window):
     project = setting("POSTHOG_PROJECT", True)
-    region = os.getenv("FORESIGHT_POSTHOG_REGION", "us")
-    if region not in ("eu", "us") or not re.fullmatch("[0-9a-f]{32}", cid):
+    host = region()
+    if host not in ("eu", "us"):
+        raise HTTPException(503, "Set FORESIGHT_POSTHOG_REGION to us or eu on the API server.")
+    if not re.fullmatch("[0-9a-f]{32}", cid):
         raise ValueError
     goal = EVENTS[window.outcome]
     # Only the generated check ID, ISO dates and allowlisted event names enter HogQL.
@@ -108,16 +136,19 @@ def posthog(cid, window):
        FROM events WHERE properties.foresight_check='{cid}'
        AND event IN ('foresight_exposure','{goal}')
        AND toDate(timestamp) BETWEEN toDate('{window.start.isoformat()}') AND toDate('{window.end.isoformat()}')
-       GROUP BY person_id HAVING countIf(event='foresight_exposure')>0 AND uniqExact(toString(properties.foresight_variant))=1)
+       AND person_id IS NOT NULL
+       GROUP BY person_id HAVING countIf(event='foresight_exposure')>0
+       AND countIf(properties.foresight_variant IS NULL)=0
+       AND uniqExact(toString(properties.foresight_variant))=1)
        GROUP BY arm"""
     data = post(
-        f"https://{region}.posthog.com/api/projects/{project}/query/",
+        f"https://{host}.posthog.com/api/projects/{project}/query/",
         setting("POSTHOG_KEY"),
         {"query": {"kind": "HogQLQuery", "query": query}, "refresh": "force_blocking"},
     )
-    if data.get("hasMore") or data.get("error"):
+    if data.get("hasMore") or data.get("error") or data.get("is_partial"):
         raise ValueError
-    return "PostHog " + region + " project " + project, data["results"]
+    return "PostHog " + host + " project " + project, data["results"]
 
 
 def read(cid, window):

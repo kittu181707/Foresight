@@ -56,13 +56,47 @@ export type Check = {
     start: string;
     end: string;
     outcome: string;
-    counts: { events: number; exposures: number; rate: number | null }[];
+    note: string;
+    comparison: {
+      mae: number;
+      flat: number;
+      bias: number;
+      lift_mae: number;
+    } | null;
+    counts: {
+      events: number;
+      exposures: number;
+      rate: number | null;
+      gap: number | null;
+      interval: number[] | null;
+    }[];
   }[];
 };
 export const pct = (x: number | null) => (x === null ? "—" : x + "%");
 export const range = (x: number[] | null) => (x ? x.join("–") + "%" : "—");
 export const limitations =
   "Self-selection and nonresponse may bias results. A browser is a proxy for a participant. Wilson intervals describe sampling uncertainty only. Simulated interest and stated intent cannot establish conversion or profit.";
+export const observedLimits =
+  "Each period stands alone. Matching is self-reported. Wilson intervals assume independent exposures. The gap compares simulated intent with recorded actions and can reflect differences in timing, audience or tracking. It cannot establish causation or future accuracy.";
+export function observationNotes(o: Check["imports"][number]) {
+  const m = o.comparison;
+  return m
+    ? [
+        o.note,
+        "Mean absolute gap · " +
+          m.mae +
+          " pp across equally weighted offers vs " +
+          m.flat +
+          " pp if every offer used the baseline prediction.",
+        "Mean signed gap · " +
+          m.bias +
+          " pp. Positive values indicate overestimation.",
+        "Mean absolute error in change from baseline · " +
+          m.lift_mae +
+          " pp across alternatives.",
+      ]
+    : [o.note];
+}
 export function briefText(c: Check) {
   const f = c.frozen,
     p = c.protocol;
@@ -163,7 +197,8 @@ export function briefText(c: Check) {
         ]
       : []),
     "",
-    "OBSERVED BEHAVIOR · USER-SUPPLIED",
+    "OBSERVED BEHAVIOR · IMPORTED AGGREGATES",
+    ...(c.imports.length ? [observedLimits] : []),
     ...(c.imports.length
       ? c.imports.map((o) =>
           [
@@ -176,6 +211,7 @@ export function briefText(c: Check) {
               o.end +
               " · Imported " +
               o.created,
+            ...observationNotes(o),
             ...o.counts.map(
               (v, i) =>
                 c.arms[i].name +
@@ -184,7 +220,12 @@ export function briefText(c: Check) {
                 "/" +
                 v.exposures +
                 " · " +
-                pct(v.rate),
+                pct(v.rate) +
+                " · 95% interval " +
+                range(v.interval) +
+                (v.gap === null
+                  ? ""
+                  : " · Intent minus observed " + v.gap + " pp"),
             ),
           ].join("\n"),
         )

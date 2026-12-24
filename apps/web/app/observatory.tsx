@@ -1,4 +1,5 @@
 import { observedSummary } from "./cohorts";
+import { diagnostics } from "./diagnostics";
 import Executive from "./executive";
 import { printReport } from "./model";
 import { createContext, useContext, useState, useEffect } from "react";
@@ -670,6 +671,7 @@ export default function Observatory(props: Props) {
   }, [path, run.id]);
   if (error) return <p role="alert">{error}</p>;
   if (!rows.length) return <p>Calculating matched indicators…</p>;
+  const checks = diagnostics(run);
   const data = { ...props, rows, arm },
     metric = rows[arm];
   const program = [
@@ -683,7 +685,11 @@ export default function Observatory(props: Props) {
         <Executive
           id={run.id.slice(0, 12)}
           title={run.data.snapshot.objective}
-          summary={run.analysis.verdict}
+          summary={
+            (run.analysis.winner === null
+              ? ""
+              : rows[run.analysis.winner].offer + " · ") + run.analysis.verdict
+          }
           table={[
             ["Offer", "Intent", "Net shift", "Rival", "Coverage"],
             ...rows.map((r) => [
@@ -699,6 +705,17 @@ export default function Observatory(props: Props) {
               "Decision",
               [
                 run.data.design.public_offer,
+                [
+                  rows[0].offer,
+                  run.data.snapshot.inputs.currency,
+                  run.data.snapshot.inputs.baseline.price,
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+                "Constraint · " + run.data.design.constraint,
+                ...rows.map(
+                  (r, i) => r.offer + " · " + run.analysis.feasibility[i],
+                ),
                 ...run.data.snapshot.inputs.variants.map((v, i) =>
                   [
                     rows[i + 1].offer,
@@ -743,6 +760,7 @@ export default function Observatory(props: Props) {
                 "Intent uses assumed group weights. Net shift and rival choice use matched responses without weights. Simulated decisions require validation with real customers.",
               ],
             ],
+            ["Simulation quality", checks],
             [
               "Audience evidence",
               run.data.design.evidence
@@ -803,6 +821,14 @@ export default function Observatory(props: Props) {
           <Printer /> Print / PDF
         </button>
       </div>
+      <details className="explain">
+        <summary>
+          Simulation quality · Sensitivity, repeatability and costs
+        </summary>
+        {checks.map((v, i) => (
+          <p key={i}>{v}</p>
+        ))}
+      </details>
       <div className="reportHead">
         <label>
           Inspect offer

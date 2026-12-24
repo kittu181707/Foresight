@@ -6,6 +6,8 @@ import { request, date } from "./model";
 import {
   type Check,
   briefText,
+  observedLimits,
+  observationNotes,
   download,
   pct,
   range,
@@ -122,6 +124,7 @@ function Findings({ c }: { c: Check }) {
       {!c.imports.length && (
         <p className="hint">No observed outcomes imported.</p>
       )}
+      {!!c.imports.length && <p className="hint">{observedLimits}</p>}
       {c.imports.map((o, i) => (
         <div key={i} className="marketGroup">
           <b>
@@ -130,9 +133,37 @@ function Findings({ c }: { c: Check }) {
           <p>
             {o.start} – {o.end}
           </p>
-          {o.counts.map((x, j) => (
-            <p key={j}>
-              {c.arms[j].name} · {x.events} / {x.exposures} · {pct(x.rate)}
+          <div className="resultTable" tabIndex={0}>
+            <table>
+              <thead>
+                <tr>
+                  <th>Offer</th>
+                  {o.comparison && <th>Predicted intent</th>}
+                  <th>Events / exposed</th>
+                  <th>Observed</th>
+                  <th>95% interval</th>
+                  {o.comparison && <th>Intent minus observed</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {o.counts.map((x, j) => (
+                  <tr key={j}>
+                    <th>{c.arms[j].name}</th>
+                    {o.comparison && <td>{pct(c.arms[j].prediction)}</td>}
+                    <td>
+                      {x.events} / {x.exposures}
+                    </td>
+                    <td>{pct(x.rate)}</td>
+                    <td>{range(x.interval)}</td>
+                    {o.comparison && <td>{x.gap} pp</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {observationNotes(o).map((line, j) => (
+            <p key={j} className={j === 0 ? "hint" : undefined}>
+              {line}
             </p>
           ))}
         </div>
@@ -164,6 +195,10 @@ export default function Reality({
   const [end, to] = useState("");
   const [connector, connect] = useState("csv");
   const [outcome, metric] = useState("");
+  const [confirmed, confirmPopulation] = useState(false);
+  const studyEvent = c?.frozen.design.behavior ?? "purchase";
+  const sameEvent =
+    outcome === (studyEvent === "purchase" ? "purchases" : studyEvent);
   const [file, attach] = useState<File>();
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -194,6 +229,7 @@ export default function Reality({
     try {
       const value = await request<Check>(url, body ? "POST" : "GET", body);
       set(value);
+      confirmPopulation(false);
       list((old) =>
         [
           {
@@ -226,7 +262,16 @@ export default function Reality({
     }
     try {
       const csv_text = await file.text();
-      if (await action("imports", { source, start, end, outcome, csv_text })) {
+      if (
+        await action("imports", {
+          source,
+          start,
+          end,
+          outcome,
+          matched_population: confirmed && sameEvent,
+          csv_text,
+        })
+      ) {
         attach(undefined);
         if (input.current) input.current.value = "";
         tell("Observed counts saved.");
@@ -459,47 +504,52 @@ export default function Reality({
                 separately from survey answers.
               </p>
               <code>variant_id,exposures,events</code>
-              <div className="marketFields">
-                <label>
-                  Source
-                  <input
-                    maxLength={400}
-                    value={source}
-                    onChange={(e) => origin(e.target.value)}
-                  />
-                </label>
-                <label>
-                  Outcome
-                  <select
-                    value={outcome}
-                    onChange={(e) => metric(e.target.value)}
-                  >
-                    <option value="">Choose outcome</option>
-                    <option value="purchases">Purchases</option>
-                    <option value="signups">Signups</option>
-                    {["adoption", "retention", "referral", "reactivation"].map(
-                      (v) => (
+              <div onChange={() => confirmPopulation(false)}>
+                <div className="marketFields">
+                  <label>
+                    Source
+                    <input
+                      maxLength={400}
+                      value={source}
+                      onChange={(e) => origin(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Outcome
+                    <select
+                      value={outcome}
+                      onChange={(e) => metric(e.target.value)}
+                    >
+                      <option value="">Choose outcome</option>
+                      <option value="purchases">Purchases</option>
+                      <option value="signups">Signups</option>
+                      {[
+                        "adoption",
+                        "retention",
+                        "referral",
+                        "reactivation",
+                      ].map((v) => (
                         <option key={v}>{v}</option>
-                      ),
-                    )}
-                  </select>
-                </label>
-                <label>
-                  Period start
-                  <input
-                    type="date"
-                    value={start}
-                    onChange={(e) => from(e.target.value)}
-                  />
-                </label>
-                <label>
-                  Period end
-                  <input
-                    type="date"
-                    value={end}
-                    onChange={(e) => to(e.target.value)}
-                  />
-                </label>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Period start
+                    <input
+                      type="date"
+                      value={start}
+                      onChange={(e) => from(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Period end
+                    <input
+                      type="date"
+                      value={end}
+                      onChange={(e) => to(e.target.value)}
+                    />
+                  </label>
+                </div>
               </div>
               <p className="hint">
                 Analytics sync sends the check ID, dates and outcome to the
@@ -510,7 +560,10 @@ export default function Reality({
                 Analytics source
                 <select
                   value={connector}
-                  onChange={(e) => connect(e.target.value)}
+                  onChange={(e) => {
+                    connect(e.target.value);
+                    confirmPopulation(false);
+                  }}
                 >
                   <option value="csv">Custom CSV service</option>
                   <option value="ga4">Google Analytics 4</option>
@@ -534,6 +587,36 @@ export default function Reality({
                     : "PostHog counts single-arm participants and conversions after exposure."}
                 </p>
               )}
+              <label>
+                CSV · 32 KiB maximum
+                <input
+                  type="file"
+                  ref={input}
+                  accept=".csv,text/csv"
+                  onChange={(e) => {
+                    attach(e.target.files?.[0]);
+                    confirmPopulation(false);
+                  }}
+                />
+              </label>
+              {outcome &&
+                (sameEvent ? (
+                  <label className="attest">
+                    <input
+                      type="checkbox"
+                      checked={confirmed}
+                      onChange={(e) => confirmPopulation(e.target.checked)}
+                    />
+                    This dataset covers comparable customers and the same offer
+                    terms as the frozen study. Compare the observed rates with
+                    simulated intent.
+                  </label>
+                ) : (
+                  <p className="hint">
+                    This outcome differs from the {studyEvent} study. Only
+                    observed rates and intervals will appear.
+                  </p>
+                ))}
               <button
                 className="secondary"
                 disabled={!start || !end || !outcome}
@@ -544,6 +627,7 @@ export default function Reality({
                     )
                   )
                     void action("analytics", {
+                      matched_population: confirmed && sameEvent,
                       start,
                       end,
                       outcome,
@@ -553,15 +637,6 @@ export default function Reality({
               >
                 Sync from analytics
               </button>
-              <label>
-                CSV · 32 KiB maximum
-                <input
-                  type="file"
-                  ref={input}
-                  accept=".csv,text/csv"
-                  onChange={(e) => attach(e.target.files?.[0])}
-                />
-              </label>
               <button
                 className="secondary"
                 disabled={!source.trim() || !start || !end || !outcome || !file}
@@ -575,7 +650,7 @@ export default function Reality({
               title={c.frozen.snapshot.objective}
               summary={c.verdict}
               table={[
-                ["Offer", "Predicted", "Answered", "Observed", "Gap"],
+                ["Offer", "Predicted", "Answered", "Survey", "Gap"],
                 ...c.arms.map((a) => [
                   a.name,
                   pct(a.prediction),

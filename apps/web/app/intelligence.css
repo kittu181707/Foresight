@@ -254,3 +254,87 @@
     font-size: 17px;
   }
 }
+
+.decisionSetup .audienceSetup {
+  border: 0;
+  border-block: 1px solid var(--line);
+  border-radius: 0;
+  padding: 16px 0;
+}
+.audienceSetup h3 {
+  margin: 0 0 12px;
+}
+.researchBox .studyToggle {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  cursor: pointer;
+  margin: 18px 0 10px;
+}
+.studyToggle input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.studyBand {
+  min-width: 0;
+  margin: 18px 0;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: #f7f9fc;
+  border: 1px solid var(--line);
+}
+.studyBand legend {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  padding: 0 6px;
+}
+.studyBand .marketFields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  margin: 0;
+}
+.audienceSetup .marketFields,
+.decisionSetup .marketFields {
+  align-items: end;
+}
+.audienceSetup .marketFields label,
+.decisionSetup .marketFields label {
+  margin: 0;
+  min-width: 0;
+}
+.studyBand .removeBand {
+  display: block;
+  margin: 8px 0 0 auto;
+  font-size: 13px;
+  color: var(--muted);
+  padding: 8px 0;
+}
+.studyBand .removeBand:hover {
+  text-decoration: underline;
+}
+.studyPreview,
+.studyReview {
+  font-variant-numeric: tabular-nums;
+  padding: 14px 16px;
+  background: #f4f7fa;
+  border-radius: 8px;
+}
+.studyReview .hint {
+  flex: 1 1 220px;
+}
+.audienceSetup [role="status"]:not(:empty) {
+  margin-top: 12px;
+  font-size: 14px;
+}
+@media (max-width: 600px) {
+  .studyReview button {
+    width: 100%;
+    justify-content: center;
+  }
+  .studyBand {
+    padding: 10px;
+  }
+}

@@ -43,6 +43,7 @@ export default function Executive({
         content.push({
           table: {
             headerRows: 1,
+            keepWithHeaderRows: 1,
             widths: table[0].map((_, i) => (i === 0 ? "*" : 65)),
             body: table.map((row, i) =>
               row.map((text) => ({
@@ -66,7 +67,7 @@ export default function Executive({
           color: blue,
           fontSize: 12,
         });
-        for (const text of lines)
+        for (const text of lines.flatMap((line) => line.split("\n")))
           if (text)
             content.push({
               text,

@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import JSON, Column, Integer, MetaData, String, Table, create_engine, select, update
 
-from . import discovery, jobs, lab, reality, providers, market
+from . import analytics, discovery, jobs, lab, reality, providers, market
 from .comparison import Comparison, calculate
 from .imports import LABELS, MAX_FILE, MAX_TEXT, candidates, normalize, read_file, webpage
 
@@ -231,7 +231,21 @@ def create_app(database_url=None):
             )
         except ValueError:
             configured = False
+        missing = analytics.configuration()
+        missing["SEC"] = [] if discovery.sec_configured() else ["FORESIGHT_SEC_CONTACT"]
+        if kind == "openrouter":
+            missing["OpenRouter"] = [] if configured else ["OPENROUTER_API_KEY"]
+            for role in ("market", "analysis", "embed"):
+                if not providers.model(role):
+                    missing["OpenRouter"].append("FORESIGHT_" + role.upper() + "_MODEL")
+        if kind != "ollama":
+            configured = configured and all(
+                providers.model(role) for role in ("market", "analysis")
+            )
         return {
+            "missing": missing,
+            "requiresAccess": os.getenv("SECURE_COOKIES") == "1"
+            and not os.getenv("FORESIGHT_ACCESS_CODE"),
             "provider": kind,
             "configured": configured,
             "access": bool(os.getenv("FORESIGHT_ACCESS_CODE")),
