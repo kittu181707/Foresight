@@ -10,6 +10,7 @@ const guidance = {
 type Config = {
   missing?: Partial<Record<keyof typeof guidance, string[]>>;
   requiresAccess?: boolean;
+  privateDemo?: boolean;
   provider: string;
   market: string;
   analysis: string;
@@ -42,7 +43,9 @@ export default function Provider() {
   }, [revision]);
   return (
     <details className="provider">
-      <summary>AI settings</summary>
+      <summary>
+        {config?.privateDemo && !saved ? "Enter demo code" : "AI settings"}
+      </summary>
       <div
         className="card"
         style={{ maxHeight: "calc(100dvh - 90px)", overflowY: "auto" }}
@@ -83,6 +86,12 @@ export default function Provider() {
             )}
             {config.access && (
               <>
+                {config.privateDemo && (
+                  <p>
+                    Enter your invitation code to create or change a project.
+                    Keep this tab open while you work.
+                  </p>
+                )}
                 <label>
                   Server access code
                   <input

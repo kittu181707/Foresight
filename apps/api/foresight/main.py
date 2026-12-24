@@ -146,8 +146,17 @@ def create_app(database_url=None):
             )
             or "/objections/" in path
         )
-        if request.method == "POST" and chargeable and path.startswith("/api/projects/"):
+        hosted_write = (
+            os.getenv("FORESIGHT_PRIVATE_DEMO") == "1"
+            and request.method not in ("GET", "HEAD")
+            and (path == "/api/projects" or path.startswith("/api/projects/"))
+        )
+        if hosted_write or (
+            request.method == "POST" and chargeable and path.startswith("/api/projects/")
+        ):
             code = os.getenv("FORESIGHT_ACCESS_CODE", "")
+            if hosted_write and not code:
+                return JSONResponse({"detail": "Demo access is not configured."}, 503)
             if code and not secrets.compare_digest(
                 code.encode(), request.headers.get("x-foresight-access", "").encode()
             ):
@@ -247,6 +256,7 @@ def create_app(database_url=None):
             )
         return {
             "missing": missing,
+            "privateDemo": os.getenv("FORESIGHT_PRIVATE_DEMO") == "1",
             "requiresAccess": os.getenv("SECURE_COOKIES") == "1"
             and not os.getenv("FORESIGHT_ACCESS_CODE"),
             "provider": kind,
