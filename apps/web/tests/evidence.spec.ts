@@ -165,7 +165,7 @@ test("price comparison with two persistent versions", async ({
   await expect(
     page.getByRole("heading", { name: "Virtual market" }),
   ).toBeInViewport();
-  await expect(sections.getByText("Research", { exact: true })).toBeHidden();
+  await expect(sections.getByText("Research", { exact: true })).toBeVisible();
   await sections.getByRole("link", { name: "Compare", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Compare offers" }),

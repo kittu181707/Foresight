@@ -162,7 +162,13 @@ class Worker:
         with ThreadPoolExecutor(max_workers=width) as pool:
             # Two targeted repair waves for returned invalid profile data, never for
             # ambiguous dispatched requests. Each wave recalculates available calls.
-            phases = ((1, "profiles"), (2, "profiles"), (2, "profiles"), (3, "decisions"))
+            phases = (
+                (1, "profiles"),
+                (2, "profiles"),
+                (2, "profiles"),
+                (3, "decisions"),
+                (4, "decisions"),
+            )
             for phase, stage in phases:
                 if phase == 3 and not data.get("previous") and not data.get("diversity"):
                     try:
@@ -179,7 +185,21 @@ class Worker:
                         return
                     if not diversity.screen(data, checkpoint, record):
                         return
-                if phase == 2:
+                if phase == 4:
+                    # Retry only validated-invalid decisions. Ambiguous provider
+                    # failures stay paused so a dispatched call is never replayed.
+                    available = data["limit"] - data["attempts"]
+                    pending = iter(
+                        [
+                            (k,)
+                            for k, msg in data["errors"].items()
+                            if msg == "Invalid response or inference failure"
+                            and k.count(".") == 3
+                            and k not in data["records"]
+                            and data["tries"].get(k, 0) < 2
+                        ][: max(0, available)]
+                    )
+                elif phase == 2:
                     # A malformed batch can leave slots empty. Generate only those
                     # slots individually within the approved simulation ceiling.
                     count = sum(g["size"] for g in data["design"]["groups"])

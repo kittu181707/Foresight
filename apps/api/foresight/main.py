@@ -211,20 +211,22 @@ def create_app(database_url=None):
                 if not providers.model(role):
                     missing["OpenRouter"].append("FORESIGHT_" + role.upper() + "_MODEL")
         if kind == "compatible":
-            missing["Compatible"] = [] if configured else [
-                "FORESIGHT_CHAT_URL",
-                "FORESIGHT_CHAT_KEY",
-                "FORESIGHT_CHAT_MODEL",
-            ]
+            missing["Compatible"] = (
+                []
+                if configured
+                else [
+                    "FORESIGHT_CHAT_URL",
+                    "FORESIGHT_CHAT_KEY",
+                    "FORESIGHT_CHAT_MODEL",
+                ]
+            )
         if kind == "bedrock":
             missing["Bedrock"] = (
                 [] if configured else ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"]
             )
             if os.getenv("OPENROUTER_API_KEY", "").strip():
                 missing["OpenRouter"] = []
-        configured = configured and all(
-            providers.model(role) for role in ("market", "analysis")
-        )
+        configured = configured and all(providers.model(role) for role in ("market", "analysis"))
         return {
             "missing": missing,
             "provider": kind,
@@ -233,7 +235,7 @@ def create_app(database_url=None):
             "parallel": providers.parallelism(),
             "market": providers.model("market"),
             "analysis": providers.model("analysis"),
-            "embedding": providers.model("embed"),
+            "embedding": providers.model("embed") or "wording",
         }
 
     @app.post("/api/projects/{pid}/comparison-layout")

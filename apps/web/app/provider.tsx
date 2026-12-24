@@ -5,7 +5,7 @@ const guidance = {
   OpenRouter:
     "Server API key for cloud inference. Choose models for each task.",
   Compatible:
-    "OpenAI-compatible chat endpoint and key. Embeddings can use a separate URL.",
+    "OpenAI-compatible chat endpoint and key. Adaption uses this path. If no embedding model is set, reaction grouping uses wording overlap.",
   SEC: "Contact email sent with US company filing requests.",
   GA4: "Numeric property ID and current read-only OAuth token. Register the experiment dimensions before collecting events.",
   PostHog:
@@ -61,7 +61,7 @@ export default function Provider() {
               <br />
               Analysis · {config.analysis || "Unset"}
               <br />
-              Embeddings · {config.embedding || "Unset"}
+              Embeddings · {config.embedding || "wording"}
               <br />
               Concurrent calls · {config.parallel}
             </p>

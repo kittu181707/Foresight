@@ -516,7 +516,8 @@ def test_population_ceiling_and_remote_budget(prepared, monkeypatch):
     monkeypatch.setenv("FORESIGHT_EMBED_MODEL", "")
     design["groups"][0]["size"] = 99
     data = market.freeze(doc, market.Design(**design))
-    assert data["steps"] == data["limit"] == len(list(market.schedule(data))) == 500
+    assert data["steps"] == len(list(market.schedule(data))) == 500
+    assert data["limit"] == 540
     design["groups"][0]["size"] = 100
     with pytest.raises(ValueError, match="100 profiles"):
         market.freeze(doc, market.Design(**design))
@@ -611,6 +612,32 @@ def test_cloud_schema_keeps_maximum_and_one_attempt(prepared, monkeypatch):
     assert states[-1] == "complete"
     assert run["attempts"] == run["steps"] == len(run["records"])
     assert "offline-unit-test" not in str(run)
+
+
+def test_invalid_decision_is_repaired_once(prepared, monkeypatch):
+    from foresight import jobs, providers
+
+    _, _, design, doc = prepared
+    monkeypatch.setenv("FORESIGHT_PROVIDER", "openrouter")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "offline-unit-test")
+    monkeypatch.setenv("FORESIGHT_EMBED_MODEL", "")
+    monkeypatch.setattr(market, "model_info", lambda: providers.info("market", market.PROMPT))
+    run = market.freeze(doc, market.Design(**design))
+    failed = {"n": 0}
+
+    def answer(data, key):
+        if key == "0.0.0.0" and failed["n"] == 0:
+            failed["n"] += 1
+            raise ValueError("bad json")
+        return response(data, key)
+
+    monkeypatch.setattr(market, "infer", answer)
+    states = []
+    jobs.Worker(None, None).execute(run, lambda state: states.append(state) or True)
+    assert states[-1] == "complete"
+    assert "0.0.0.0" in run["records"]
+    assert run["tries"]["0.0.0.0"] == 2
+    assert run["attempts"] == run["steps"] + 1 <= run["limit"]
 
 
 def test_named_profile_batch_and_concept_citations(prepared, monkeypatch):
@@ -807,7 +834,9 @@ def test_retry_report_never_replays_simulation_or_duplicate_request(prepared, mo
     assert c.post(second).json() == failed
 
 
-def test_remote_incomplete_profile_repairs_twice_without_replaying_valid_work(prepared, monkeypatch):
+def test_remote_incomplete_profile_repairs_twice_without_replaying_valid_work(
+    prepared, monkeypatch
+):
     from foresight import jobs, providers
 
     _, _, design, doc = prepared

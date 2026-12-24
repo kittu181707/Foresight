@@ -103,7 +103,7 @@ function ProjectRail({ project }: { project: Project }) {
               if (drawer) drawer.open = true;
               if (id === "validation") {
                 const lab = document.getElementById(
-                  "validationLab",
+                  "validation",
                 ) as HTMLDetailsElement | null;
                 if (lab) lab.open = true;
               }
@@ -328,6 +328,11 @@ export default function Studio({
           )}
           <details className="evidenceDrawer" open={!locked}>
             <summary>Evidence and baseline</summary>
+            {locked && (
+              <h2 id="research" className="railTarget">
+                Company research
+              </h2>
+            )}
           <div className="columns">
             <section id="evidence" className="card panel">
               <div className="formTop">
@@ -425,11 +430,7 @@ export default function Studio({
               )}
               {source ? (
                 <div className="source">
-                  {source.research && (
-                    <h3 id="research" className="railTarget">
-                      Company research
-                    </h3>
-                  )}
+                  {source.research && <h3>Company research</h3>}
                   {source.research && <Findings data={source.research} />}
                   <div className="between">
                     <label className="sourceName">

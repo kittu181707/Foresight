@@ -237,7 +237,14 @@ def freeze(doc, design):
         "seed": seed,
         "calibration": assignment,
         "steps": tasks,
-        "limit": min(tasks + (2 + (count + 9) // 10 if embed else 0), cap) if remote else tasks * 2,
+        "limit": min(
+            tasks
+            + (2 + (count + 9) // 10 if embed else 0)
+            + ((tasks - count + 9) // 10 if remote else 0),
+            cap,
+        )
+        if remote
+        else tasks * 2,
         "batch_size": size,
         "profile_batches": batches if remote else count,
         "diversity_model": embed,

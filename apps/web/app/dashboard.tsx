@@ -772,12 +772,29 @@ function Risks({
   );
 }
 
-type Indicator = Record<string, number | string | null>;
+type SegmentRisk = {
+  group: number;
+  name: string;
+  buy: number;
+  nps: number | null;
+  flight: number;
+  risk: string;
+};
+type Indicator = Record<string, number | string | null> & {
+  segment_risk?: SegmentRisk[];
+};
 const scorecard = [
   ["weighted", "Weighted intent", "%"],
   ["recommendation", "Simulated NPS", ""],
   ["sentimentMean", "Mean sentiment", ""],
   ["polarization", "Sentiment spread", ""],
+  ["bimodal", "Bimodal sentiment", ""],
+  ["adopt", "Adopt", "%"],
+  ["increase", "Increase", "%"],
+  ["maintain", "Maintain", "%"],
+  ["decrease", "Decrease", "%"],
+  ["abandon", "Abandon", "%"],
+  ["segmentAtRisk", "High-risk segments", ""],
   ["churnRisk", "Existing customer risk", "%"],
   ["acquisition", "Prospective joins", "%"],
   ["winBack", "Former returns", "%"],
@@ -812,11 +829,18 @@ function Metrics({ base, run, arm }: { base: string; run: Run; arm: number }) {
   const current = rows[arm],
     reference = rows[0];
   const value = (row: Indicator, k: string, s: string) =>
-    typeof row[k] !== "number"
-      ? "—"
-      : k === "meanWtp"
-        ? money(row[k] as number, String(row.wtpCurrency ?? ""))
-        : format(row[k] as number, 3) + s;
+    k === "bimodal"
+      ? row[k] == null
+        ? "—"
+        : row[k]
+          ? "Yes"
+          : "No"
+      : typeof row[k] !== "number"
+        ? "—"
+        : k === "meanWtp"
+          ? money(row[k] as number, String(row.wtpCurrency ?? ""))
+          : format(row[k] as number, 3) + s;
+  const segments = current.segment_risk ?? [];
   return (
     <>
       <h3>Matched indicators · All trials</h3>
@@ -847,7 +871,23 @@ function Metrics({ base, run, arm }: { base: string; run: Run; arm: number }) {
         {run.data.snapshot.rows[arm].name} · {current.matched} matched responses
         · {current.coverage}% coverage. Net growth subtracts the at-risk share
         from growing engagement. Risk includes reduction and departure.
+        {typeof current.segmentRisk === "string" &&
+          " Segment risk · " + current.segmentRisk + "."}
       </p>
+      {segments.length > 0 && (
+        <div className="fd-segments">
+          <h3>Segment risk</h3>
+          {segments.map((segment) => (
+            <p key={segment.group}>
+              <b>
+                {segment.name} · {segment.risk}
+              </b>{" "}
+              Buy {format(segment.buy)}% · NPS {format(segment.nps)} · Flight{" "}
+              {format(segment.flight)}%
+            </p>
+          ))}
+        </div>
+      )}
     </>
   );
 }

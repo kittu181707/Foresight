@@ -1238,10 +1238,16 @@ export default function Market({ project: p }: { project: Project }) {
                 <Results a={run.analysis} s={current} />
                 <Responses run={run} />
                 </details>
-                {run.state === "complete" && (
-                  <details id="validationLab" className="researchBox">
+                {run && (
+                  <details id="validation" className="researchBox">
                     <summary>Validation, stress tests and market lab</summary>
-                    {current.version > 0 && (
+                    {run.state !== "complete" && (
+                      <p className="hint">
+                        Finish the market run to open validation, stress tests
+                        and the market lab.
+                      </p>
+                    )}
+                    {run.state === "complete" && current.version > 0 && (
                       <>
                         <Stress run={run} path={path} />
                         <Lab
@@ -1280,11 +1286,13 @@ export default function Market({ project: p }: { project: Project }) {
                         />
                       </>
                     )}
-                    <Reality
-                      key={run.id}
-                      path={path + "/" + run.id + "/checks"}
-                      arms={current.rows.length}
-                    />
+                    {run.state === "complete" && (
+                      <Reality
+                        key={run.id}
+                        path={path + "/" + run.id + "/checks"}
+                        arms={current.rows.length}
+                      />
+                    )}
                   </details>
                 )}
               </>

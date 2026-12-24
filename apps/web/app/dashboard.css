@@ -366,6 +366,12 @@ button.fd-person {
 .fd-title span {
   color: var(--muted);
 }
+.fd-segments {
+  margin-top: 16px;
+}
+.fd-segments p {
+  margin: 8px 0;
+}
 .fd-replay > div {
   display: grid;
   grid-template-columns: 1fr 1fr;

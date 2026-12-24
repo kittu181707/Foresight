@@ -161,6 +161,24 @@ def test_grounding_citations_keep_https_sources():
     assert citations[0]["url"] == "https://www.apple.com/"
 
 
+def test_compatible_inference_reports_wording_without_embeddings(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from foresight.main import create_app
+
+    monkeypatch.setenv("FORESIGHT_PROVIDER", "compatible")
+    monkeypatch.setenv("FORESIGHT_CHAT_URL", "https://example.test/v1/chat/completions")
+    monkeypatch.setenv("FORESIGHT_CHAT_KEY", "offline-test-placeholder")
+    monkeypatch.setenv("FORESIGHT_CHAT_MODEL", "demo")
+    monkeypatch.delenv("FORESIGHT_EMBED_MODEL", raising=False)
+    monkeypatch.delenv("FORESIGHT_EMBED_URL", raising=False)
+    with TestClient(create_app("sqlite://")) as client:
+        body = client.get("/api/inference").json()
+    assert body["provider"] == "compatible"
+    assert body["embedding"] == "wording"
+    assert body["configured"] is True
+
+
 def test_themes_fall_back_to_wording_without_embeddings(monkeypatch):
     monkeypatch.delenv("FORESIGHT_EMBED_MODEL", raising=False)
     monkeypatch.setenv("FORESIGHT_PROVIDER", "compatible")

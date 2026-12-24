@@ -282,7 +282,7 @@ export default function Reality({
   }
   const link = c?.token ? window.location.origin + "/respond#" + c.token : "";
   return (
-    <section id="validation" className="reality">
+    <section id="validationCheck" className="reality">
       <div className="between">
         <div>
           <small>INDEPENDENT EVIDENCE</small>
