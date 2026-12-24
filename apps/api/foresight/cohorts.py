@@ -1,9 +1,11 @@
 """Sample observed aggregate strata without inventing customer attributes."""
 
 from random import Random
-from statistics import mean, correlation
+from statistics import correlation, mean
 from typing import Annotated
+
 from pydantic import Field, StringConstraints, model_validator
+
 from .comparison import Strict
 
 MAX_GROUPS = 12

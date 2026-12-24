@@ -2,7 +2,9 @@
 
 import re
 import time
+
 import numpy as np
+
 from . import market, providers
 
 # Conservative similarity heuristics, not estimates of real audience diversity.
@@ -51,12 +53,13 @@ def duplicates(profiles, model=None, replacements=()):
 
 def batches(data, phase):
     if phase == 1:
+        size = data.get("batch_size", market.PROFILE_BATCH)
         for g, group in enumerate(data["design"]["groups"]):
             keys = [f"{g}.{i}" for i in range(group["size"])]
-            for i in range(0, len(keys), market.PROFILE_BATCH):
+            for i in range(0, len(keys), size):
                 chunk = tuple(
                     k
-                    for k in keys[i : i + market.PROFILE_BATCH]
+                    for k in keys[i : i + size]
                     if k not in data["records"] and not data["tries"].get(k)
                 )
                 if chunk:
@@ -80,7 +83,9 @@ def screen(data, checkpoint, record):
     if len(profiles) < 2:
         return True
     count = sum(g["size"] for g in data["design"]["groups"])
-    budget = data["limit"] - (data["steps"] - count)
+    prior = set(data.get("recovery", {}).get("preserved", []))
+    outstanding = data["steps"] - count - sum(k.count(".") == 3 for k in data["records"])
+    budget = data["limit"] - outstanding
     model = data.get("diversity_model")
 
     def reserve():
@@ -97,7 +102,7 @@ def screen(data, checkpoint, record):
             use = model
         start = time.monotonic()
         with providers.measure() as meter:
-            result = duplicates(profiles, use, replacements)
+            result = duplicates(profiles, use, set(profiles) - prior if prior else replacements)
         record(data, "diversity", meter, time.monotonic() - start)
         return result
 
@@ -107,11 +112,12 @@ def screen(data, checkpoint, record):
     if result is None:
         return False
     flagged, semantic = result
-    prior = data.get("screen_flags")
-    if prior:
-        flagged.update(prior["matches"])
-        semantic = prior["semantic"]
-    data["screen_flags"] = dict(matches=dict(flagged), semantic=semantic)
+    flagged = {k: v for k, v in flagged.items() if k not in prior}
+    saved = data.get("screen_flags")
+    if saved:
+        flagged.update(saved["matches"])
+        semantic = saved["semantic"]
+    data["screen_flags"] = {"matches": dict(flagged), "semantic": semantic}
     initial = len(flagged)
     # Only spend the headroom saved by generating small panels. Keep one
     # request in reserve for re-screening when embeddings were available.
@@ -141,6 +147,7 @@ def screen(data, checkpoint, record):
         if result is None:
             return False
         flagged, checked = result
+        flagged = {k: v for k, v in flagged.items() if k not in prior}
         if semantic and not checked:
             flagged.update(dict.fromkeys(replaced))
         semantic = checked
@@ -149,14 +156,14 @@ def screen(data, checkpoint, record):
         data["errors"][key] = "Profile excluded by diversity screening"
     for key in replaced - set(flagged):
         data["records"][key] = profiles[key]
-    data["diversity"] = dict(
-        evaluated=len(profiles),
-        flagged=initial,
-        excluded=len(flagged),
-        replaced=len(replaced - set(flagged)),
-        semantic=semantic,
-        model=model if semantic else None,
-    )
+    data["diversity"] = {
+        "evaluated": len(profiles),
+        "flagged": initial,
+        "excluded": len(flagged),
+        "replaced": len(replaced - set(flagged)),
+        "semantic": semantic,
+        "model": model if semantic else None,
+    }
     data.pop("stage", None)
     data.pop("screen_flags", None)
     return checkpoint("running")

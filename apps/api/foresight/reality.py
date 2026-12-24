@@ -1,9 +1,9 @@
 """Private frozen predictions and blind, consent-based validation."""
 
-import os
 import csv
 import io
 import math
+import os
 import secrets
 from datetime import UTC, date, datetime, timedelta
 from statistics import mean
@@ -362,8 +362,9 @@ def install(app, engine, checks, runs, project, now, identifier):
 
     @app.post(base + "/{cid}/analytics")
     def sync(request: Request, pid: str, rid: str, cid: str, revision: int, body: Window):
-        from urllib.parse import urlsplit, urlencode
-        from urllib.request import Request as Remote, build_opener, HTTPRedirectHandler
+        from urllib.parse import urlencode, urlsplit
+        from urllib.request import HTTPRedirectHandler, build_opener
+        from urllib.request import Request as Remote
 
         class FixedHost(HTTPRedirectHandler):
             def redirect_request(self, *args):

@@ -2,16 +2,16 @@
 
 import math
 import re
-
-from . import providers
-from typing import Literal
-from pydantic import Field
-from .comparison import Strict
 from collections import Counter
 from statistics import mean, pstdev
+from typing import Literal
+
 import numpy as np
 from fastapi import HTTPException, Request
-from . import baseline, market, cohorts
+from pydantic import Field
+
+from . import baseline, cohorts, market, providers
+from .comparison import Strict
 
 
 def indicators(run):
@@ -32,7 +32,7 @@ def indicators(run):
         counts["buy"] += counts["accept"]
         n = len(pairs)
 
-        def rate(k):
+        def rate(k, n=n):
             return round(100 * k / n, 2) if n else None
 
         gained = sum(
@@ -73,7 +73,7 @@ def indicators(run):
             r[a]["sentiment_score"] for _, _, r in pairs if r[a].get("sentiment_score") is not None
         ]
 
-        def behavior(relationship, actions):
+        def behavior(relationship, actions, a=a):
             pool = [
                 r[a].get("engagement", "unknown")
                 for pid, _, r in pairs
@@ -107,6 +107,11 @@ def indicators(run):
                 if len(ratings) == n
                 else None,
                 "ratingResponses": len(ratings),
+                "ratedSubsetNps": round(
+                    100 * sum((v >= 9) - (v <= 6) for v in ratings) / len(ratings), 2
+                )
+                if ratings and len(ratings) < n
+                else None,
                 "growth": rate(growth) if not actions["unknown"] else None,
                 "steady": rate(actions["maintain"]) if not actions["unknown"] else None,
                 "flight": rate(flight) if not actions["unknown"] else None,
@@ -283,7 +288,7 @@ def _kmeans(matrix, reasons):
         center = members[gram[np.ix_(members, members)].sum(axis=1).argmax()]
         counts = Counter(term for i in members for term in phrases[i])
 
-        def relevance(term):
+        def relevance(term, counts=counts):
             # Prefer repeated phrases that distinguish this cluster from the full population.
             return (
                 counts[term]
@@ -355,7 +360,7 @@ def themes(run, arm, *, all_choices=False):
         center = ids[int(np.argmax((local >= 0.78).sum(axis=1)))]
         members = [i for i in ids if i == center or similarities[center, i] >= 0.78]
         remaining.difference_update(members)
-        groups.append(dict(quote=reasons[center][1], keys=[reasons[i][0] for i in members]))
+        groups.append({"quote": reasons[center][1], "keys": [reasons[i][0] for i in members]})
     return {"model": name, "groups": groups}
 
 

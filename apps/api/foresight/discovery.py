@@ -1,19 +1,20 @@
 """Build a reviewable source, never write inferred facts directly to the baseline."""
 
 import json
-import time
-from . import baseline, demographics
-from concurrent.futures import ThreadPoolExecutor
-import re
-from urllib.parse import urlencode
 import os
-from datetime import datetime, UTC
-from http.client import HTTPException as TransportError
+import re
 import secrets
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
+from http.client import HTTPException as TransportError
 from typing import Literal
+from urllib.parse import urlencode
+
 from fastapi import HTTPException, Request
 from pydantic import Field
-from . import cohorts, signals, market, providers
+
+from . import baseline, cohorts, demographics, market, providers, signals
 from .comparison import Strict
 from .imports import candidates
 
@@ -99,7 +100,12 @@ def build_population(name, q, items, claims, industry):
                 {
                     "role": "user",
                     "content": json.dumps(
-                        dict(company=q.query, industry=industry, evidence=material, claims=claims)
+                        {
+                            "company": q.query,
+                            "industry": industry,
+                            "evidence": material,
+                            "claims": claims,
+                        }
                     ),
                 },
             ],
@@ -137,18 +143,18 @@ def company_name(name):
 
 def identity(query):
     params = urlencode(
-        dict(
-            action="query",
-            format="json",
-            formatversion=2,
-            titles=query,
-            redirects=1,
-            prop="extracts|info",
-            inprop="url",
-            explaintext=1,
-            exintro=1,
-            exchars=800,
-        )
+        {
+            "action": "query",
+            "format": "json",
+            "formatversion": 2,
+            "titles": query,
+            "redirects": 1,
+            "prop": "extracts|info",
+            "inprop": "url",
+            "explaintext": 1,
+            "exintro": 1,
+            "exchars": 800,
+        }
     )
     pages = json.loads(signals.fetch("https://en.wikipedia.org/w/api.php?" + params))["query"][
         "pages"
@@ -160,7 +166,7 @@ def identity(query):
     if not re.search(
         r"\b(company|corporation|manufacturer|business|enterprise|firm|platform|service|brand|retailer|software|company's|subsidiary|startup|bank|organization|organisation|provider|product|network|app|chain|store|marketplace|conglomerate|multinational|automaker)\b",
         text,
-        re.I,
+        re.IGNORECASE,
     ):
         raise ValueError("The overview may describe a different entity.")
     if (
@@ -169,14 +175,14 @@ def identity(query):
         or not page["fullurl"].startswith("https://en.wikipedia.org/")
     ):
         raise ValueError
-    return dict(
-        kind="Company overview · verify identity",
-        url=page["fullurl"],
-        excerpt=text[:850],
-        captured=datetime.now(UTC).isoformat(),
-        published=None,
-        prices=[],
-    )
+    return {
+        "kind": "Company overview · verify identity",
+        "url": page["fullurl"],
+        "excerpt": text[:850],
+        "captured": datetime.now(UTC).isoformat(),
+        "published": None,
+        "prices": [],
+    }
 
 
 def sec_configured():
@@ -208,15 +214,15 @@ def filings(ticker, query=""):
 
 
 def discover(q):
-    settings = dict(
-        query=q.query,
-        country=q.country,
-        urls=[q.url] if q.url else [],
-        news=q.news,
-        store=q.store,
-        brave=q.brave,
-        indicator="",
-    )
+    settings = {
+        "query": q.query,
+        "country": q.country,
+        "urls": [q.url] if q.url else [],
+        "news": q.news,
+        "store": q.store,
+        "brave": q.brave,
+        "indicator": "",
+    }
     with ThreadPoolExecutor(max_workers=3) as pool:
         overview = pool.submit(identity, q.query) if q.company else None
         metrics = pool.submit(signals.benchmark_sources, settings) if q.company and q.news else None
@@ -261,15 +267,15 @@ def discover(q):
                 text = " ".join((cite.get("content") or cite.get("title") or "").split())[:850]
                 if text:
                     items.append(
-                        dict(
-                            id=len(items) + 1,
-                            kind="Web citation",
-                            url=url,
-                            excerpt=text,
-                            captured=datetime.now(UTC).isoformat(),
-                            published=None,
-                            prices=[],
-                        )
+                        {
+                            "id": len(items) + 1,
+                            "kind": "Web citation",
+                            "url": url,
+                            "excerpt": text,
+                            "captured": datetime.now(UTC).isoformat(),
+                            "published": None,
+                            "prices": [],
+                        }
                     )
             if len(items) == before:
                 gaps.append("Web grounding returned no new citations.")
@@ -416,7 +422,7 @@ def install(app, engine, project, store, now):
             result = discover(body)
         result["execution"] = dict(meter, seconds=round(time.monotonic() - began, 3))
         parts = [
-            dict(location=f"{x['id']} · {x['kind']}", text=x["excerpt"]) for x in result["items"]
+            {"location": f"{x['id']} · {x['kind']}", "text": x["excerpt"]} for x in result["items"]
         ]
         suggestions = candidates(parts)
         for claim in result["claims"]:
@@ -430,15 +436,15 @@ def install(app, engine, project, store, now):
                     {"field": key, "value": claim["quote"], "part": claim["source"] - 1}
                 )
         doc["sources"].append(
-            dict(
-                id=secrets.token_hex(16),
-                kind="research",
-                name=body.query,
-                created=now(),
-                parts=parts,
-                suggestions=suggestions,
-                research=result,
-            )
+            {
+                "id": secrets.token_hex(16),
+                "kind": "research",
+                "name": body.query,
+                "created": now(),
+                "parts": parts,
+                "suggestions": suggestions,
+                "research": result,
+            }
         )
         # Only literal, cited excerpts can prefill empty DRAFT fields.
         for claim in result["claims"]:
@@ -446,9 +452,11 @@ def install(app, engine, project, store, now):
                 claim["topic"]
             )
             if key and key not in doc["facts"]:
-                doc["facts"][key] = dict(
-                    value=claim["quote"], part=claim["source"] - 1, source=doc["sources"][-1]["id"]
-                )
+                doc["facts"][key] = {
+                    "value": claim["quote"],
+                    "part": claim["source"] - 1,
+                    "source": doc["sources"][-1]["id"],
+                }
         doc["confirmed"] = None
         with engine.begin() as c:
             return store(c, owner, doc, body.revision)

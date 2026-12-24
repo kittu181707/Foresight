@@ -3,9 +3,11 @@
 import json
 import os
 import re
-from urllib.request import Request, build_opener
 from http.client import HTTPException as TransportError
+from urllib.request import Request, build_opener
+
 from fastapi import HTTPException
+
 from .providers import FixedHost
 
 EVENTS = {

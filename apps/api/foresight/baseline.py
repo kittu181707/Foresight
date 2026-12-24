@@ -1,7 +1,7 @@
 """Freeze dated, explicitly attributed survey and behavior measurements."""
 
-from datetime import UTC, datetime
 import re
+from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
 # Require score syntax rather than treating arbitrary numbers near NPS as scores.
@@ -11,13 +11,13 @@ _SCORE = re.compile(
     r"(?:is|was|of|stood at|stands at|reached|equals)?\s*[:=]?\s*"
     r"(?P<value>[+−-]?\d{1,3}(?:\.\d+)?)"
     r"(?![\w]|[.,]\d|\s*(?:%|percent|points?\b|/|[-–—]|to\s+[+−-]?\d))",
-    re.I,
+    re.IGNORECASE,
 )
 _UNCERTAIN = re.compile(
     r"\b(?:estimate\w*|projected|target\w*|would|could|may|might|will|if|hypothetical|predict\w*|"
     r"forecast\w*|simulat\w*|expect\w*|goal|employee|industry average|benchmark|sample|"
     r"example|not|increase\w*|declin\w*|change\w*|drop\w*|improv\w*|fell|rose)\b",
-    re.I,
+    re.IGNORECASE,
 )
 
 
@@ -27,7 +27,7 @@ _BEHAVIOR = re.compile(
     r"\s*(?:is|was|of|stood at|stands at|reached|equals)?\s*[:=]?\s*"
     r"(?P<value>\d{1,3}(?:\.\d+)?)\s*(?:%|percent\b)"
     r"(?!\s*(?:[-–—]|to\b|increase|decrease|improvement|lower|higher|of\b))",
-    re.I,
+    re.IGNORECASE,
 )
 
 
@@ -42,7 +42,7 @@ _MONETARY = re.compile(
     r"\s*(?P<value>(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)"
     r"(?:\s*(?P<scale>thousand|million|billion|trillion|bn|[kmb]))?"
     r"(?![\w]|[.,]\d|\s*(?:%|percent|/|[-–—]|to\b|increase|decrease|higher|lower))",
-    re.I,
+    re.IGNORECASE,
 )
 _CURRENCY = {"US$": "USD", "€": "EUR", "£": "GBP", "C$": "CAD", "A$": "AUD", "₹": "INR"}
 _SCALE = {
@@ -65,7 +65,7 @@ def _match(text, company, pattern=_SCORE):
         r"(?:(?:reported|reports|has|had|recorded|achieved|earned|posted)\s+)?"
         r"(?:an?\s+|the\s+|its\s+)?(?:(?:FY\s*)?(?:19|20)\d{2}\s+)?"
         r"(?:(?:customer|subscriber|annual|yearly|monthly|quarterly|average|paid)\s+){0,3}$",
-        re.I,
+        re.IGNORECASE,
     )
     for raw in re.split(r"[\r\n|]+|(?<=[.!?;])\s+", text):
         line = " ".join(raw.split())
@@ -77,7 +77,9 @@ def _match(text, company, pattern=_SCORE):
         value = float(hits[0]["value"].replace("−", "-").replace(",", ""))
         before, after = hits[0].span("value")
         years = set(
-            re.findall(r"\b(?:FY\s*)?((?:19|20)\d{2})\b", line[:before] + " " + line[after:], re.I)
+            re.findall(
+                r"\b(?:FY\s*)?((?:19|20)\d{2})\b", line[:before] + " " + line[after:], re.IGNORECASE
+            )
         )
         if (pattern is not _MONETARY and abs(value) > 100) or len(years) > 1:
             continue
@@ -90,22 +92,26 @@ def _match(text, company, pattern=_SCORE):
             hit = hits[0]
             scale = (hit["scale"] or "").lower()
             if not scale and re.match(
-                r"\s*(?:thousand|million|billion|trillion|lakh|crore|bn)\b", line[hit.end() :], re.I
+                r"\s*(?:thousand|million|billion|trillion|lakh|crore|bn)\b",
+                line[hit.end() :],
+                re.IGNORECASE,
             ):
                 continue
             amount = value * _SCALE.get(scale, 1)
             if not 0 <= amount <= 1e16:
                 continue
             symbol = hit["currency"].upper()
-            cadence = re.search(r"\b(monthly|quarterly|annual|yearly)\b", line[: hit.end()], re.I)
-            yield dict(
-                metric=hit["metric"],
-                value=amount,
-                currency=_CURRENCY.get(symbol, symbol),
-                period=period,
-                cadence=cadence[0].lower() if cadence else None,
-                quote=line,
+            cadence = re.search(
+                r"\b(monthly|quarterly|annual|yearly)\b", line[: hit.end()], re.IGNORECASE
             )
+            yield {
+                "metric": hit["metric"],
+                "value": amount,
+                "currency": _CURRENCY.get(symbol, symbol),
+                "period": period,
+                "cadence": cadence[0].lower() if cadence else None,
+                "quote": line,
+            }
         elif pattern is _BEHAVIOR:
             if period:
                 yield hits[0]["metric"].lower(), value, line, period
@@ -170,14 +176,14 @@ def extract(doc):
                         continue
                     behavioral_seen.add(identity)
                     result["behavior"].append(
-                        dict(
-                            metric=metric,
-                            value=value,
-                            period=period,
-                            quote=line,
-                            source=label,
-                            url=url,
-                        )
+                        {
+                            "metric": metric,
+                            "value": value,
+                            "period": period,
+                            "quote": line,
+                            "source": label,
+                            "url": url,
+                        }
                     )
                     if len(result["behavior"]) >= 30:
                         break
@@ -192,7 +198,7 @@ def extract(doc):
                     )
                     return result
                 result["candidates"].append(
-                    dict(nps=nps, quote=line, source=label, url=url, period=period)
+                    {"nps": nps, "quote": line, "source": label, "url": url, "period": period}
                 )
     candidates = result["candidates"]
     if not candidates:

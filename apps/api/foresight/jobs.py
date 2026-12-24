@@ -2,8 +2,10 @@
 
 import hashlib
 import logging
-import time
 import threading
+import time
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from itertools import islice
 from queue import Queue
 from typing import Literal
 
@@ -11,9 +13,7 @@ from fastapi import HTTPException, Request
 from sqlalchemy import JSON, Column, Integer, String, Table, select, update
 from sqlalchemy.exc import IntegrityError
 
-from . import insights, market, providers, advisor, diversity
-from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
-from itertools import islice
+from . import advisor, diversity, insights, market, providers
 
 
 def job_table(metadata, name="market_runs"):
@@ -41,7 +41,7 @@ def infer_metered(data, keys, usage):
 
 def record(data, stage, meter, elapsed):
     stats = data.setdefault("execution", {}).setdefault(
-        stage, dict(seconds=0.0, calls=0, cost_count=0, cost_usd=0.0)
+        stage, {"seconds": 0.0, "calls": 0, "cost_count": 0, "cost_usd": 0.0}
     )
     stats["seconds"] = round(stats["seconds"] + elapsed, 3)
     for field in ("calls", "cost_count", "cost_usd"):
@@ -110,24 +110,25 @@ class Worker:
             nonlocal rev
             if self.stop.is_set():
                 return False
-            data["progress"] = {
-                "completed": len(data["records"]),
-                "failed": len(data["errors"]),
-                **{
-                    k: data.get(k)
-                    for k in (
-                        "attempts",
-                        "stage",
-                        "execution",
-                        "cost_count",
-                        "cost_usd",
-                        "inference_seconds",
-                        "diversity",
-                        "notice",
-                    )
-                    if k in data
-                },
-            }
+            if "records" in data:
+                data["progress"] = {
+                    "completed": len(data["records"]),
+                    "failed": len(data["errors"]),
+                    **{
+                        k: data.get(k)
+                        for k in (
+                            "attempts",
+                            "stage",
+                            "execution",
+                            "cost_count",
+                            "cost_usd",
+                            "inference_seconds",
+                            "diversity",
+                            "notice",
+                        )
+                        if k in data
+                    },
+                }
             with self.engine.begin() as conn:
                 saved = conn.execute(
                     update(t)
@@ -138,9 +139,12 @@ class Worker:
             return bool(saved.rowcount)
 
         def progress(state):
-            if state == "complete" and data["design"].get("automate"):
-                if not finish(data, checkpoint):
-                    return False
+            if (
+                state == "complete"
+                and data.get("design", {}).get("automate")
+                and not finish(data, checkpoint)
+            ):
+                return False
             return checkpoint(state)
 
         self.execute(data, progress)
@@ -150,7 +154,7 @@ class Worker:
         # for the slowest response before submitting any more requests.
         width = providers.parallelism()
         with ThreadPoolExecutor(max_workers=width) as pool:
-            for phase, stage in ((1, "profiles"), (3, "decisions")):
+            for phase, stage in ((1, "profiles"), (2, "profiles"), (3, "decisions")):
                 if phase == 3 and not data.get("previous") and not data.get("diversity"):
                     try:
                         if market.model_info() != data["model"] or (
@@ -166,7 +170,27 @@ class Worker:
                         return
                     if not diversity.screen(data, checkpoint, record):
                         return
-                pending = diversity.batches(data, phase)
+                if phase == 2:
+                    # A malformed batch can leave slots empty. Generate only those
+                    # slots individually within the approved simulation ceiling.
+                    count = sum(g["size"] for g in data["design"]["groups"])
+                    available = (
+                        data["limit"]
+                        - data["attempts"]
+                        - (data["steps"] - count - sum(k.count(".") == 3 for k in data["records"]))
+                        - int(bool(data.get("diversity_model")))
+                    )
+                    pending = iter(
+                        [
+                            (k,)
+                            for k, msg in data["errors"].items()
+                            if msg == "Invalid profile slot"
+                            and k not in data["records"]
+                            and data["tries"].get(k) == 1
+                        ][: max(0, available)]
+                    )
+                else:
+                    pending = diversity.batches(data, phase)
                 active = {}
                 failure = None
                 exhausted = False
@@ -186,7 +210,7 @@ class Worker:
                                 data.pop("notice", None)
                                 for keys in batch:
                                     for key in keys:
-                                        data["tries"][key] = 1
+                                        data["tries"][key] = 2 if phase == 2 else 1
                                 data["attempts"] += len(batch)
                                 if not checkpoint("running"):
                                     return
@@ -206,7 +230,10 @@ class Worker:
                         for f in done:
                             keys, usage = active.pop(f)
                             try:
-                                for key, answer in f.result().items():
+                                results = f.result()
+                                for missing in set(keys) - results.keys():
+                                    data["errors"][missing] = "Invalid profile slot"
+                                for key, answer in results.items():
                                     answer.pop("_usd", None)
                                     data["records"][key] = answer
                                     data["errors"].pop(key, None)
@@ -214,7 +241,10 @@ class Worker:
                             except providers.Deferred as exc:
                                 # Gateway confirms no outbound request took place.
                                 for key in keys:
-                                    data["tries"].pop(key, None)
+                                    if phase == 2:
+                                        data["tries"][key] = 1
+                                    else:
+                                        data["tries"].pop(key, None)
                                 data["attempts"] -= 1
                                 failure = str(exc)
                             except providers.RemoteFailure as exc:
@@ -230,7 +260,11 @@ class Worker:
                                 AttributeError,
                             ):
                                 for key in keys:
-                                    data["errors"][key] = "Invalid response or inference failure"
+                                    data["errors"][key] = (
+                                        "Invalid profile slot"
+                                        if phase == 1
+                                        else "Invalid response or inference failure"
+                                    )
                                 invalid += 1
                                 if invalid >= width:
                                     failure = "No valid responses in the latest requests."
@@ -350,6 +384,62 @@ def finish(data, checkpoint):
     return True
 
 
+def prepare_recovery(data, rid):
+    # Work on the loaded JSON snapshot. The parent remains immutable.
+    if data["model"] != market.model_info():
+        raise ValueError("Restore the original simulation model before recovery.")
+    missing = [k for k in market.schedule(data) if k not in data["records"]]
+    profiles = sum(k.count(".") == 1 for k in missing)
+    if not missing:
+        raise ValueError("No missing steps.")
+    preserved = [k for k in data["records"] if k.count(".") == 1]
+    extra = (
+        providers.analysis_calls((len(preserved) + profiles) * data["design"]["repeats"])
+        if data["design"].get("automate")
+        else 0
+    )
+    cap = providers.max_calls() - extra
+    if data["model"].get("remote") and len(missing) > cap:
+        raise ValueError("Recovery would exceed the server call limit.")
+    for k in (
+        "stage",
+        "progress",
+        "cost_usd",
+        "cost_count",
+        "execution",
+        "inference_seconds",
+        "themes",
+        "advice",
+        "diagnostic",
+        "reserved_stages",
+        "stage_errors",
+        "notice",
+        "screened",
+        "screen_flags",
+        "advising",
+    ):
+        data.pop(k, None)
+    if profiles:
+        data.pop("diversity", None)
+    data.update(
+        batch_size=1,
+        profile_batches=profiles,
+        attempts=0,
+        tries={},
+        errors={},
+        limit=min(len(missing) + profiles + 2, cap)
+        if data["model"].get("remote")
+        else len(missing) * 2,
+        recovery={
+            "parent": rid,
+            "preserved": preserved,
+            "missing": len(missing),
+            "depth": data.get("recovery", {}).get("depth", 0) + 1,
+        },
+    )
+    return data
+
+
 def install(app, worker, project, now):
     t = worker.table
     base = "/api/projects/{pid}/market"
@@ -437,6 +527,39 @@ def install(app, worker, project, now):
                 raise HTTPException(409, "Preview inputs changed.")
             return view(row)
 
+    @app.post(base + "/{rid}/recover")
+    def recover(request: Request, pid: str, rid: str):
+        child = hashlib.sha256((rid + ":recover").encode()).hexdigest()
+        try:
+            with worker.engine.begin() as conn:
+                doc = project(conn, request.state.owner, pid)
+                parent = get(conn, pid, rid)
+                if conn.scalar(select(t.c.id).where(t.c.id == child, t.c.project == pid)):
+                    return view(get(conn, pid, child))
+                if (
+                    parent["state"] not in ("partial", "failed")
+                    or parent["data"]["design"]["revision"] != doc["revision"]
+                ):
+                    raise HTTPException(
+                        409, "Recovery needs an incomplete study and its unchanged baseline."
+                    )
+                try:
+                    data = prepare_recovery(parent["data"], rid)
+                except (OSError, KeyError, ValueError) as exc:
+                    raise HTTPException(
+                        409, "Check the original provider, model and call limit."
+                    ) from exc
+                data["design"]["nonce"] = child[:32]
+                conn.execute(
+                    t.insert().values(
+                        id=child, project=pid, state="ready", created=now(), revision=1, data=data
+                    )
+                )
+        except IntegrityError:
+            pass
+        with worker.engine.connect() as conn:
+            return view(get(conn, pid, child))
+
     @app.post(base + "/{rid}/iterate")
     def iterate(
         request: Request, pid: str, rid: str, price_arm: int | None = None, price: str | None = None
@@ -489,16 +612,16 @@ def install(app, worker, project, now):
             for key, answer in data["records"].items()
             if key.count(".") == 3 and int(key.split(".")[-1]) == arm
         }
-        data["previous"] = dict(
-            choices=prior_choices,
-            id=rid,
-            arm=arm,
-            terms=variant.get("terms", ""),
-            price=variant.get("price"),
-            offer=snap["rows"][arm]["name"],
-            shares=[r["shares"][arm] for r in analysis["rounds"]],
-            iteration=data.get("previous", {}).get("iteration", 0) + 1,
-        )
+        data["previous"] = {
+            "choices": prior_choices,
+            "id": rid,
+            "arm": arm,
+            "terms": variant.get("terms", ""),
+            "price": variant.get("price"),
+            "offer": snap["rows"][arm]["name"],
+            "shares": [r["shares"][arm] for r in analysis["rounds"]],
+            "iteration": data.get("previous", {}).get("iteration", 0) + 1,
+        }
         if price_arm is not None:
             try:
                 pricing.apply(data, arm, price)
@@ -528,6 +651,7 @@ def install(app, worker, project, now):
             if k.count(".") == 1 or int(k.split(".")[-1]) != arm
         }
         for k in (
+            "recovery",
             "progress",
             "cost_usd",
             "cost_count",

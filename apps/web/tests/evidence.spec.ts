@@ -62,11 +62,17 @@ test("blank workspace to sourced and confirmed decision", async ({
     page.getByRole("heading", { name: "Confirmed baseline" }),
   ).toBeVisible();
   await expect(page.getByText("Assumption", { exact: true })).toHaveCount(1);
-  await expect(page.getByText("Unknown", { exact: true })).toHaveCount(5);
+  await expect(
+    page.locator(".facts").getByText("Unknown", { exact: true }),
+  ).toHaveCount(5);
   await button("Source 1").last().click();
   await expect(page.locator("mark")).toHaveText("EUR " + activePrice);
   await button("All projects").click();
-  await expect(page.getByText("Confirmed", { exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByRole("button", { name: "Should we expand " + name + "?" })
+      .getByText("Confirmed", { exact: true }),
+  ).toBeVisible();
   await page.getByText("Should we expand " + name + "?").click();
   await button("Edit baseline").click();
   await page.getByLabel("Price", { exact: true }).fill("EUR 19");

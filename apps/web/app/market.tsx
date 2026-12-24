@@ -111,6 +111,7 @@ export type Run = Summary & {
     progress?: { completed: number; failed: number };
     diversity_model?: string | null;
     profile_batches?: number;
+    recovery?: { parent: string; missing: number };
     diversity?: {
       evaluated: number;
       flagged: number;
@@ -994,10 +995,10 @@ export default function Market({ project: p }: { project: Project }) {
                   optional aggregate income, then one profile and assigned terms
                   and price per decision.{" "}
                   {d.model.remote
-                    ? "Charges may apply. Dispatched requests are never replayed automatically."
+                    ? "Charges may apply. Invalid profiles can be regenerated individually within the approved limit."
                     : "Up to one retry per step."}{" "}
                   Maximum {d.limit} simulation calls.
-                  {d.model.remote && d.profile_batches && (
+                  {d.model.remote && !!d.profile_batches && (
                     <>
                       {" "}
                       Initial profile generation uses {d.profile_batches}{" "}
@@ -1139,7 +1140,26 @@ export default function Market({ project: p }: { project: Project }) {
               </details>
             )}
             {d.notice && <p>{d.notice}</p>}
+            {d.recovery && (
+              <p>
+                Recovery study · {d.recovery.missing} missing steps at start.
+                Valid responses are preserved. Costs below cover this attempt
+                only.{" "}
+                <button onClick={() => open(path + "/" + d.recovery!.parent)}>
+                  View original study
+                </button>
+              </p>
+            )}
             <Execution run={run} />
+            {["partial", "failed"].includes(run.state) && (
+              <button
+                className="primary"
+                disabled={busy || p.revision !== d.design.revision}
+                onClick={() => open(path + "/" + run.id + "/recover", {})}
+              >
+                Review recovery for missing responses
+              </button>
+            )}
             <div className="between">
               <button onClick={fresh}>New experiment</button>
               {run.state === "ready" && (

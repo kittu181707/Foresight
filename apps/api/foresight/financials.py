@@ -1,10 +1,10 @@
 """Annual issuer-level figures from SEC XBRL. Never infer product costs from them."""
 
-from datetime import UTC, date, datetime
-from http.client import HTTPException
 import json
 import math
 import re
+from datetime import UTC, date, datetime
+from http.client import HTTPException
 
 from . import signals
 
@@ -114,23 +114,23 @@ def statements(company, cik, headers):
                 f"{row['start']} to {row['end']} \u00b7 {row['form']} {row['accn']}"
             )
             results.append(
-                dict(
-                    kind="SEC annual filing",
-                    measure=measure,
-                    amount=row["val"],
-                    unit=currency,
-                    issuer=issuer,
-                    ticker=ticker,
-                    period=row["end"],
-                    start=row["start"],
-                    url=url,
-                    excerpt=text,
-                    published=row["filed"],
-                    captured=datetime.now(UTC).isoformat(),
-                    prices=[],
-                    accession=row["accn"],
-                    form=row["form"],
-                    concept=concept,
-                )
+                {
+                    "kind": "SEC annual filing",
+                    "measure": measure,
+                    "amount": row["val"],
+                    "unit": currency,
+                    "issuer": issuer,
+                    "ticker": ticker,
+                    "period": row["end"],
+                    "start": row["start"],
+                    "url": url,
+                    "excerpt": text,
+                    "published": row["filed"],
+                    "captured": datetime.now(UTC).isoformat(),
+                    "prices": [],
+                    "accession": row["accn"],
+                    "form": row["form"],
+                    "concept": concept,
+                }
             )
     return results

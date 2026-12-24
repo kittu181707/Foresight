@@ -18,6 +18,7 @@ def prepared(tmp_path, monkeypatch):
     monkeypatch.setattr(
         market, "model_info", lambda: {"name": "test", "digest": "test", "prompt": market.PROMPT}
     )
+    monkeypatch.setattr(market, "lab_info", market.model_info)
     db = os.getenv("TEST_DATABASE_URL") or f"sqlite:///{tmp_path / 'test.db'}"
     with TestClient(create_app(db), headers={"X-Foresight": "workspace"}) as c:
         intro = {"question": "private question", "objective": "private objective"}
@@ -253,7 +254,8 @@ def test_blind_recruitment_import_and_freeze(completed):
         }
         assert c.post("/api/blind/answer", headers=headers).status_code == 403
         offer = c.post("/api/blind/consent", headers=headers).json()
-        assert set(offer) == {"offer", "price"}
+        assert set(offer) == {"offer", "price", "behavior", "rival"}
+        assert offer["behavior"] == "purchase" and offer["rival"] is False
         prices.append(offer["price"])
         assert c.post("/api/blind/consent", headers=headers).json() == offer
         body = {"choice": "defer", "understood": "visible", "unclear": "none"}
@@ -494,6 +496,7 @@ def test_population_ceiling_and_remote_budget(prepared, monkeypatch):
 
 def test_unverified_discovery_quotes_are_removed(prepared, monkeypatch):
     import json
+
     from foresight import discovery
 
     client, path, design, _ = prepared
@@ -502,13 +505,13 @@ def test_unverified_discovery_quotes_are_removed(prepared, monkeypatch):
         "sources",
         lambda _: (
             [
-                dict(
-                    id=1,
-                    kind="Public page",
-                    excerpt="Public plan",
-                    url="https://example.invalid",
-                    captured="today",
-                )
+                {
+                    "id": 1,
+                    "kind": "Public page",
+                    "excerpt": "Public plan",
+                    "url": "https://example.invalid",
+                    "captured": "today",
+                }
             ],
             [],
         ),
@@ -520,23 +523,23 @@ def test_unverified_discovery_quotes_are_removed(prepared, monkeypatch):
             "message": {
                 "content": json.dumps(
                     {
-                        "claims": [dict(topic="Pricing", source=1, quote="Unsupported")],
+                        "claims": [{"topic": "Pricing", "source": 1, "quote": "Unsupported"}],
                         "segments": [],
                     }
                 )
             }
         },
     )
-    payload = dict(
-        revision=design["revision"],
-        query="plan",
-        country="",
-        url="",
-        news=True,
-        store=False,
-        brave=False,
-        demographics=False,
-    )
+    payload = {
+        "revision": design["revision"],
+        "query": "plan",
+        "country": "",
+        "url": "",
+        "news": True,
+        "store": False,
+        "brave": False,
+        "demographics": False,
+    }
     response = client.post(path.removesuffix("/market") + "/discover", json=payload)
     assert response.is_success
     doc = response.json()
@@ -558,7 +561,7 @@ def test_concept_uses_no_price(prepared):
 
 
 def test_cloud_schema_keeps_maximum_and_one_attempt(prepared, monkeypatch):
-    from foresight import providers, jobs
+    from foresight import jobs, providers
 
     _, _, design, doc = prepared
     monkeypatch.setenv("FORESIGHT_PROVIDER", "openrouter")
@@ -580,3 +583,148 @@ def test_cloud_schema_keeps_maximum_and_one_attempt(prepared, monkeypatch):
     assert states[-1] == "complete"
     assert run["attempts"] == run["steps"] == len(run["records"])
     assert "offline-unit-test" not in str(run)
+
+
+def test_named_profile_batch_and_concept_citations(prepared, monkeypatch):
+    import json
+
+    _, _, design, doc = prepared
+    design["groups"][0]["size"] = 2
+    run = market.freeze(doc, market.Design(**design))
+
+    def batch(path, body):
+        assert set(body["format"]["required"]) == {"member_0", "member_1"}
+        return {
+            "message": {
+                "content": json.dumps(
+                    {
+                        f"member_{i}": {
+                            "goal": str(i),
+                            "constraint": "schedule",
+                            "alternative": "wait",
+                            "maximum": None,
+                        }
+                        for i in (1, 0)
+                    }
+                )
+            }
+        }
+
+    monkeypatch.setattr(market, "complete", batch)
+    profiles = market.panel(run, ("0.0", "0.1"))
+    assert [profiles[k]["goal"] for k in ("0.0", "0.1")] == ["0", "1"]
+    for schema in (market.Intent, market.ConceptChoice):
+        assert market.output_schema(schema)["properties"]["evidence"]["enum"] == ["offer"]
+
+
+def test_profile_similarity_ignores_names_and_checks_semantics(monkeypatch):
+    from foresight import diversity, providers
+
+    profiles = {
+        "0.0": {"name": "A", "goal": "leave early"},
+        "0.1": {"name": "B", "goal": "depart before noon"},
+    }
+    monkeypatch.setattr(providers, "embed", lambda *_: [[0, 1], [0, 1]])
+    assert diversity.duplicates(profiles, "offline") == ({"0.1": "0.0"}, True)
+    profiles["0.1"]["goal"] = "leave early"
+    assert diversity.duplicates(profiles) == ({"0.1": "0.0"}, False)
+
+
+def test_screened_price_only_changes_one_arm(prepared):
+    from foresight import pricing
+
+    _, _, design, doc = prepared
+    run = filled(design, doc)
+    for k, v in run["records"].items():
+        if k.count(".") == 3 and k.endswith(".1"):
+            v.update(willingness_to_pay=18, wtp_currency="USD")
+    option = pricing.screen(run)[0]
+    assert option["price"] == "18.00"
+    with pytest.raises(ValueError):
+        pricing.apply(run, 1, "19.00")
+    pricing.apply(run, 1, option["price"])
+    assert run["snapshot"]["inputs"]["baseline"]["price"] == "20"
+    assert run["snapshot"]["inputs"]["variants"][0]["price"] == "18.00"
+
+
+def test_complete_customer_mix_requires_dated_attributed_shares():
+    from foresight import demographics
+
+    item = {
+        "kind": "Public page",
+        "id": 1,
+        "excerpt": "Example customers in 2024 by age: 18-24 40%; 25+ 60%",
+    }
+    assert demographics.extract("Other", "", [item], []) is None
+    mix = demographics.extract("Example", "", [item], [])
+    assert [b["count"] for b in mix["evidence"]["bands"]] == [4000, 6000]
+    item["excerpt"] = item["excerpt"].replace("40%", "35%")
+    assert demographics.extract("Example", "", [item], []) is None
+
+
+def test_batch_repair_preserves_successful_members_and_call_limit(prepared, monkeypatch):
+    from foresight import jobs, providers
+
+    _, _, design, doc = prepared
+    monkeypatch.setenv("FORESIGHT_PROVIDER", "openrouter")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "offline-unit-test")
+    monkeypatch.setenv("FORESIGHT_EMBED_MODEL", "")
+    monkeypatch.setattr(market, "model_info", lambda: providers.info("market", market.PROMPT))
+    monkeypatch.setenv("FORESIGHT_BATCH_PROFILES", "1")
+    design["groups"][0]["size"] = 3
+    frozen = market.freeze(doc, market.Design(**design))
+    calls = []
+
+    def panel(run, keys):
+        calls.append(keys)
+        result = {}
+        for key in keys:
+            if len(keys) > 1 and key == "0.1":
+                continue
+            result[key] = {**response(run, key), "goal": key.replace(".", "x")}
+        return result
+
+    monkeypatch.setattr(market, "panel", panel)
+    monkeypatch.setattr(market, "infer", response)
+    states = []
+    jobs.Worker(None, None).execute(frozen, lambda state: states.append(state) or True)
+    assert states[-1] == "complete"
+    assert not frozen["errors"]
+    assert calls.count(("0.1",)) == 1
+    assert frozen["attempts"] <= frozen["limit"]
+
+
+def test_playbook_requires_one_action_per_group():
+    from foresight import advisor, providers
+
+    schema = providers.strict_schema(advisor.playbook_schema(3, 4, 1))
+    assert schema["properties"]["actions"]["required"] == ["group_0", "group_1", "group_2"]
+    assert schema["properties"]["sources"]["items"]["enum"] == [1, 2, 3, 4]
+    assert schema["properties"]["revision_arm"]["anyOf"][0]["enum"] == [1]
+
+
+def test_recovery_preview_is_idempotent_and_preserves_responses(prepared, monkeypatch):
+    c, path, design, _ = prepared
+
+    def incomplete(run, key):
+        if key == "0.0.0.1":
+            raise ValueError("Failed completion")
+        return response(run, key)
+
+    monkeypatch.setattr(market, "infer", incomplete)
+    first = c.post(path, json=design).json()
+    parent = path + "/" + first["id"]
+    c.post(parent + "/approve?revision=1")
+    partial = wait_for(c, parent, "partial")
+    preview = c.post(parent + "/recover").json()
+    assert preview["state"] == "ready"
+    assert preview["data"]["recovery"]["missing"] == 1
+    assert preview == c.post(parent + "/recover").json()
+    monkeypatch.setattr(market, "infer", response)
+    child = path + "/" + preview["id"]
+    c.post(child + "/approve?revision=1")
+    done = wait_for(c, child, "complete")
+    assert done["data"]["attempts"] == 1
+    assert c.get(parent).json() == partial
+    for k, v in partial["data"]["records"].items():
+        assert done["data"]["records"][k] == v

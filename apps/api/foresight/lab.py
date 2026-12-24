@@ -9,7 +9,7 @@ from pydantic import Field, model_validator
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
-from . import jobs, market, reality, scenarios, signals, providers
+from . import jobs, market, providers, reality, scenarios, signals
 from .comparison import Strict
 from .market import Text
 

@@ -31,3 +31,30 @@ We took inspiration from [Oracus AI](https://devpost.com/software/oracus-ai) and
 ## Honest limits
 
 This is decision support. The profiles are fictional, the groups and weights are hypotheses, and preference is distinct from conversion. The model may miss important behavior. An apparently consistent simulation can disagree with people. No independent validation or speed claim should be made without a measured study.
+
+## Demonstrated study and narration
+
+**Opening**
+Would a family storage offer attract new buyers, or does it just sound better because we gave it a clearer description? Foresight helps identify what to test before changing an offer.
+
+**Show the evidence**
+Open the source for the current iCloud description. The alternative is a hypothetical family plan with a shared archive at USD 4.99 per month. The existing description lacks comparable price and capacity details. Point out this weakness before interpreting the result.
+
+**Show the experiment**
+Follow a fictional profile through both offers. Open the second trial and check whether that profile changed its mind. For the completed study, 100 profiles across eight modeled groups produced 400 separate decisions. Weighted purchase intent was 5% versus 64% in the first trial and 6% versus 62% in the second.
+
+**Show the decision**
+The advisor recommended a pivot that adds privacy controls. The experiment did not isolate the effect of price, so the practical next step is to give both offers explicit storage and pricing terms. Test a single change with the same audience. Freeze the result before collecting independent responses.
+
+**Close**
+A simulation gives the team a question worth testing. A real customer outcome tells the team whether the prediction held up.
+
+### Evidence behind these numbers
+
+The Apple study used public material and live OpenRouter inference. It was a concept comparison with hypothetical weights, not a study of verified Apple customers. No company demographic distribution was available. A news lookup was rate-limited. The proposed offer was hypothetical. Incomplete recommendation responses prevented a full-sample NPS comparison.
+
+The initial browser run retained 92 profiles and 368 decisions in 89.5 seconds. An additional worker pass filled eight profiles and 32 decisions in 29 seconds. It preserved every valid response from the first pass. A separate diagnostic retry took 4.4 seconds. The three passes used 521 provider calls with reported charges totaling approximately USD 0.065. This excludes debugging time, idle intervals and separate development runs. The combined duration is not a one-click benchmark. After incomplete batches, independent profile generation became the default. Do not present these results as a head-to-head speed or accuracy comparison.
+
+### Final browser check
+
+A separate 12-profile run with independent generation completed all 48 offer decisions, clustering, diagnosis and the playbook in 46.4 seconds. All 67 calls reported charges, totaling about USD 0.0108. The browser opened all six report tabs at desktop and phone widths. The smaller study returned Proceed while the recovered 100-profile study returned Pivot. Their audiences and source sets differed. This is a reason to check sensitivity and collect real responses before acting.

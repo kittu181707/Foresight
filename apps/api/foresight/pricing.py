@@ -1,7 +1,8 @@
 """Screen price experiments using saved simulated reservation prices only."""
 
-from decimal import Decimal, ROUND_DOWN
 from bisect import bisect_left
+from decimal import ROUND_DOWN, Decimal
+
 from .comparison import Comparison, calculate
 
 
@@ -28,12 +29,12 @@ def _evaluate(data, arm, variant):
     inputs = data["snapshot"]["inputs"]
     base = inputs["baseline"]
     if trials < 2:
-        return dict(reason="Repeat the comparison to check price sensitivity across trials.")
+        return {"reason": "Repeat the comparison to check price sensitivity across trials."}
     if not variant["capacity"] or variant["cost"] is None or base["cost"] is None:
-        return dict(reason="Supply both unit costs and the offer capacity in a new comparison.")
+        return {"reason": "Supply both unit costs and the offer capacity in a new comparison."}
     target = (Decimal(base["price"]) - Decimal(base["cost"])) * inputs["units"]
     if target <= 0:
-        return dict(reason="Baseline contribution must be positive to define a financial floor.")
+        return {"reason": "Baseline contribution must be positive to define a financial floor."}
     cost = Decimal(variant["cost"])
     current = Decimal(variant["price"])
     revenue = Decimal(base["price"]) * inputs["units"] if design["constraint"] == "revenue" else 0
@@ -55,9 +56,9 @@ def _evaluate(data, arm, variant):
                 if ceiling < Decimal("1e8"):
                     candidates.add(ceiling)
             if not limits:
-                return dict(
-                    reason="At least one segment lacks valid willingness-to-pay data for a trial."
-                )
+                return {
+                    "reason": "At least one segment lacks valid willingness-to-pay data for a trial."
+                }
             known += len(limits)
             strata.append(sorted(limits))
         arrays.append(strata)
@@ -68,7 +69,7 @@ def _evaluate(data, arm, variant):
         for p in candidates
         if (p - cost) * variant["capacity"] >= target and p * variant["capacity"] >= revenue
     )
-    coverage = dict(known=known, total=trials * sum(g["size"] for g in groups))
+    coverage = {"known": known, "total": trials * sum(g["size"] for g in groups)}
     if not feasible:
         return dict(
             **coverage, reason="No observed price meets the financial threshold within capacity."
@@ -108,7 +109,7 @@ def _evaluate(data, arm, variant):
         **coverage,
         candidates=len(feasible),
         segments=[
-            dict(group=g, price=format(item[1], ".2f"), gain=format(item[0], ".2f"))
+            {"group": g, "price": format(item[1], ".2f"), "gain": format(item[0], ".2f")}
             for g, item in enumerate(segments)
             if item
         ],

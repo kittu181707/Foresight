@@ -806,6 +806,13 @@ function Metrics({ base, run, arm }: { base: string; run: Run; arm: number }) {
           <article key={key}>
             <span>{label}</span>
             <strong>{value(current, key, suffix)}</strong>
+            {key === "recommendation" && (
+              <small>
+                {current.ratingResponses} of {current.matched} rated
+                {typeof current.ratedSubsetNps === "number" &&
+                  " · Rated subset only " + format(current.ratedSubsetNps, 2)}
+              </small>
+            )}
             {arm > 0 && (
               <small>Baseline · {value(reference, key, suffix)}</small>
             )}

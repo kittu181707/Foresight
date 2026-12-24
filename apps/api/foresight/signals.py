@@ -4,8 +4,8 @@ import json
 import os
 import re
 import time
-from datetime import UTC, datetime
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 from http.client import HTTPException
 from urllib.error import HTTPError
 from urllib.parse import urlencode, urlsplit
@@ -50,11 +50,11 @@ BENCHMARK = re.compile(
     r"\b(?:NPS|net promoter score|(?:churn|retention|conversion|acquisition|renewal) rate|"
     r"ARPU|average revenue per (?:customer|user|subscriber)|customer acquisition cost|"
     r"cost per unit|unit cost|customer lifetime value|annual revenue|gross profit)\b",
-    re.I,
+    re.IGNORECASE,
 )
 AUDIENCE = re.compile(
     r"\b(?:customer|subscriber|segment|audience|demographic|retention|income|loyalty|age group)s?\b",
-    re.I,
+    re.IGNORECASE,
 )
 
 

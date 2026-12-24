@@ -8,9 +8,10 @@ import time
 from contextlib import contextmanager
 from contextvars import ContextVar
 from http.client import HTTPException
-import urllib3
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, getproxies, proxy_bypass
+
+import urllib3
 
 ROOT = "https://openrouter.ai/api/v1"
 
@@ -73,7 +74,7 @@ _cooldown = 0.0
 @contextmanager
 def measure():
     """Collect request counts and reported costs even if downstream validation fails."""
-    record = dict(calls=0, cost_usd=0.0, cost_count=0)
+    record = {"calls": 0, "cost_usd": 0.0, "cost_count": 0}
     token = _meter.set(record)
     try:
         yield record
@@ -145,13 +146,13 @@ def info(role, prompt):
     name = model(role)
     if not name:
         raise ValueError("Configure the selected provider's model.")
-    return dict(
-        name=name,
-        digest=hashlib.sha256(url.encode()).hexdigest(),
-        prompt=prompt,
-        remote=urlsplit(url).hostname,
-        provider=provider(),
-    )
+    return {
+        "name": name,
+        "digest": hashlib.sha256(url.encode()).hexdigest(),
+        "prompt": prompt,
+        "remote": urlsplit(url).hostname,
+        "provider": provider(),
+    }
 
 
 def post(kind, payload):
@@ -245,12 +246,12 @@ def strict_schema(node):
 
 def chat(body):
     opt = body["options"]
-    payload = dict(
-        model=body["model"],
-        messages=body["messages"],
-        temperature=opt["temperature"],
-        max_tokens=opt["num_predict"],
-        response_format={
+    payload = {
+        "model": body["model"],
+        "messages": body["messages"],
+        "temperature": opt["temperature"],
+        "max_tokens": opt["num_predict"],
+        "response_format": {
             "type": "json_schema",
             "json_schema": {
                 "name": "response",
@@ -258,7 +259,7 @@ def chat(body):
                 "strict": True,
             },
         },
-    )
+    }
     if "seed" in opt:
         payload["seed"] = opt["seed"] % 2147483647
     if provider() == "openrouter":
@@ -270,7 +271,7 @@ def chat(body):
         raise ValueError("Incomplete model response")
     message = item.get("message")
     if not isinstance(message, dict) or not isinstance(message.get("content"), str):
-        raise ValueError("Missing structured model response")
+        raise RemoteFailure("Missing structured model response")
     content = message["content"].strip()
     lines = content.splitlines()
     if len(lines) >= 3 and lines[0].lower() in ("```", "```json") and lines[-1] == "```":

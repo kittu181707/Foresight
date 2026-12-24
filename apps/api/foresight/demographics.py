@@ -8,12 +8,14 @@ from .cohorts import Evidence
 
 PERCENT = re.compile(r"(?<![\d.])(\d{1,3}(?:\.\d{1,2})?)\s*%")
 AGE = re.compile(
-    r"(?<!\d)(\d{1,2})\s*(?:[-–—]|to)\s*(\d{1,2})(?![\d%])|(?<!\d)(\d{1,2})\s*\+", re.I
+    r"(?<!\d)(\d{1,2})\s*(?:[-–—]|to)\s*(\d{1,2})(?![\d%])|(?<!\d)(\d{1,2})\s*\+", re.IGNORECASE
 )
-AUDIENCE = re.compile(r"\b(?:customers|subscribers|members|buyers|users|clients|shoppers)\b", re.I)
+AUDIENCE = re.compile(
+    r"\b(?:customers|subscribers|members|buyers|users|clients|shoppers)\b", re.IGNORECASE
+)
 EXCLUDE = re.compile(
     r"\b(?:forecast|projected|expected|visitors|website traffic|employees|prospects|followers|respondents|potential customers)\b",
-    re.I,
+    re.IGNORECASE,
 )
 YEAR = re.compile(r"\b(?:19|20)\d{2}\b")
 # Keep units explicit. A bare dollar sign cannot establish a currency.
@@ -52,7 +54,7 @@ def distribution(source, passage, places):
         if len(brackets) > 1 or len(matches) > 1 or not (brackets or matches):
             return None
         if brackets:
-            if not re.search(r"\b(?:ages?|aged|years? old|year-olds?)\b", passage, re.I):
+            if not re.search(r"\b(?:ages?|aged|years? old|year-olds?)\b", passage, re.IGNORECASE):
                 return None
             first, last, plus = brackets[0].groups()
             lo, hi = int(first or plus), int(last or 120)
@@ -67,14 +69,14 @@ def distribution(source, passage, places):
         revenue_unit, revenue = monetary(row, r"ARPU|average revenue per (?:user|customer)")
         currency.update(c for c in (unit, revenue_unit) if c)
         entries.append(
-            dict(
-                group=None,
-                count=int(Decimal(shares[0]) * 100),
-                age_band=brackets[0].group() if brackets else "",
-                location=matches[0] if matches else None,
-                income=income,
-                revenue=revenue,
-            )
+            {
+                "group": None,
+                "count": int(Decimal(shares[0]) * 100),
+                "age_band": brackets[0].group() if brackets else "",
+                "location": matches[0] if matches else None,
+                "income": income,
+                "revenue": revenue,
+            }
         )
     if not entries or sum(b["count"] for b in entries) != 10000 or len(currency) > 1:
         return None
@@ -105,7 +107,7 @@ def extract(company, country, items, places):
         }:
             continue
         for passage in item["excerpt"].split(" | "):
-            if not re.search(r"(?<!\w)" + re.escape(company) + r"(?!\w)", passage, re.I):
+            if not re.search(r"(?<!\w)" + re.escape(company) + r"(?!\w)", passage, re.IGNORECASE):
                 continue
             if not AUDIENCE.search(passage) or EXCLUDE.search(passage):
                 continue
@@ -122,7 +124,7 @@ def extract(company, country, items, places):
                 # cannot establish the population within that country.
                 continue
             if data:
-                records.append(dict(evidence=data, quote=passage, source=item["id"]))
+                records.append({"evidence": data, "quote": passage, "source": item["id"]})
     if not records:
         return None
     latest = max(r["evidence"]["period"] for r in records)
