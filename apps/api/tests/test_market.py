@@ -728,3 +728,52 @@ def test_recovery_preview_is_idempotent_and_preserves_responses(prepared, monkey
     assert c.get(parent).json() == partial
     for k, v in partial["data"]["records"].items():
         assert done["data"]["records"][k] == v
+
+
+def test_retry_report_never_replays_simulation_or_duplicate_request(prepared, monkeypatch):
+    from uuid import uuid4
+
+    from foresight import advisor, insights
+
+    c, path, design, _ = prepared
+    monkeypatch.setattr(market, "infer", response)
+    calls = []
+
+    def fail(*_):
+        raise ValueError("fixture failure")
+
+    monkeypatch.setattr(insights, "all_themes", fail)
+    monkeypatch.setattr(advisor, "diagnose", fail)
+    monkeypatch.setattr(advisor, "generate", fail)
+    run = c.post(path, json={**design, "automate": True}).json()
+    run_url = path + "/" + run["id"]
+    c.post(run_url + "/approve?revision=1")
+    result = wait_for(c, run_url, "complete")
+    assert result["report"]["status"] == "incomplete"
+    before = result["data"]["records"]
+
+    def themes(_run, arm):
+        calls.append(arm)
+        return {"items": []}
+
+    monkeypatch.setattr(insights, "all_themes", themes)
+    operation = uuid4()
+    retry = f"{run_url}/report/retry?revision={result['revision']}&operation={operation}"
+    monkeypatch.setenv("FORESIGHT_ACCESS_CODE", "test-report-access")
+    assert c.post(retry).status_code == 403
+    assert not calls
+    monkeypatch.delenv("FORESIGHT_ACCESS_CODE")
+    repaired = c.post(retry).json()
+    assert repaired["data"]["records"] == before
+    assert repaired["report"]["missing"] == ["diagnosis", "playbook"]
+    assert repaired["data"]["report_retry"]["status"] == "complete"
+    replay = c.post(retry).json()
+    assert replay == repaired
+    assert len(calls) == 1
+    stale = f"{run_url}/report/retry?revision={result['revision']}&operation={uuid4()}"
+    assert c.post(stale).status_code == 409
+    second = f"{run_url}/report/retry?revision={repaired['revision']}&operation={uuid4()}"
+    failed = c.post(second).json()
+    assert failed["data"]["report_retry"]["status"] == "failed"
+    assert failed["data"]["records"] == before
+    assert c.post(second).json() == failed

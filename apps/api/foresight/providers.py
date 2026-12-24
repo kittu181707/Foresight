@@ -36,6 +36,20 @@ def parallelism():
     return max(1, min(100, int(os.getenv("FORESIGHT_CONCURRENCY", "10"))))
 
 
+def refill_threshold(width):
+    """Choose the active-call count at which the worker refills its reservations."""
+    configured = os.getenv("FORESIGHT_REFILL_THRESHOLD")
+    if configured is None:
+        return width // 2
+    try:
+        value = int(configured)
+    except ValueError as exc:
+        raise ValueError("Set FORESIGHT_REFILL_THRESHOLD to a whole number.") from exc
+    if not 0 <= value < width:
+        raise ValueError(f"Set FORESIGHT_REFILL_THRESHOLD between 0 and {width - 1}.")
+    return value
+
+
 slots = threading.BoundedSemaphore(parallelism())
 
 

@@ -128,6 +128,14 @@ def create_app(database_url=None):
             return JSONResponse({"detail": "Open your workspace to continue."}, 403)
         if int(request.headers.get("content-length") or 0) > MAX_FILE + 65536:
             return JSONResponse({"detail": "Upload limit is 16 MiB."}, 413)
+        if request.method == "POST" and request.url.path.rstrip("/").endswith("/report/retry"):
+            code = os.getenv("FORESIGHT_ACCESS_CODE", "")
+            if not code and os.getenv("SECURE_COOKIES") == "1":
+                return JSONResponse({"detail": "Report retry is not configured."}, 403)
+            if code and not secrets.compare_digest(
+                code.encode(), request.headers.get("x-foresight-access", "").encode()
+            ):
+                return JSONResponse({"detail": "Report retry requires an access code."}, 403)
         token = request.cookies.get(COOKIE)
         fresh = not token or len(token) != 64
         if fresh:

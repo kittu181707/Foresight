@@ -436,12 +436,12 @@ def panel(run, keys):
         },
     )
     members = json.loads(reply["message"]["content"])
-    if not isinstance(members, dict) or set(members) != set(panel_schema(len(keys))["required"]):
-        raise ValueError("Missing customer slot")
+    if not isinstance(members, dict):
+        raise TypeError("Expected named customer slots")
     result = {}
     for idx, key in enumerate(keys):
         try:
-            answer = Profile.model_validate(members[f"member_{idx}"]).model_dump()
+            answer = Profile.model_validate(members.get(f"member_{idx}")).model_dump()
         except ValueError:
             # Retain other validated slots and isolate the invalid one.
             continue

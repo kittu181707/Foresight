@@ -153,6 +153,12 @@ class Worker:
         # Reserve a wave before dispatch. Refill half-empty pools to avoid waiting
         # for the slowest response before submitting any more requests.
         width = providers.parallelism()
+        try:
+            refill = providers.refill_threshold(width)
+        except ValueError as exc:
+            data["notice"] = str(exc)
+            checkpoint("paused")
+            return
         with ThreadPoolExecutor(max_workers=width) as pool:
             for phase, stage in ((1, "profiles"), (2, "profiles"), (3, "decisions")):
                 if phase == 3 and not data.get("previous") and not data.get("diversity"):
@@ -224,7 +230,7 @@ class Worker:
                     if not active:
                         break
                     # Drain the outstanding requests on failure, without dispatching new work.
-                    target = 0 if failure or exhausted else width // 2
+                    target = 0 if failure or exhausted else refill
                     while active:
                         done, _ = wait(active, return_when=FIRST_COMPLETED)
                         for f in done:
@@ -335,6 +341,29 @@ class Worker:
         checkpoint("complete" if count == data["steps"] else "partial" if count else "failed")
 
 
+def report_readiness(data, state, analysis):
+    """Qualify a full report independently of the simulation state."""
+    arm = data.get("previous", {}).get("arm") or analysis["winner"] or 1
+    missing = [
+        stage
+        for stage, value in (
+            ("themes", data.get("themes", {}).get(str(arm))),
+            ("diagnosis", data.get("diagnostic")),
+            ("playbook", data.get("advice")),
+        )
+        if value is None
+    ]
+    if not data.get("design", {}).get("automate"):
+        status = "not_requested"
+    elif state in {"ready", "queued", "running", "paused"}:
+        status = "pending"
+    elif state == "complete" and not missing:
+        status = "ready"
+    else:
+        status = "incomplete"
+    return {"status": status, "missing": missing}
+
+
 def finish(data, checkpoint):
     # Reserve optional paid stages before dispatch so resuming never repeats a charge.
     analysis = market.analyze(data)
@@ -417,6 +446,7 @@ def prepare_recovery(data, rid):
         "screened",
         "screen_flags",
         "advising",
+        "report_retry",
     ):
         data.pop(k, None)
     if profiles:
@@ -454,7 +484,12 @@ def install(app, worker, project, now):
     advisor.install(app, worker, project, get)
 
     def view(row):
-        return {**row, "analysis": market.analyze(row["data"])}
+        analysis = market.analyze(row["data"])
+        return {
+            **row,
+            "analysis": analysis,
+            "report": report_readiness(row["data"], row["state"], analysis),
+        }
 
     @app.get(base)
     def history(request: Request, pid: str):
@@ -665,6 +700,7 @@ def install(app, worker, project, now):
             "stage_errors",
             "stage",
             "advising",
+            "report_retry",
         ):
             data.pop(k, None)
         data.update(

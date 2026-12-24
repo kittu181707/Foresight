@@ -13,6 +13,8 @@ def start():
         if not config.get(name):
             raise RuntimeError(f"Missing server setting: {name}")
         os.environ[name] = config[name]
+    if config.get("FORESIGHT_ACCESS_CODE"):
+        os.environ["FORESIGHT_ACCESS_CODE"] = config["FORESIGHT_ACCESS_CODE"]
     os.environ.update(SECURE_COOKIES="1", FORESIGHT_PROVIDER="openrouter")
     uvicorn.run(
         "foresight.main:app",

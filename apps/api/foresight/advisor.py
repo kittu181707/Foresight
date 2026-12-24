@@ -5,6 +5,7 @@ import time
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Literal
+from uuid import UUID
 
 from fastapi import HTTPException, Request
 from pydantic import Field
@@ -270,7 +271,44 @@ def install(app, worker, project, get):
     def reaction_themes(request: Request, pid: str, rid: str, arm: int):
         return report(request, pid, rid, "themes", arm)
 
-    def report(request, pid, rid, kind, arm=None):
+    @app.post("/api/projects/{pid}/market/{rid}/report/retry")
+    def retry_report(request: Request, pid: str, rid: str, revision: int, operation: UUID):
+        from .jobs import report_readiness
+
+        with worker.engine.connect() as conn:
+            project(conn, request.state.owner, pid)
+            row = get(conn, pid, rid)
+        data = row["data"]
+        if row["state"] != "complete" or not data.get("design", {}).get("automate"):
+            raise HTTPException(409, "Finish the automatic experiment first.")
+        analysis = market.analyze(data)
+        missing = report_readiness(data, row["state"], analysis)["missing"]
+        token = str(operation)
+        if missing and (data.get("report_retry") or {}).get("id") != token:
+            if row["revision"] != revision:
+                raise HTTPException(409, "Reopen the latest run before retrying.")
+            first = missing[0]
+            kind = {"themes": "themes", "diagnosis": "diagnostic", "playbook": "advice"}[first]
+            arm = data.get("previous", {}).get("arm") or analysis["winner"] or 1
+            try:
+                report(
+                    request, pid, rid, kind, arm, revision=revision, operation=token
+                )
+            except HTTPException as exc:
+                if exc.status_code != 503:
+                    raise
+        with worker.engine.connect() as conn:
+            project(conn, request.state.owner, pid)
+            row = get(conn, pid, rid)
+        data = row["data"]
+        analysis = market.analyze(data)
+        return {
+            **row,
+            "analysis": analysis,
+            "report": report_readiness(data, row["state"], analysis),
+        }
+
+    def report(request, pid, rid, kind, arm=None, *, revision=None, operation=None):
         with worker.engine.begin() as conn:
             project(conn, request.state.owner, pid)
             row = get(conn, pid, rid)
@@ -284,6 +322,13 @@ def install(app, worker, project, get):
                     return data["themes"][str(arm)]
             elif data.get(kind):
                 return data[kind]
+            prior = data.get("report_retry") or {}
+            if operation and prior.get("id") == operation:
+                return None
+            if revision is not None and row["revision"] != revision:
+                raise HTTPException(409, "Reopen the latest run before retrying.")
+            if prior.get("status") == "reserved":
+                raise HTTPException(409, "The previous report attempt has not finished.")
             now = datetime.now(UTC)
             if (
                 data.get("advising")
@@ -301,15 +346,19 @@ def install(app, worker, project, get):
                     raise HTTPException(409, "Reopen the latest run.")
 
             data["advising"] = now.isoformat()
+            stage = "playbook" if kind == "advice" else kind
+            if operation:
+                data["report_retry"] = {"id": operation, "stage": stage, "status": "reserved"}
             save(conn, revision)
         started = time.monotonic()
-        stage = "playbook" if kind == "advice" else kind
+        succeeded = False
         try:
             with providers.measure() as meter:
                 if kind == "themes":
                     data.setdefault("themes", {})[str(arm)] = insights.all_themes(data, arm)
                 else:
                     data[kind] = generate(data) if kind == "advice" else diagnose(data)
+            succeeded = True
             if stage in data.get("stage_errors", []):
                 data["stage_errors"].remove(stage)
             if data.get("notice", "").startswith("Simulation complete. Unavailable stages:"):
@@ -333,9 +382,19 @@ def install(app, worker, project, get):
                 503, "Report unavailable. Verify provider settings and response quality."
             ) from exc
         finally:
-            from .jobs import record
+            from .jobs import record, report_readiness
 
             record(data, stage, meter, time.monotonic() - started)
+            if operation:
+                data["report_retry"]["status"] = "complete" if succeeded else "failed"
+                if not succeeded:
+                    data["notice"] = f"Report retry did not finish: {stage}. Saved choices were kept."
+                else:
+                    missing = report_readiness(data, row["state"], market.analyze(data))["missing"]
+                    if missing:
+                        data["notice"] = "Simulation complete. Unavailable stages: " + ", ".join(missing)
+                    else:
+                        data.pop("notice", None)
             data.pop("advising", None)
             with worker.engine.begin() as conn:
                 save(conn, revision + 1)
