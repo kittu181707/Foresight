@@ -4,6 +4,8 @@ Foresight helps teams compare business decisions before a launch. Review sources
 
 Simulated choices represent hypotheses. Foresight keeps them separate from survey answers, purchases and signups.
 
+[Open the hosted Foresight workspace](https://foresight-smoky.vercel.app). Select **Enter demo code**, enter the private invitation code and choose **Save for this tab**. Use the same browser profile to return to your projects. The API may take a minute to wake after inactivity.
+
 ## Repository
 
 | Directory | Contents |

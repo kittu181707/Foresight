@@ -49,4 +49,10 @@ Follow the [setup instructions](../README.md). Configure the provider on the API
 
 The automated test suites use isolated examples and controlled model failures. They exercise arithmetic, ownership, interrupted jobs, blind response handling, citations, sensitivity and rendering. Browser checks use new browser contexts. The initial local review exercised Ollama, public provider requests and browser downloads. It predates the expanded market analysis and redesigned workspace. Local inference can take minutes. A failed provider remains a visible gap. Do not treat a passing software test or a small synthetic trial as evidence of demand.
 
-The release is intended for a local, single-process API. No public hosting is configured. Billing, real customer recruitment, paid search and external posting are outside this walkthrough.
+## Hosted demo
+
+The Vercel project `foresight` serves Next.js from `apps/web`. Set `FORESIGHT_API` to the HTTPS origin of the Render service before building and at runtime. Deploy from that directory with `vercel deploy --prod` after checking the project link. The older MarketMirror project uses a different build configuration.
+
+The Render service runs one worker from `apps/api` with `.venv/bin/python serve.py`. Build with `uv sync --frozen --no-dev --python 3.12`. Configure a Render secret file named `foresight.json` with JSON string fields `DATABASE_URL`, `OPENROUTER_API_KEY` and `FORESIGHT_ACCESS_CODE`. Keep this file outside the repository. Rotate credentials by updating the secret file and redeploying the API.
+
+A secure workspace cookie separates browser profiles. The invitation code gates project changes and cloud inference. It is shared access, so issue it privately. Public survey links use separate invitation tokens. The free API can sleep and the free PostgreSQL database expires. Back up or migrate data before the expiry shown in Render.
