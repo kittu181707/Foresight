@@ -9,21 +9,16 @@ const guidance = {
 };
 type Config = {
   missing?: Partial<Record<keyof typeof guidance, string[]>>;
-  requiresAccess?: boolean;
-  privateDemo?: boolean;
   provider: string;
   market: string;
   analysis: string;
   embedding: string;
   configured: boolean;
-  access: boolean;
   parallel: number;
 };
 export default function Provider() {
   const [config, set] = useState<Config>(),
-    [error, fail] = useState(false),
-    [code, change] = useState(""),
-    [saved, save] = useState(false);
+    [error, fail] = useState(false);
   const [revision, refresh] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
@@ -38,14 +33,11 @@ export default function Provider() {
       .catch(() => {
         if (!controller.signal.aborted) fail(true);
       });
-    save(!!sessionStorage.getItem("foresight-access"));
     return () => controller.abort();
   }, [revision]);
   return (
     <details className="provider">
-      <summary>
-        {config?.privateDemo && !saved ? "Enter demo code" : "AI settings"}
-      </summary>
+      <summary>AI settings</summary>
       <div
         className="card"
         style={{ maxHeight: "calc(100dvh - 90px)", overflowY: "auto" }}
@@ -71,58 +63,11 @@ export default function Provider() {
             </p>
             {config.provider !== "ollama" && (
               <p>
-                Cloud calls use server credits. Only send information you can
-                share with your AI provider.
+                Only send information you can share with your AI provider.
               </p>
             )}
             {!config.configured && (
               <p>Check the provider configuration on the API server.</p>
-            )}
-            {config.requiresAccess && (
-              <p className="caution">
-                Set FORESIGHT_ACCESS_CODE on the API server before using hosted
-                analytics or cloud inference.
-              </p>
-            )}
-            {config.access && (
-              <>
-                {config.privateDemo && (
-                  <p>
-                    Enter your invitation code to create or change a project.
-                    Keep this tab open while you work.
-                  </p>
-                )}
-                <label>
-                  Server access code
-                  <input
-                    type="password"
-                    value={code}
-                    autoComplete="off"
-                    onChange={(e) => change(e.target.value)}
-                  />
-                </label>
-                <button
-                  className="secondary"
-                  disabled={!code}
-                  onClick={() => {
-                    sessionStorage.setItem("foresight-access", code);
-                    save(true);
-                    change("");
-                  }}
-                >
-                  Save for this tab
-                </button>
-                {saved && (
-                  <button
-                    onClick={() => {
-                      sessionStorage.removeItem("foresight-access");
-                      save(false);
-                    }}
-                  >
-                    Forget saved code
-                  </button>
-                )}
-              </>
             )}
             {config.missing && (
               <section aria-label="Integration settings">

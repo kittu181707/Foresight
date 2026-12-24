@@ -128,50 +128,6 @@ def create_app(database_url=None):
             return JSONResponse({"detail": "Open your workspace to continue."}, 403)
         if int(request.headers.get("content-length") or 0) > MAX_FILE + 65536:
             return JSONResponse({"detail": "Upload limit is 16 MiB."}, 413)
-        path = request.url.path.rstrip("/")
-        chargeable = (
-            path.endswith(
-                (
-                    "/analytics",
-                    "/discover",
-                    "/comparison-layout",
-                    "/report/layout",
-                    "/approve",
-                    "/resume",
-                    "/playbook",
-                    "/themes",
-                    "/diagnostic",
-                    "/iterate",
-                )
-            )
-            or "/objections/" in path
-        )
-        hosted_write = (
-            os.getenv("FORESIGHT_PRIVATE_DEMO") == "1"
-            and request.method not in ("GET", "HEAD")
-            and (path == "/api/projects" or path.startswith("/api/projects/"))
-        )
-        if hosted_write or (
-            request.method == "POST" and chargeable and path.startswith("/api/projects/")
-        ):
-            code = os.getenv("FORESIGHT_ACCESS_CODE", "")
-            if hosted_write and not code:
-                return JSONResponse({"detail": "Demo access is not configured."}, 503)
-            if code and not secrets.compare_digest(
-                code.encode(), request.headers.get("x-foresight-access", "").encode()
-            ):
-                return JSONResponse({"detail": "Enter the server access code in AI settings."}, 403)
-            if (
-                not code
-                and (path.endswith("/analytics") or providers.provider() != "ollama")
-                and os.getenv("SECURE_COOKIES") == "1"
-            ):
-                return JSONResponse(
-                    {
-                        "detail": "Set FORESIGHT_ACCESS_CODE on the API server before hosted inference."
-                    },
-                    403,
-                )
         token = request.cookies.get(COOKIE)
         fresh = not token or len(token) != 64
         if fresh:
@@ -256,12 +212,9 @@ def create_app(database_url=None):
             )
         return {
             "missing": missing,
-            "privateDemo": os.getenv("FORESIGHT_PRIVATE_DEMO") == "1",
-            "requiresAccess": os.getenv("SECURE_COOKIES") == "1"
-            and not os.getenv("FORESIGHT_ACCESS_CODE"),
             "provider": kind,
             "configured": configured,
-            "access": bool(os.getenv("FORESIGHT_ACCESS_CODE")),
+            "access": False,
             "parallel": providers.parallelism() if kind != "ollama" else 1,
             "market": providers.model("market")
             if kind != "ollama"

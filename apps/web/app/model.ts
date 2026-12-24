@@ -54,7 +54,6 @@ export async function request<T>(
     cache: "no-store",
     headers: {
       "X-Foresight": "workspace",
-      "X-Foresight-Access": sessionStorage.getItem("foresight-access") || "",
       ...(!form && body ? { "Content-Type": "application/json" } : {}),
     },
     body: form ? body : JSON.stringify(body),

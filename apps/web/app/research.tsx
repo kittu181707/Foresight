@@ -123,11 +123,11 @@ export function Discovery({ start }: { start: (body: object) => void }) {
       <div className="sourceChecks">
         {(
           [
-            ["OpenRouter web search (paid)", web, W],
+            ["OpenRouter web search", web, W],
             ["Google News", news, N],
             ["App Store", store, S],
             ["World Bank age and income distributions", demographics, D],
-            ["Brave Search (may incur fees)", brave, B],
+            ["Brave Search", brave, B],
           ] as const
         ).map(([title, on, toggle]) => (
           <label key={title}>
@@ -142,9 +142,8 @@ export function Discovery({ start }: { start: (body: object) => void }) {
       </div>
       <p className="hint">
         Company lookup uses Wikipedia and eligible SEC filings. Search terms and
-        country go to selected services. The configured model (charges may
-        apply) reviews public excerpts. App Store and World Bank need a
-        two-letter country code.
+        country go to selected services. The configured model reviews public
+        excerpts. App Store and World Bank need a two-letter country code.
       </p>
       <button
         type="button"

@@ -297,7 +297,7 @@ function Home({
             <p className="hint">
               Creating the project sends this name to Google News, Wikipedia and
               eligible SEC lookups and public excerpts to the configured AI
-              provider for company and audience analysis. Charges may apply.
+              provider for company and audience analysis.
             </p>
             <details className="researchBox">
               <summary>Market and evidence sources</summary>
@@ -343,7 +343,7 @@ function Home({
                   checked={web}
                   onChange={(e) => ground(e.target.checked)}
                 />{" "}
-                Include paid OpenRouter web search
+                Include OpenRouter web search
               </label>
             </div>
             {draft ? (
@@ -543,7 +543,7 @@ function Home({
               Two matched trials · {5 * count} simulation steps. The provider
               may batch profiles and check simulated behavior descriptions for
               duplicates. Additional research, embedding, diagnosis and advisor
-              calls. Charges may apply.
+              calls.
             </p>
           </>
         ) : (

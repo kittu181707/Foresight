@@ -870,11 +870,9 @@ export default function Lab({
               {lab.state === "ready" && (
                 <p>
                   Approval sends the query to selected providers and fetches the
-                  listed URLs. Brave Search may use paid credits.{" "}
+                  listed URLs.{" "}
                   {d.model.remote
-                    ? "Inference via " +
-                      d.model.remote +
-                      " may incur charges. No automatic retries."
+                    ? "Runs via " + d.model.remote + ". No automatic retries."
                     : "Each local decision can retry once."}
                 </p>
               )}

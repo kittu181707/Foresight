@@ -847,7 +847,7 @@ function Interpretation({ base, run }: { base: string; run: Run }) {
       <section>
         <p>
           Send aggregate results, offer terms and available simulated themes to
-          the analysis provider. One model call, charges may apply.
+          the analysis provider. One model call.
         </p>
         <button type="button" disabled={pending} onClick={generate}>
           {pending ? "Preparing diagnosis…" : "Generate diagnosis"}
@@ -1196,8 +1196,7 @@ export default function Dashboard({
             <>
               <p className="fd-note">
                 Group this offer’s simulated feedback using the configured
-                embedding model. This sends excerpts to the provider and may
-                incur charges.
+                embedding model.
               </p>
               <button
                 className="secondary"

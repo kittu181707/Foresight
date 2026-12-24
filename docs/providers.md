@@ -4,7 +4,7 @@
 
 Set OPENROUTER_API_KEY in the FastAPI process environment and restart that process. Use a restricted key with a provider-side credit limit. The default provider is openrouter. No provider key goes in Next.js. AI settings shows configuration and concurrency without sending a model request. Configured means the server found the settings. It does not establish account credit, provider health or successful inference.
 
-On a shared server set SECURE_COOKIES=1 and a strong, separate FORESIGHT_ACCESS_CODE before allowing access. Enter the access code under AI settings. It lives in this tab's session storage. Never enter the model API key there. This simple control is designed for a private demonstration. Public multi-user operation needs account-level authentication, quotas and abuse protection. Run one API worker process with the current persistent job queue.
+On a shared server set SECURE_COOKIES=1. Run one API worker process with the current persistent job queue.
 
 | API environment variable | Default or behavior |
 | --- | --- |
@@ -16,9 +16,8 @@ On a shared server set SECURE_COOKIES=1 and a strong, separate FORESIGHT_ACCESS_
 | FORESIGHT_CONCURRENCY | 10 concurrent remote requests per API process, clamped to 1–100 |
 | FORESIGHT_REQUESTS_PER_MINUTE | Nonnegative integer. Zero disables pacing. Positive values space remote request starts evenly within each API process. |
 | FORESIGHT_MAX_CALLS | Ceiling per approved market or lab job, 1–1005. Automated markets include one embedding request per batch of up to 32 reactions on the selected offer plus two analysis requests. Each market has a separate 1,000-step cap. Standalone actions such as layout, search and playbook requests are outside that budget. |
-| FORESIGHT_ACCESS_CODE | Server-selected code required for AI actions when configured. Required in hosted cloud mode with secure cookies. |
 
-A provider rate limit starts a cooldown for the process. Inspect the saved run before resuming. Requests already dispatched may incur charges even when validation fails. Retry missing analysis stages manually after the cooldown.
+A provider rate limit starts a cooldown for the process. Inspect the saved run before resuming. Retry missing analysis stages manually after the cooldown.
 
 For a compatible service set FORESIGHT_PROVIDER=compatible, FORESIGHT_CHAT_URL, FORESIGHT_CHAT_KEY and FORESIGHT_CHAT_MODEL. Supply FORESIGHT_EMBED_URL and FORESIGHT_EMBED_MODEL for embeddings. Both endpoints must be trusted HTTPS services using the same credential. Chat requires JSON Schema, a seed and the chat completions response shape. The OpenRouter search option is provider specific.
 
@@ -26,7 +25,7 @@ For local use set FORESIGHT_PROVIDER=ollama, FORESIGHT_MODEL and FORESIGHT_EMBED
 
 ## Research and experiment flow
 
-1. Create a project with a public company name, a proposed decision and a measurable objective. Google News is queried for the supplied name. Paid web grounding is opt-in. The extraction model receives public excerpts. Review all proposed fields before confirmation. Only exact quotations prefill empty draft fields. If evidence is missing, use a direct source or a brief. Neither a headline nor a citation proves relevance.
+1. Create a project with a public company name, a proposed decision and a measurable objective. Google News is queried for the supplied name. Web grounding is optional. The extraction model receives public excerpts. Review all proposed fields before confirmation. Only exact quotations prefill empty draft fields. If evidence is missing, use a direct source or a brief. Neither a headline nor a citation proves relevance.
 2. Review the source-linked behavioral segments. National demographic observations remain separate from hypothetical audience weights. The decision is withheld during profile creation. Use a neutral baseline and phrase the change as the proposed new terms. Use the priced comparison for financial constraints and competitor price dynamics.
 3. Review the model, inputs and call count. One hundred profiles, two arms and one trial require 300 logical steps. By default, cloud runs generate each profile independently, then issue 200 isolated decisions. When embeddings are available, the preview reserves up to two screens and one replacement request per ten profiles, rounded up. All work stays within the configured ceiling. The preview caps simulation calls including diversity checks and replacement profiles. Every step is reserved before dispatch. Cancellation can leave a batch in flight. A remote failure pauses new batches. Resumption skips previously reserved calls to prevent duplicate charges, so results can be incomplete. Stage subtotals include charges reported by the provider, even if the response later failed validation. Consult the provider ledger for billing.
 4. Inspect indicators and the population. Select objection grouping to send non-buy explanations to the embedding provider. Ask for an OpenUI view to send a layout question. Manual views and replay use stored responses. The optional saved playbook sends offer economics, the objective, group descriptions, aggregate simulation results and up to twelve public excerpts to the analysis provider. The server verifies group and source IDs. Interpretations still require review.

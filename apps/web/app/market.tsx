@@ -995,7 +995,7 @@ export default function Market({ project: p }: { project: Project }) {
                   optional aggregate income, then one profile and assigned terms
                   and price per decision.{" "}
                   {d.model.remote
-                    ? "Charges may apply. Invalid profiles can be regenerated individually within the approved limit."
+                    ? "Invalid profiles can be regenerated individually within the approved limit."
                     : "Up to one retry per step."}{" "}
                   Maximum {d.limit} simulation calls.
                   {d.model.remote && !!d.profile_batches && (
@@ -1009,7 +1009,7 @@ export default function Market({ project: p }: { project: Project }) {
                     </>
                   )}
                   {d.design.automate &&
-                    " Additional provider calls for embeddings, diagnosis and the playbook will use simulated feedback, financial inputs and public research. Charges may apply."}
+                    " Additional provider calls for embeddings, diagnosis and the playbook will use simulated feedback, financial inputs and public research."}
                 </p>
               </>
             )}

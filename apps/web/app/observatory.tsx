@@ -254,8 +254,8 @@ function Themes() {
   return (
     <div>
       <p>
-        Group objections across trials using the configured embedding provider
-        (charges may apply). A response joins a representative at cosine
+        Group objections across trials using the configured embedding provider.
+        A response joins a representative at cosine
         similarity of 0.78 or higher.
       </p>
       <button
@@ -747,8 +747,8 @@ function PriceExperiments({ run, path, busy, iterate }: Props) {
                   same customers, terms, costs and capacity. This sends{" "}
                   {run.analysis.profiles * run.data.design.repeats} new
                   decisions plus embeddings, diagnosis and strategy to the
-                  configured provider. Charges may apply. A saved revision
-                  reopens without new calls.
+                  configured provider. A saved revision reopens without new
+                  calls.
                 </p>
                 <button
                   className="secondary"
@@ -872,8 +872,8 @@ export default function Observatory(props: Props) {
           <p className="hint">
             {run.analysis.profiles * run.data.design.repeats} new decisions plus
             embeddings, diagnosis and a new playbook. The provider receives
-            profiles, revised terms, reactions and research. Charges may apply.
-            A saved revision will reopen without another charge.
+            profiles, revised terms, reactions and research. A saved revision
+            reopens without new calls.
           </p>
           <button
             className="primary"
@@ -953,7 +953,7 @@ export default function Observatory(props: Props) {
             <p>
               Send the objective, offer details, simulated results, audience
               assumptions and public excerpts to the analysis model. One model
-              call, saved with this run. Charges may apply.
+              call, saved with this run.
             </p>
             <button className="secondary" disabled={pending} onClick={advise}>
               {pending ? "Preparing playbook…" : "Generate decision playbook"}

@@ -53,7 +53,6 @@ export async function POST(req: NextRequest) {
         headers: {
           "Content-Type": "application/json",
           "X-Foresight": "workspace",
-          "X-Foresight-Access": req.headers.get("X-Foresight-Access") || "",
           cookie: "foresight_workspace=" + cookie,
         },
         body: JSON.stringify({ revision, ...context }),
