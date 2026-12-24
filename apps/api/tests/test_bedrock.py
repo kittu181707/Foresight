@@ -59,6 +59,38 @@ def test_explicit_openrouter_overrides_bedrock_credentials(monkeypatch):
     assert providers.provider() == "openrouter"
 
 
+def test_compatible_chat_disables_reasoning_budget(monkeypatch):
+    captured = {}
+
+    def fake_post(kind, payload):
+        captured.update(payload)
+        return {
+            "choices": [
+                {
+                    "finish_reason": "stop",
+                    "message": {"content": '{"ok":true}'},
+                }
+            ]
+        }
+
+    monkeypatch.setenv("FORESIGHT_PROVIDER", "compatible")
+    monkeypatch.setattr(providers, "post", fake_post)
+    reply = providers.chat(
+        {
+            "model": "deepseek-v4.1-flash-1017",
+            "messages": [{"role": "user", "content": "Say ok"}],
+            "format": {
+                "type": "object",
+                "properties": {"ok": {"type": "boolean"}},
+                "required": ["ok"],
+            },
+            "options": {"temperature": 0, "num_predict": 40},
+        }
+    )
+    assert captured["reasoning_effort"] == "none"
+    assert reply["message"]["content"] == '{"ok":true}'
+
+
 def test_converse_messages_keep_system_and_user_turns():
     system, turns = bedrock.converse_messages(
         [

@@ -326,9 +326,17 @@ def chat(body):
     if provider() == "openrouter":
         payload["max_completion_tokens"] = payload.pop("max_tokens")
         payload["provider"] = {"require_parameters": True, "allow_fallbacks": False}
+    if provider() == "compatible":
+        # Reasoning models otherwise spend the completion budget before JSON starts.
+        payload["reasoning_effort"] = os.getenv("FORESIGHT_REASONING_EFFORT", "none").strip() or "none"
     raw = post("chat", payload)
     item = next(iter(raw.get("choices") or []), None)
-    if not item or item.get("finish_reason") != "stop":
+    message = item.get("message") if isinstance(item, dict) else None
+    content = message.get("content") if isinstance(message, dict) else None
+    finished = item.get("finish_reason") if isinstance(item, dict) else None
+    if finished != "stop" and not (
+        finished == "length" and isinstance(content, str) and content.strip().startswith("{")
+    ):
         raise ValueError("Incomplete model response")
     message = item.get("message")
     if not isinstance(message, dict) or not isinstance(message.get("content"), str):
