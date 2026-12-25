@@ -97,12 +97,38 @@ export function generatePersonas(input: {
   return post<GeneratePersonasResponse>("/generate_personas", input);
 }
 
-export function runSimulation(input: {
+export async function runSimulation(input: {
   company_profile: CompanyIntelResponse["company_profile"];
   scenario: string;
   personas: Persona[];
 }) {
-  return post<SimulateResponse>("/simulate", input);
+  // Limit each request to a few worker waves so a large group can finish
+  // inside the hosting proxy timeout. Analyze only after all batches return.
+  const batchSize = 10;
+  if (input.personas.length <= batchSize || input.personas.length > 100)
+    return post<SimulateResponse>("/simulate", input);
+
+  const combined: SimulateResponse = {
+    reactions: [],
+    meta: { time_taken_sec: 0, input_tokens: 0, output_tokens: 0 },
+    warnings: [],
+    failed_personas: 0,
+  };
+  for (let i = 0; i < input.personas.length; i += batchSize) {
+    const batch = await post<SimulateResponse>("/simulate", {
+      ...input,
+      personas: input.personas.slice(i, i + batchSize),
+    });
+    combined.reactions.push(...batch.reactions);
+    combined.failed_personas = (combined.failed_personas ?? 0) + (batch.failed_personas ?? 0);
+    combined.warnings?.push(...(batch.warnings ?? []).map(
+      warning => `Batch ${i / batchSize + 1}: ${warning}`,
+    ));
+    combined.meta.time_taken_sec += batch.meta.time_taken_sec;
+    combined.meta.input_tokens += batch.meta.input_tokens;
+    combined.meta.output_tokens += batch.meta.output_tokens;
+  }
+  return combined;
 }
 
 export function analyzeReactions(input: {
