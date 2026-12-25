@@ -112,8 +112,8 @@
 .fd-legend button[aria-pressed="true"],
 .fd-allocation[aria-pressed="true"],
 .fd-allocation:hover {
-  background: #eef3ff;
-  color: #294ab0;
+  background: #163056;
+  color: #d6e8ff;
 }
 .fd [data-mood="positive"] {
   background: #13836b;
@@ -149,7 +149,7 @@
   text-align: left;
 }
 .fd-allocation span:nth-child(2) {
-  background: #e8edf6;
+  background: #1a2438;
   border-radius: 5px;
   overflow: hidden;
 }

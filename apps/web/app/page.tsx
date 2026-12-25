@@ -510,17 +510,46 @@ function Home({
         >
           {!draft ? (
             <>
-              <label>
-                Enter your company name
-                <input
-                  disabled={busy}
-                  value={company}
-                  maxLength={400}
-                  onChange={(e) => setCompany(e.target.value)}
-                  placeholder="e.g. Apple, Spotify, a product page name"
-                  autoComplete="off"
-                />
-              </label>
+              <div className="launchCommand">
+                <label>
+                  Company
+                  <input
+                    disabled={busy}
+                    value={company}
+                    maxLength={400}
+                    onChange={(e) => setCompany(e.target.value)}
+                    placeholder="Apple, Spotify, Shopify"
+                    autoComplete="off"
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={
+                    busy ||
+                    !company.trim() ||
+                    country.length === 1 ||
+                    (!!url.trim() && !/^https?:\/\//i.test(url.trim()))
+                  }
+                  onClick={() =>
+                    create(
+                      company.trim(),
+                      ("Research " + company.trim()).slice(0, 400),
+                      company.trim(),
+                      web,
+                      { country, url: url.trim() },
+                      undefined,
+                      undefined,
+                      (p) => {
+                        keep(p);
+                        automaticMode(true);
+                      },
+                    )
+                  }
+                >
+                  Build profile
+                </button>
+              </div>
               <details className="researchBox">
                 <summary>Official page or market country</summary>
                 <label>
@@ -558,38 +587,8 @@ function Home({
                   Include live web search when the provider supports it
                 </label>
               </details>
-              <div className="launchRow" style={{ marginTop: 16 }}>
-                <button
-                  type="button"
-                  className="primary"
-                  disabled={
-                    busy ||
-                    !company.trim() ||
-                    country.length === 1 ||
-                    (!!url.trim() && !/^https?:\/\//i.test(url.trim()))
-                  }
-                  onClick={() =>
-                    create(
-                      company.trim(),
-                      ("Research " + company.trim()).slice(0, 400),
-                      company.trim(),
-                      web,
-                      { country, url: url.trim() },
-                      undefined,
-                      undefined,
-                      (p) => {
-                        keep(p);
-                        automaticMode(true);
-                      },
-                    )
-                  }
-                >
-                  Build profile
-                </button>
-              </div>
               <p className="launchHint">
-                Wikipedia, news and any official page you add are cited before
-                the simulation starts.
+                Cited public sources first. Then one decision.
               </p>
             </>
           ) : (
@@ -623,7 +622,7 @@ function Home({
               {research && (
                 <div className="launchProfile">
                   {research.identity && (
-                    <p className="launchHint">{research.identity.excerpt}</p>
+                    <p className="launchExcerpt">{research.identity.excerpt}</p>
                   )}
                   {research.gaps
                     .filter((gap) => /news|429/i.test(gap))
