@@ -1027,3 +1027,22 @@ def test_discover_keeps_audience_when_decision_factors_and_barriers_are_empty(
         dumped = json.dumps(research["industry"])
         assert "Merchants compare" not in dumped
         assert "migration cost" not in dumped
+
+
+def test_company_news_drops_passing_mentions_and_entertainment_headlines():
+    assert discovery.company_news("Spotify", "Spotify Adds User Notes to Playlist Tracks")
+    assert discovery.company_news(
+        "Spotify", "Can Higher ARPU Keep Spotify's Premium Revenue Growing?"
+    )
+    assert discovery.company_news(
+        "Spotify", "Spotify's 9.3% ARPU Rise Signals Stronger Premium Monetization"
+    )
+    assert not discovery.company_news(
+        "Spotify", "BTS' Jimin earns 1.5 bil. Spotify streams with solo track"
+    )
+    assert not discovery.company_news(
+        "Spotify", "How Long-Term Care Costs Drain the Middle Class"
+    )
+    assert not discovery.company_news(
+        "Spotify", "Spotify’s secret to winning the hiring war? Keep your talent moving"
+    )

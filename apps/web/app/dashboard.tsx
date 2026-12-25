@@ -154,6 +154,20 @@ function isNews(item: { kind?: string; url: string }) {
     sourceKind(item) === "News headline" || /news\.google\.com/i.test(item.url)
   );
 }
+function relevantNews(query: string, title: string) {
+  const name = query.trim().toLocaleLowerCase();
+  const text = title.toLocaleLowerCase();
+  if (!name || !text.includes(name)) return false;
+  const starts = text.startsWith(name);
+  const business =
+    /\b(revenue|profit|price|pricing|premium|subscription|churn|arpu|earnings|product|feature|plan|customer|lawsuit)\b/i.test(
+      title,
+    );
+  const loose =
+    /\b(streams?|song|album|hiring|career)\b/i.test(title) && !business;
+  if (loose) return false;
+  return starts || business;
+}
 function sourceKind(item: { kind?: string; url: string }) {
   if (item.kind) return item.kind;
   if (/wikipedia\.org/i.test(item.url)) return "Company overview · verify identity";
@@ -235,7 +249,9 @@ function Company({ run, sources }: { run: Run; sources: Dossier[] }) {
         const items = intelItems(s);
         const wiki = items.filter(isWiki);
         const official = items.filter(isOfficial);
-        const news = items.filter(isNews);
+        const news = items.filter(
+          (item) => isNews(item) && relevantNews(s.query, item.excerpt || ""),
+        );
         const entries = Object.entries<Research["claims"]>(
           s.company_profile ?? {},
         ).filter(([, v]) => v?.length);

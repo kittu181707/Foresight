@@ -151,7 +151,7 @@ def sources(settings):
         raw = fetch("https://news.google.com/rss/search?" + urlencode(params))
         if b"<!ENTITY" in raw.upper() or b"<!DOCTYPE" in raw.upper():
             raise ValueError
-        for item in ElementTree.fromstring(raw).findall("./channel/item")[:4]:
+        for item in ElementTree.fromstring(raw).findall("./channel/item")[:10]:
             add(
                 "News headline",
                 item.findtext("link") or "",

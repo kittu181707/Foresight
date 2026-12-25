@@ -483,24 +483,23 @@ function Home({
       <section className="launchHero">
         <small>Foresight</small>
         <h1>Test the market before you launch.</h1>
-        <p>
-          Enter a company, confirm the public profile, then simulate 100 people
-          against the decision. Simulated choices stay separate from surveys.
-        </p>
-        <div className="launchSteps">
-          <article>
-            <b>1 · Company</b>
-            <span>Public profile, cited sources, audience.</span>
-          </article>
-          <article>
-            <b>2 · Decision</b>
-            <span>Price the change if willingness to pay matters.</span>
-          </article>
-          <article>
-            <b>3 · Report</b>
-            <span>Six tabs, then pivot and re-simulate.</span>
-          </article>
-        </div>
+        <p>Type a company. Read the profile. Test one decision.</p>
+        {!draft && (
+          <div className="launchSteps">
+            <article>
+              <b>1 · Company</b>
+              <span>Public profile and audience.</span>
+            </article>
+            <article>
+              <b>2 · Decision</b>
+              <span>One change, priced if needed.</span>
+            </article>
+            <article>
+              <b>3 · Report</b>
+              <span>Six tabs, then pivot.</span>
+            </article>
+          </div>
+        )}
         <form
           className="launchCard"
           onSubmit={(event) => {
@@ -598,9 +597,7 @@ function Home({
                   <b>
                     Profile ready · {research?.identity?.title || company}
                   </b>
-                  <p className="launchHint">
-                    Describe the decision. Adjust the baseline only if needed.
-                  </p>
+                  <p className="launchHint">What should the market react to?</p>
                 </div>
                 <button
                   type="button"
@@ -745,12 +742,12 @@ function Home({
                   </div>
                 </fieldset>
               </details>
-              <label>
-                Decision to simulate
+              <label className="launchDecision">
+                Decision
                 <textarea
                   required
                   maxLength={400}
-                  placeholder="e.g. Keep Premium and add a family plan"
+                  placeholder="Add a family plan, change the price, or launch a new tier"
                   value={question}
                   onChange={(e) => setQ(e.target.value)}
                 />
@@ -933,12 +930,11 @@ function Home({
                   overview before you simulate.
                 </p>
               )}
-              <p className="launchMeta">
-                <span>{count} profiles</span>
-                <span>One matched trial</span>
-                <span>{3 * count} simulation steps</span>
-                <span>Playbook after the run</span>
-              </p>
+              <div className="launchMetaPills">
+                <span>{count} people</span>
+                <span>Matched trial</span>
+                <span>Playbook</span>
+              </div>
             </>
           )}
         </form>

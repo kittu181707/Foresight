@@ -222,6 +222,31 @@ select:focus {
   font-size: 16px;
 }
 
+.launchDecision textarea {
+  min-height: 88px;
+  font-size: 16px;
+}
+
+.launchMetaPills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.launchMetaPills span {
+  background: var(--accent-soft);
+  color: #d6e8ff;
+  border: 1px solid #2b4d7a;
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.launchProfile {
+  padding: 4px 0 2px;
+}
+
 .launchGroups {
   margin: 16px 0 0;
   padding: 14px;

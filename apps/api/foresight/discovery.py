@@ -515,6 +515,32 @@ def mentions(query, title, excerpt):
     return bool(tokens) and all(token in words for token in tokens)
 
 
+NEWS_BUSINESS = re.compile(
+    r"\b(revenue|profit|loss|price|pricing|premium|subscription|subscriber|churn|"
+    r"retention|arpu|earnings|product|feature|plan|customer|lawsuit|antitrust|"
+    r"acquires?|acquisition|market share)\b",
+    re.IGNORECASE,
+)
+NEWS_LOOSE = re.compile(
+    r"\b(streams?|streamed|song|album|concert|hiring|career|recipe)\b",
+    re.IGNORECASE,
+)
+
+
+def company_news(query, title):
+    """Keep headlines about the company. Drop passing mentions and entertainment items."""
+    if not mentions(query, title, title):
+        return False
+    name = company_name(query)
+    head = company_name(title)
+    starts = head.startswith(name)
+    business = bool(NEWS_BUSINESS.search(title))
+    loose = bool(NEWS_LOOSE.search(title)) and not business
+    if loose:
+        return False
+    return starts or business
+
+
 def identity(query):
     """Resolve a company overview, including names whose default article is not a company."""
     try:
@@ -719,7 +745,7 @@ def discover(q):
             item
             for item in items
             if item.get("kind") != "News headline"
-            or mentions(query_name, item.get("excerpt", ""), item.get("excerpt", ""))
+            or company_news(query_name, item.get("excerpt", ""))
         ]
         items = [dict(row, id=index + 1) for index, row in enumerate(kept)]
         if not any(item.get("kind") == "News headline" for item in items):
