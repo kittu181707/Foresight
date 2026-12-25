@@ -1,4 +1,4 @@
-# AI providers and reference implementation
+# AI providers and implementation
 
 ## Start with one server credential
 
@@ -32,19 +32,19 @@ Provider changes cannot silently resume frozen jobs with a different model ident
 4. Inspect indicators and the population. Select objection grouping to send non-buy explanations to the embedding provider. Ask for an OpenUI view to send a layout question. Manual views and replay use stored responses. The optional saved playbook sends offer economics, the objective, group descriptions, aggregate simulation results and up to twelve public excerpts to the analysis provider. The server verifies group and source IDs. Interpretations still require review.
 5. Freeze the prediction and compare it with independent evidence. Survey data and observed counts are separate measures. The priced lab can include aggregate validation in the critic and strategy prompts. Individual survey comments are excluded.
 
-## Oracus comparison
+## Implementation stages
 
-Reviewed [Oracus backend](https://github.com/ishan-kshirsagar0-7/Oracus-AI/tree/6786381081e4ae152ad34e78c5e90f2a1bb40f99/backend) as a workflow reference. The public API uses a ten-permit simulation semaphore. Foresight uses its own worker and measurement definitions. Bedrock Nova 2 Lite, Titan Text Embeddings V2 and Nova grounding match the AWS model path used by Oracus. OpenRouter remains the backup when AWS credentials are absent. Frozen jobs keep the provider and model identity recorded at preview.
+OpenRouter remains the backup when AWS credentials are absent. Frozen jobs keep the provider and model identity recorded at preview.
 
-| Reference stage | Foresight implementation | Important difference |
+| Stage | Foresight implementation | Behavior |
 | --- | --- | --- |
 | Company intelligence | discovery.py, signals.py | Cited excerpts with manual confirmation and optional paid web search |
 | Persona generation | concept.tsx, market.py, cohorts.py | Behavioral groups plus a labeled assumed age scaffold when no observed mix is supplied. Assumed income is never invented, and assumed bands never drive income correlation |
 | Simulation | jobs.py, market.py | Bounded two-phase cloud batches and isolated matched alternatives |
-| Analysis | insights.py, observatory.tsx | Matched profile-trials, required ratings, sentiment spread, bimodal detection, segment risk, Oracus-style behavior labels, switching, relationship-specific engagement proxies and cosine or wording neighborhoods |
+| Analysis | insights.py, observatory.tsx | Matched profile-trials, required ratings, sentiment spread, bimodal detection, segment risk, behavior labels, switching, relationship-specific engagement proxies and cosine or wording neighborhoods |
 | Baseline | discovery.py, reality.py | Optional SEC ticker lookup and independent validation. No automatic private revenue or churn estimate |
 | Advisor | advisor.py, lab.py | Persisted playbook with counterargument, group actions and a stopping rule |
 
-Churn risk uses simulated existing customers choosing leave or reduce. Acquisition uses prospective customers choosing join. Win-back uses former customers choosing return. Loyalty paradox uses existing customers reporting negative sentiment while maintaining or increasing engagement. Missing group support or missing engagement within the relevant group suppresses the measure. Sentiment spread is the population standard deviation of complete simulated scores on a scale from −1 to 1. Repeated profile-trials are correlated. Income correlation and revenue-weighted sentiment are omitted without credible inputs. The results are not benchmarked against Oracus for speed, cost or accuracy.
+Churn risk uses simulated existing customers choosing leave or reduce. Acquisition uses prospective customers choosing join. Win-back uses former customers choosing return. Loyalty paradox uses existing customers reporting negative sentiment while maintaining or increasing engagement. Missing group support or missing engagement within the relevant group suppresses the measure. Sentiment spread is the population standard deviation of complete simulated scores on a scale from −1 to 1. Repeated profile-trials are correlated. Income correlation and revenue-weighted sentiment are omitted without credible inputs.
 
 [OpenRouter structured outputs](https://openrouter.ai/docs/guides/features/structured-outputs) · [Embeddings](https://openrouter.ai/docs/api/api-reference/embeddings/create-embeddings) · [Web search](https://openrouter.ai/docs/guides/features/plugins/web-search)

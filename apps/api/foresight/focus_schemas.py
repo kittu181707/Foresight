@@ -1,4 +1,4 @@
-"""Pydantic contracts for the Oracus-compatible focus-group pipeline and run history."""
+"""Pydantic contracts for the focus-group pipeline and run history."""
 
 from typing import Annotated, Any, Literal
 
@@ -183,7 +183,7 @@ def normalize_verdict(value: object) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Core response contracts (mirror Oracus backend schemas)
+# Core response contracts
 # ---------------------------------------------------------------------------
 
 

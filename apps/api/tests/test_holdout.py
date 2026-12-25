@@ -26,7 +26,7 @@ def pilot():
     }
     manifest = {
         "commitment": holdout.commit(reveal),
-        "engines": ["foresight", "oracus"],
+        "engines": ["foresight", "reference"],
         "cases": [
             {
                 "brief_id": "hiring-price",
@@ -61,7 +61,7 @@ def test_scores_observed_benchmark_without_imputing_other_engine(pilot):
     assert row["prior_by_arm"]["lift_mae_pp"] == 1
     assert row["predictions"]["foresight"]["lift_mae_pp"] == 1
     assert row["predictions"]["foresight"]["timing"] == "retrospective"
-    assert row["predictions"]["oracus"]["status"] == "missing"
+    assert row["predictions"]["reference"]["status"] == "missing"
     assert result["shared_complete_briefs"] == []
 
 

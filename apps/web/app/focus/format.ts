@@ -49,7 +49,7 @@ export function cleanThemeLabel(label: string): string {
   return label.replace(/\*\*/g, "").replace(/\*/g, "").trim();
 }
 
-// Mirrors Oracus' visual helper: first integer in the baseline string, else fallback.
+// The visual helper uses the first integer in the baseline string, else fallback.
 export function extractNumber(str: string | null | undefined, fallback: number): number {
   const match = String(str ?? "").match(/(\d+)/);
   return match ? parseInt(match[0], 10) : fallback;

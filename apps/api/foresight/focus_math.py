@@ -19,7 +19,7 @@ def _mapping(item):
 
 
 def normalize_sentiment_score(value) -> float:
-    """Squish hallucinated 1-10 sentiment scores into -1.0..1.0 (Oracus normalization)."""
+    """Squish hallucinated 1-10 sentiment scores into -1.0..1.0."""
     try:
         score = float(value)
     except (TypeError, ValueError):

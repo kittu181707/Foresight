@@ -10,7 +10,7 @@ Small teams often have a spreadsheet for pricing and a separate pile of customer
 
 Bring a company, an idea or a product page. Review evidence, confirm the baseline and create alternatives. The same simulated profiles see each offer in isolation. Foresight calculates results from the recorded choices and shows which customers switched, what they cited and which alternatives meet the team's constraints. The team can freeze a prediction before collecting blind survey answers or importing measured signups and purchases.
 
-We took inspiration from [Oracus AI](https://devpost.com/software/oracus-ai) and its focus-group workflow. Our implementation emphasizes matched experiments, a binding financial constraint, competitor and peer scenarios, and preserving the original forecast when independent evidence challenges it.
+The implementation emphasizes matched experiments, a binding financial constraint, competitor and peer scenarios, and preserving the original forecast when independent evidence challenges it.
 
 ## Suggested live walkthrough
 

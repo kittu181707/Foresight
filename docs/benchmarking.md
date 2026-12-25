@@ -1,6 +1,6 @@
-# Benchmarking Foresight against Oracus
+# Benchmarking Foresight
 
-Use two separate comparisons: (1) 100 identical synthetic profiles reacting to one offer, and (2) a full two-offer decision with the same brief, eligibility, deadline and outcome. Keep the four-cell demo (two offers across two trials) separate. The historical 122.9 seconds excluded idle/debug time and included manual recovery and diagnostic retries; it is not a native clean-run baseline. Oracus's public timing and price are creator-reported, not measurements to put in this ledger.
+Use two separate comparisons: (1) 100 identical synthetic profiles reacting to one offer, and (2) a full two-offer decision with the same brief, eligibility, deadline and outcome. Keep the four-cell demo (two offers across two trials) separate. The historical 122.9 seconds excluded idle/debug time and included manual recovery and diagnostic retries; it is not a native clean-run baseline.
 
 From the API directory, run:
 

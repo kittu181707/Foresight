@@ -135,7 +135,7 @@ function buildContent(input: FocusReportInput): Content[] {
   } = input;
 
   content.push({
-    text: "ORACUS AI    /    STRATEGIC SIMULATION REPORT",
+    text: "FORESIGHT    /    STRATEGIC SIMULATION REPORT",
     color: BLUE,
     characterSpacing: 1.5,
     fontSize: 8.5,
@@ -403,9 +403,9 @@ function buildContent(input: FocusReportInput): Content[] {
 export async function downloadFocusReport(input: FocusReportInput): Promise<void> {
   const content = buildContent(input);
   const company = input.companyProfile?.company_name || "company";
-  const filename = `oracus-focus-${slugify(company)}${input.runId ? `-${input.runId.slice(0, 8)}` : ""}.pdf`;
+  const filename = `foresight-focus-${slugify(company)}${input.runId ? `-${input.runId.slice(0, 8)}` : ""}.pdf`;
   const footerText = [
-    "Oracus AI  /  Foresight Focus",
+    "Foresight  /  Foresight Focus",
     input.runId ? `Run ${input.runId}` : null,
     formatDate(input.generatedAt),
   ]
@@ -419,9 +419,9 @@ export async function downloadFocusReport(input: FocusReportInput): Promise<void
 
   const doc: TDocumentDefinitions = {
     info: {
-      title: `${company} — Oracus AI simulation report`,
+      title: `${company} — Foresight simulation report`,
       subject: stripQuotes(input.scenario).slice(0, 240),
-      creator: "Oracus AI · Foresight Focus",
+      creator: "Foresight · Foresight Focus",
     },
     pageSize: "A4",
     pageMargins: [42, 44, 42, 52],

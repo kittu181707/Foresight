@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Oracus AI focus simulator — scoped under .focusRoot
+   Foresight focus simulator — scoped under .focusRoot
    Every rule is prefixed with .focusRoot so it wins over global element
    selectors in style.css regardless of CSS import order.
    ========================================================================== */
