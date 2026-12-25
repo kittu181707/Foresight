@@ -1050,3 +1050,6 @@ def test_company_news_drops_passing_mentions_and_entertainment_headlines():
         "Spotify",
         "Barcelona projecting annual revenue of €360 million from the Spotify Camp Nou",
     )
+    assert not discovery.company_news(
+        "Spotify", "Exclusive: See Spotify's Most Streamed Holiday Songs of 2026"
+    )

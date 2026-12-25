@@ -167,7 +167,7 @@ function relevantNews(query: string, title: string) {
   const loose =
     /\b(streams?|song|album|hiring|career)\b/i.test(title) && !business;
   if (loose) return false;
-  return starts || (near && business) || (near && title.length < 90);
+  return starts || (near && business);
 }
 function sourceKind(item: { kind?: string; url: string }) {
   if (item.kind) return item.kind;

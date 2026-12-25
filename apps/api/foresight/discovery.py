@@ -539,7 +539,7 @@ def company_news(query, title):
     loose = bool(NEWS_LOOSE.search(title)) and not business
     if loose:
         return False
-    return starts or (near and business) or (near and not business and len(head) < 90)
+    return starts or (near and business)
 
 
 def identity(query):
