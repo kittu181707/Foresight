@@ -12,6 +12,7 @@ import {
   LoaderCircle,
   Plus,
   RefreshCw,
+  Users,
 } from "lucide-react";
 import { useFocus } from "./store";
 import Tab1CompanyIntel from "./Tab1CompanyIntel";
@@ -23,15 +24,20 @@ import Tab6StrategicPlaybook from "./Tab6StrategicPlaybook";
 import OutcomeValidation from "./OutcomeValidation";
 import { downloadFocusReport } from "./pdf";
 import { errorMessage, formatDate, stripQuotes, truncate } from "./format";
+import {
+  LiftCard,
+  SharedTabs,
+  StatusPill,
+  TabPanel,
+  type TabItem,
+  type Tone,
+} from "../motion-ui";
 
-const TABS = [
-  { id: 1, name: "Company Intel" },
-  { id: 2, name: "Market Landscape" },
-  { id: 3, name: "Focus Group" },
-  { id: 4, name: "Simulation Results" },
-  { id: 5, name: "Deep Analysis" },
-  { id: 6, name: "Strategic Playbook" },
-];
+function verdictTone(verdict?: string | null): Tone {
+  if (verdict === "Proceed") return "positive";
+  if (verdict === "Abandon") return "rose";
+  return "amber";
+}
 
 export default function ScreenDashboard() {
   const {
@@ -52,28 +58,33 @@ export default function ScreenDashboard() {
     runs,
     viewNonce,
   } = useFocus();
-  const [activeTab, setActiveTab] = useState(1);
+  const [activeTab, setActiveTab] = useState("1");
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
 
   useEffect(() => {
-    setActiveTab(1);
+    setActiveTab("1");
   }, [viewNonce]);
 
   const profile = data.companyProfile;
   if (!profile) {
     return (
       <div className="fScreen fCenterCol fFadeIn">
-        <div className="fCard fMissingCard">
+        <LiftCard accent="cobalt" padding="lg" style={{ maxWidth: 460 }}>
           <h2 className="fSectionTitle">Simulation data missing</h2>
           <p className="fSectionText fMt1">
-            This run has no company profile attached. Start a new simulation to build one.
+            This run has no company profile attached. Start a new simulation to
+            build one.
           </p>
-          <button type="button" className="fPrimaryBtn fMt4" onClick={resetAll}>
+          <button
+            type="button"
+            className="primary fs-btn fs-btn-primary fMt4"
+            onClick={resetAll}
+          >
             <Plus size={16} aria-hidden="true" />
             New simulation
           </button>
-        </div>
+        </LiftCard>
       </div>
     );
   }
@@ -81,6 +92,21 @@ export default function ScreenDashboard() {
   const personaTotal = data.personas.length || personaCount;
   const hasPlan = Boolean(data.strategicPlan);
   const warningCount = data.warnings.length + (data.failedPersonas > 0 ? 1 : 0);
+  const verdict = data.strategicPlan?.overall_strategy?.strategic_verdict;
+
+  const tabItems: TabItem[] = [
+    { id: "1", label: "Company Intel", controls: "f-panel-1" },
+    { id: "2", label: "Market Landscape", controls: "f-panel-2" },
+    { id: "3", label: "Focus Group", controls: "f-panel-3" },
+    {
+      id: "4",
+      label: "Simulation Results",
+      badge: data.reactions.length || undefined,
+      controls: "f-panel-4",
+    },
+    { id: "5", label: "Deep Analysis", controls: "f-panel-5" },
+    { id: "6", label: "Strategic Playbook", controls: "f-panel-6" },
+  ];
 
   async function handleExport() {
     if (pdfBusy) return;
@@ -112,138 +138,140 @@ export default function ScreenDashboard() {
   }
 
   return (
-    <div className="fDashboard fFadeIn">
-      {/* Redesigned Header Area */}
-      <div className="fDashHeader">
-        <div>
-          <p className="fDashKicker">Simulation Results</p>
-          <h1 className="fDashTitle">{profile.company_name || companyName || "Loading..."}</h1>
-        </div>
-
-        {/* Dynamic Persona Badge */}
-        <div className="fPersonaBadge">
-          <span className="fPersonaBadgeIcon" aria-hidden="true">
-            👥
-          </span>
-          <span className="fPersonaBadgeText">{personaTotal} AI Personas Active</span>
-        </div>
-      </div>
-
-      {/* Workspace toolbar: save state, history, export, new run */}
-      <div className="fToolbar">
-        <div className="fToolbarLeft">
-          <div className="fSaveState" role="status" aria-live="polite">
-            {saveState.status === "saving" && (
-              <>
-                <LoaderCircle size={14} className="fSpin" aria-hidden="true" />
-                <span className="fSaveSaving">Saving to workspace…</span>
-              </>
-            )}
-            {saveState.status === "saved" && (
-              <>
-                <Check size={14} aria-hidden="true" />
-                <span className="fSaveSaved">
-                  Saved{created ? ` · ${formatDate(created)}` : ""}
-                </span>
-              </>
-            )}
-            {saveState.status === "error" && (
-              <>
-                <AlertTriangle size={14} aria-hidden="true" />
-                <span className="fSaveError">{saveState.error || "Could not save this run."}</span>
-                <button
-                  type="button"
-                  className="fSmallBtn"
-                  onClick={() => void saveCurrentRun()}
-                >
-                  <RefreshCw size={13} aria-hidden="true" />
-                  Retry
-                </button>
-              </>
-            )}
-            {saveState.status === "idle" && (
-              <>
-                <Clock size={14} aria-hidden="true" />
-                <span className="fSaveIdle">
-                  {hasPlan
-                    ? "This run isn't saved yet."
-                    : "Complete the pipeline to save this run."}
-                </span>
-                {hasPlan && (
-                  <button
-                    type="button"
-                    className="fSmallBtn fSmallBtnPrimary"
-                    onClick={() => void saveCurrentRun()}
-                  >
-                    <Download size={13} aria-hidden="true" />
-                    Save run
-                  </button>
+    <div className="fDashboard fs-stack fFadeIn" style={{ gap: 18 }}>
+      <div className="fs-run-header" style={{ marginBottom: 0, paddingBottom: 14 }}>
+        <div className="fs-run-header-top">
+          <div style={{ minWidth: 0 }}>
+            <div className="fs-row fs-wrap" style={{ gap: 8, marginBottom: 4 }}>
+              <span className="fs-kicker">Simulation results</span>
+              {verdict && (
+                <StatusPill tone={verdictTone(verdict)} dot>
+                  {verdict}
+                </StatusPill>
+              )}
+              {runId && (
+                <StatusPill tone="neutral">Run #{runId.slice(0, 8)}</StatusPill>
+              )}
+            </div>
+            <h1 className="fs-page-title">
+              {profile.company_name || companyName || "Loading…"}
+            </h1>
+            <div className="fs-row fs-wrap" style={{ gap: 10, marginTop: 6 }}>
+              <StatusPill tone="cobalt" icon={<Users size={12} aria-hidden="true" />}>
+                {personaTotal} AI Personas
+              </StatusPill>
+              <span className="fs-kpi-sub" role="status" aria-live="polite">
+                {saveState.status === "saving" && (
+                  <span className="fs-row" style={{ gap: 5 }}>
+                    <LoaderCircle size={13} className="fSpin" aria-hidden="true" />
+                    Saving to workspace…
+                  </span>
                 )}
-              </>
-            )}
+                {saveState.status === "saved" && (
+                  <span className="fs-row" style={{ gap: 5, color: "var(--emerald-ink)" }}>
+                    <Check size={13} aria-hidden="true" />
+                    Saved{created ? ` · ${formatDate(created)}` : ""}
+                    {updated && updated !== created
+                      ? ` (updated ${formatDate(updated)})`
+                      : ""}
+                  </span>
+                )}
+                {saveState.status === "error" && (
+                  <span className="fs-row" style={{ gap: 6, color: "var(--rose-ink)" }}>
+                    <AlertTriangle size={13} aria-hidden="true" />
+                    {saveState.error || "Could not save this run."}
+                    <button
+                      type="button"
+                      className="fs-btn fs-btn-secondary fs-btn-sm"
+                      onClick={() => void saveCurrentRun()}
+                    >
+                      <RefreshCw size={12} aria-hidden="true" />
+                      Retry
+                    </button>
+                  </span>
+                )}
+                {saveState.status === "idle" && (
+                  <span className="fs-row" style={{ gap: 6 }}>
+                    <Clock size={13} aria-hidden="true" />
+                    {hasPlan
+                      ? "Unsaved run"
+                      : "Complete pipeline to save"}
+                    {hasPlan && (
+                      <button
+                        type="button"
+                        className="fs-btn fs-btn-secondary fs-btn-sm"
+                        onClick={() => void saveCurrentRun()}
+                      >
+                        <Download size={12} aria-hidden="true" />
+                        Save run
+                      </button>
+                    )}
+                  </span>
+                )}
+              </span>
+            </div>
           </div>
 
-          {updated && saveState.status === "saved" && updated !== created && (
-            <span className="fToolbarMeta">Updated {formatDate(updated)}</span>
-          )}
-          {runId && <span className="fToolbarMeta fToolbarId">Run {runId.slice(0, 8)}</span>}
-        </div>
-
-        <div className="fToolbarRight">
-          <button
-            type="button"
-            className="fToolBtn"
-            onClick={() => setHistoryOpen(true)}
-            aria-label="Open saved simulations"
-          >
-            <History size={15} aria-hidden="true" />
-            History{runs.length > 0 ? ` (${runs.length})` : ""}
-          </button>
-          <button
-            type="button"
-            className="fToolBtn"
-            onClick={() => void handleExport()}
-            disabled={!hasPlan || pdfBusy}
-            aria-label="Export simulation report as PDF"
-          >
-            {pdfBusy ? (
-              <LoaderCircle size={15} className="fSpin" aria-hidden="true" />
-            ) : (
-              <FileDown size={15} aria-hidden="true" />
-            )}
-            {pdfBusy ? "Preparing PDF…" : "Export PDF"}
-          </button>
-          <button type="button" className="fToolBtn fToolBtnAccent" onClick={resetAll}>
-            <Plus size={15} aria-hidden="true" />
-            New simulation
-          </button>
+          <div className="fs-row fs-wrap" style={{ gap: 8 }}>
+            <button
+              type="button"
+              className="secondary fs-btn fs-btn-secondary fs-btn-sm"
+              onClick={() => setHistoryOpen(true)}
+              aria-label="Open saved simulations"
+            >
+              <History size={14} aria-hidden="true" />
+              History{runs.length > 0 ? ` (${runs.length})` : ""}
+            </button>
+            <button
+              type="button"
+              className="secondary fs-btn fs-btn-secondary fs-btn-sm"
+              onClick={() => void handleExport()}
+              disabled={!hasPlan || pdfBusy}
+              aria-label="Export simulation report as PDF"
+            >
+              {pdfBusy ? (
+                <LoaderCircle size={14} className="fSpin" aria-hidden="true" />
+              ) : (
+                <FileDown size={14} aria-hidden="true" />
+              )}
+              {pdfBusy ? "Preparing PDF…" : "Export PDF"}
+            </button>
+            <button
+              type="button"
+              className="primary fs-btn fs-btn-primary fs-btn-sm"
+              onClick={resetAll}
+            >
+              <Plus size={14} aria-hidden="true" />
+              New simulation
+            </button>
+          </div>
         </div>
       </div>
 
       {saveNotice && (
-        <div className="fNotice fNoticeInfo" role="status">
-          <AlertTriangle size={15} aria-hidden="true" />
+        <div className="fs-callout" data-tone="cobalt" role="status">
+          <AlertTriangle size={15} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
           <span>{saveNotice}</span>
         </div>
       )}
 
       {pdfError && (
-        <div className="fNotice fNoticeError" role="alert">
-          <AlertTriangle size={15} aria-hidden="true" />
+        <div className="fs-callout" data-tone="rose" role="alert">
+          <AlertTriangle size={15} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
           <span>{pdfError}</span>
         </div>
       )}
 
       {warningCount > 0 && (
-        <div className="fNotice fNoticeWarn" role="status">
-          <AlertTriangle size={15} aria-hidden="true" />
+        <div className="fs-callout" data-tone="amber" role="status">
+          <AlertTriangle size={15} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
           <div>
             {data.failedPersonas > 0 && (
-              <p className="fNoticeTitle">
+              <p style={{ fontWeight: 600 }}>
                 {data.failedPersonas} persona
                 {data.failedPersonas === 1 ? " reaction was" : " reactions were"} dropped after
-                repeated provider errors. The analysis below covers the{" "}
-                {data.reactions.length} successful reaction{data.reactions.length === 1 ? "" : "s"}.
+                repeated provider errors. Analysis covers the {data.reactions.length} successful
+                reaction{data.reactions.length === 1 ? "" : "s"}.
               </p>
             )}
             {data.warnings.length > 0 && (
@@ -258,51 +286,65 @@ export default function ScreenDashboard() {
       )}
 
       {runParent && (
-        <div className="fLineage">
-          <GitBranch size={14} aria-hidden="true" />
+        <div className="fs-callout" data-tone="violet">
+          <GitBranch size={14} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
           <span>
             Pivot from{" "}
-            <strong title={runParent.label}>{truncate(stripQuotes(runParent.label), 140)}</strong>
+            <strong title={runParent.label}>
+              {truncate(stripQuotes(runParent.label), 140)}
+            </strong>
           </span>
         </div>
       )}
 
-      {/* The Sleek Tab Bar */}
-      <div className="fTabBar">
-        <div className="fTabBarInner" role="tablist" aria-label="Simulation dashboard sections">
-          {TABS.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              id={`f-tab-${tab.id}`}
-              aria-selected={activeTab === tab.id}
-              aria-controls={`f-panel-${tab.id}`}
-              onClick={() => setActiveTab(tab.id)}
-              className={`fTabBtn ${activeTab === tab.id ? "fTabBtnActive" : ""}`}
-            >
-              {tab.name}
-            </button>
-          ))}
-        </div>
-      </div>
+      <SharedTabs
+        items={tabItems}
+        value={activeTab}
+        onChange={setActiveTab}
+        ariaLabel="Simulation dashboard sections"
+        layoutId={`focus-tabs-${runId || "live"}`}
+        rightSlot={
+          <span className="fs-tabular">
+            {data.archetypes.length} archetypes · {personaTotal} profiles
+          </span>
+        }
+      />
 
-      {/* Tab Content Area */}
-      <div
+      {scenario && (
+        <div className="fs-banner-scenario">
+          <div style={{ minWidth: 0 }}>
+            <span className="fs-kicker" style={{ marginRight: 10 }}>
+              Scenario tested
+            </span>
+            <span>{stripQuotes(scenario)}</span>
+          </div>
+        </div>
+      )}
+
+      <TabPanel
+        activeKey={activeTab}
+        ariaLabelledBy={`f-tab-${activeTab}`}
         className="fTabPanel"
-        id={`f-panel-${activeTab}`}
-        role="tabpanel"
-        aria-labelledby={`f-tab-${activeTab}`}
       >
-        {activeTab === 1 && <Tab1CompanyIntel companyProfile={data.companyProfile} />}
-        {activeTab === 2 && (
-          <Tab2MarketLandscape demographicMap={data.demographicMap} baseline={data.baseline} />
+        {activeTab === "1" && (
+          <Tab1CompanyIntel companyProfile={data.companyProfile} />
         )}
-        {activeTab === 3 && <Tab3FocusGroup archetypes={data.archetypes} personas={data.personas} />}
-        {activeTab === 4 && (
-          <Tab4SimulationResults reactions={data.reactions} archetypes={data.archetypes} />
+        {activeTab === "2" && (
+          <Tab2MarketLandscape
+            demographicMap={data.demographicMap}
+            baseline={data.baseline}
+          />
         )}
-        {activeTab === 5 && (
+        {activeTab === "3" && (
+          <Tab3FocusGroup archetypes={data.archetypes} personas={data.personas} />
+        )}
+        {activeTab === "4" && (
+          <Tab4SimulationResults
+            reactions={data.reactions}
+            archetypes={data.archetypes}
+          />
+        )}
+        {activeTab === "5" && (
           <Tab5DeepAnalysis
             metrics={data.metrics}
             voices={data.voices}
@@ -312,7 +354,7 @@ export default function ScreenDashboard() {
             <OutcomeValidation />
           </Tab5DeepAnalysis>
         )}
-        {activeTab === 6 && (
+        {activeTab === "6" && (
           <Tab6StrategicPlaybook
             strategicPlan={data.strategicPlan}
             diagnosticReport={data.diagnosticReport}
@@ -322,7 +364,7 @@ export default function ScreenDashboard() {
             onPivot={beginPivot}
           />
         )}
-      </div>
+      </TabPanel>
     </div>
   );
 }

@@ -1,7 +1,8 @@
 import Workspace from "./workspace";
 import { useEffect, useState } from "react";
-import { Plus, Save, X } from "lucide-react";
+import { Copy, Lock, LockOpen, Plus, RotateCcw, Save, X } from "lucide-react";
 import { date, request, type Project } from "./model";
+import { StatusPill } from "./motion-ui";
 
 type Offer = {
   terms?: string;
@@ -55,6 +56,7 @@ const draft = (x: Offer): Draft => ({
   cost: x.cost ?? "",
   capacity: x.capacity?.toString() ?? "",
 });
+
 function CapacityChart({
   snapshot,
   mode,
@@ -70,13 +72,15 @@ function CapacityChart({
       Math.max(row[mode].required ?? 0, offers[i].capacity ?? 0),
     ),
   );
-  const percent = (value: number) => (value / scale) * 100 + "%";
+  const percent = (value: number) => `${(value / scale) * 100}%`;
   return (
     <figure className="capacityChart">
-      <figcaption>Sales needed to match baseline {mode}</figcaption>
-      <div className="chartKey">
-        <span>Required sales</span>
-        <span>Capacity</span>
+      <div className="fs-between fs-wrap">
+        <figcaption>Sales needed to match baseline {mode}</figcaption>
+        <div className="chartKey">
+          <span>Required sales</span>
+          <span>Capacity</span>
+        </div>
       </div>
       {rows.map((row, i) => {
         const { required, status } = row[mode];
@@ -87,7 +91,13 @@ function CapacityChart({
             <strong>{row.name}</strong>
             <div className="plot" aria-hidden>
               {required !== null && (
-                <div className="salesBar" style={{ width: percent(required) }}>
+                <div
+                  className="salesBar"
+                  style={{
+                    width: percent(required),
+                    transition: "width 0.48s cubic-bezier(0.16, 1, 0.3, 1)",
+                  }}
+                >
                   {over && (
                     <div
                       className="overflowBar"
@@ -181,13 +191,18 @@ function Results({
               <th>Feasibility</th>
               {result.map((m, i) => (
                 <td key={i}>
-                  <span
-                    className={
-                      m.status === "Within capacity" ? "good" : "caution"
+                  <StatusPill
+                    tone={
+                      m.status === "Within capacity"
+                        ? "positive"
+                        : m.status === "Exceeds capacity"
+                          ? "rose"
+                          : "amber"
                     }
+                    dot
                   >
                     {m.status}
-                  </span>
+                  </StatusPill>
                 </td>
               ))}
             </tr>
@@ -323,9 +338,18 @@ export default function Compare({
     });
   }
   return (
-    <section id="comparison" className="card panel compare">
-      <div className="between">
-        <h2>Compare offers</h2>
+    <section
+      id="comparison"
+      className="card fs-card-accent panel compare"
+      data-accent="violet"
+    >
+      <div className="between fs-wrap">
+        <div className="fs-row fs-wrap">
+          <h2>Compare offers</h2>
+          <StatusPill tone={selected ? "cobalt" : "neutral"} dot>
+            {selected ? `Version ${selected.version}` : "Working copy"}
+          </StatusPill>
+        </div>
         <select
           aria-label="Comparison history"
           value={version}
@@ -340,25 +364,34 @@ export default function Compare({
         </select>
       </div>
       {selected ? (
-        <div className="snapshot">
-          <b>
-            {selected.confirmed !== p.confirmed
-              ? "Earlier baseline · "
-              : "Saved · "}
-            {selected.offer}
-          </b>
-          <p>{selected.objective}</p>
+        <div className="snapshot fs-card-flat fs-stack">
+          <div className="fs-between fs-wrap">
+            <strong>
+              {selected.confirmed !== p.confirmed
+                ? "Earlier baseline · "
+                : "Saved · "}
+              {selected.offer}
+            </strong>
+            <StatusPill tone="positive">Snapshot</StatusPill>
+          </div>
+          <p className="hint">{selected.objective}</p>
           {selected.inputs.variants.map(
             (x) =>
               x.terms && (
-                <p key={x.name}>
-                  {x.name} · {x.terms}
+                <p key={x.name} className="meta">
+                  <strong>{x.name}</strong> · {x.terms}
                 </p>
               ),
           )}
-          <button className="secondary" onClick={() => inspect(0)}>
-            Return to working copy
-          </button>
+          <div className="fs-row">
+            <button
+              className="secondary fs-btn-sm"
+              onClick={() => inspect(0)}
+            >
+              <RotateCcw aria-hidden />
+              Return to working copy
+            </button>
+          </div>
         </div>
       ) : (
         <>
@@ -373,6 +406,7 @@ export default function Compare({
                 <input
                   value={currency}
                   maxLength={12}
+                  placeholder="EUR"
                   onChange={(e) => {
                     curr(e.target.value);
                     flag(true);
@@ -384,6 +418,7 @@ export default function Compare({
                 <input
                   type="number"
                   min={1}
+                  placeholder="80"
                   value={volume}
                   onChange={(e) => {
                     qty(e.target.value);
@@ -397,83 +432,104 @@ export default function Compare({
               </span>
             </div>
           </fieldset>
-          {[{ ...base, name: "Baseline" }, ...options].map((v, i) => (
-            <div className="variant" key={i}>
-              {i === 0 ? (
-                <strong>Baseline</strong>
-              ) : (
-                <label>
-                  Variant {i}
-                  <input
-                    maxLength={64}
-                    placeholder="Optional name"
-                    value={v.name}
-                    onChange={(e) => modify(i, { name: e.target.value })}
-                  />
-                </label>
-              )}
-              {keys.map((k) => (
-                <label key={k}>
-                  {labels[k]}
-                  <input
-                    disabled={!i && locked}
-                    aria-label={
-                      (i ? "Variant " + i : "Baseline") + " " + labels[k]
-                    }
-                    type="number"
-                    min={k === "capacity" ? 1 : 0}
-                    step={k === "capacity" ? 1 : 0.01}
-                    placeholder={k === "price" ? "Required" : "Unknown"}
-                    value={v[k]}
-                    onChange={(e) => modify(i, { [k]: e.target.value })}
-                  />
-                </label>
-              ))}
-              {i > 0 && options.length > 1 && (
-                <button
-                  aria-label={"Remove variant " + i}
-                  onClick={() => {
-                    flag(true);
-                    setOptions(options.filter((_, n) => n !== i - 1));
-                  }}
-                >
-                  <X />
-                </button>
-              )}
-              {i > 0 && (
-                <label style={{ gridColumn: "1/-1" }}>
-                  Additional public terms (optional)
-                  <input
-                    maxLength={400}
-                    value={v.terms || ""}
-                    placeholder="Feature, plan, packaging or policy change"
-                    onChange={(e) => modify(i, { terms: e.target.value })}
-                  />
-                </label>
-              )}
-            </div>
-          ))}
+          <div className="fs-stack">
+            {[{ ...base, name: "Baseline" }, ...options].map((v, i) => (
+              <div className="fs-card-flat" key={i}>
+                <div className="variant">
+                  {i === 0 ? (
+                    <div className="fs-row">
+                      <StatusPill tone="cobalt">Baseline</StatusPill>
+                    </div>
+                  ) : (
+                    <label>
+                      Variant {i}
+                      <input
+                        maxLength={64}
+                        placeholder="Optional name"
+                        value={v.name}
+                        onChange={(e) => modify(i, { name: e.target.value })}
+                      />
+                    </label>
+                  )}
+                  {keys.map((k) => (
+                    <label key={k}>
+                      {labels[k]}
+                      <input
+                        disabled={!i && locked}
+                        aria-label={
+                          (i ? "Variant " + i : "Baseline") + " " + labels[k]
+                        }
+                        type="number"
+                        min={k === "capacity" ? 1 : 0}
+                        step={k === "capacity" ? 1 : 0.01}
+                        placeholder={k === "price" ? "Required" : "Unknown"}
+                        value={v[k]}
+                        onChange={(e) => modify(i, { [k]: e.target.value })}
+                      />
+                    </label>
+                  ))}
+                  {i > 0 && options.length > 1 && (
+                    <button
+                      type="button"
+                      className="fs-btn-icon"
+                      aria-label={"Remove variant " + i}
+                      onClick={() => {
+                        flag(true);
+                        setOptions(options.filter((_, n) => n !== i - 1));
+                      }}
+                    >
+                      <X aria-hidden />
+                    </button>
+                  )}
+                </div>
+                {i > 0 && (
+                  <label>
+                    Additional public terms (optional)
+                    <input
+                      maxLength={400}
+                      value={v.terms || ""}
+                      placeholder="Feature, plan, packaging or policy change"
+                      onChange={(e) => modify(i, { terms: e.target.value })}
+                    />
+                  </label>
+                )}
+              </div>
+            ))}
+          </div>
           <div className="between variantActions">
-            <button aria-pressed={locked} onClick={() => lock(!locked)}>
+            <button
+              type="button"
+              className="secondary fs-btn-sm"
+              aria-pressed={locked}
+              onClick={() => lock(!locked)}
+            >
+              {locked ? <LockOpen aria-hidden /> : <Lock aria-hidden />}
               {locked ? "Unlock baseline" : "Lock baseline"}
             </button>
-            <button
-              disabled={options.length >= 6}
-              onClick={() => {
-                flag(true);
-                setOptions([...options, { name: "", ...base }]);
-              }}
-            >
-              <Plus /> Duplicate baseline
-            </button>
-            <button
-              onClick={() => {
-                flag(true);
-                setOptions([{ name: "", ...base }, ...options.slice(1)]);
-              }}
-            >
-              Copy baseline to variant 1
-            </button>
+            <div className="fs-row fs-wrap">
+              <button
+                type="button"
+                className="secondary fs-btn-sm"
+                disabled={options.length >= 6}
+                onClick={() => {
+                  flag(true);
+                  setOptions([...options, { name: "", ...base }]);
+                }}
+              >
+                <Plus aria-hidden /> Duplicate baseline
+              </button>
+              <button
+                type="button"
+                className="secondary fs-btn-sm"
+                onClick={() => {
+                  flag(true);
+                  setOptions([{ name: "", ...base }, ...options.slice(1)]);
+                }}
+              >
+                <Copy aria-hidden />
+                Copy baseline to variant 1
+              </button>
+            </div>
           </div>
         </>
       )}
@@ -531,7 +587,7 @@ export default function Compare({
             }
             onClick={save}
           >
-            <Save /> Save comparison
+            <Save aria-hidden /> Save comparison
           </button>
         </div>
       )}

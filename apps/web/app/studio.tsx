@@ -2,23 +2,28 @@
 import { Discovery, Findings } from "./research";
 import Market from "./market";
 import Compare from "./compare";
+import SimulationsModal from "./simulations-modal";
 import { useEffect, useRef, useState } from "react";
 import {
+  ArrowLeft,
+  ArrowRight,
   ArrowUpRight,
-  Columns2,
-  Users,
-  Telescope,
-  ClipboardCheck,
   Check,
   CheckCircle2,
+  ClipboardCheck,
+  Columns2,
   FileText,
+  History,
   Link2,
   Pencil,
   Plus,
   Quote,
   Save,
+  SlidersHorizontal,
+  Telescope,
   Trash2,
   Upload,
+  Users,
 } from "lucide-react";
 import {
   date,
@@ -30,6 +35,7 @@ import {
   type Project,
   type Source,
 } from "./model";
+import { StatusPill } from "./motion-ui";
 
 type Props = {
   project: Project;
@@ -39,23 +45,78 @@ type Props = {
   busy: boolean;
   run: (s: string, f: () => Promise<void>) => Promise<void>;
   deleted: () => Promise<void>;
+  onBack?: () => void;
 };
+
+type MarketBrief = {
+  id: string;
+  state: string;
+  created: string;
+};
+
 const modes = [
   ["Brief", FileText],
   ["URL", Link2],
   ["File", Upload],
 ] as const;
 
-const sections = [
-  ["market", "Market", Users],
-  ["comparison", "Compare", Columns2],
-  ["research", "Research", Telescope],
-  ["validation", "Validation", ClipboardCheck],
-  ["evidence", "Evidence", FileText],
-] as const;
+type NavItem = readonly [string, string, typeof FileText];
+type NavGroup = { readonly label: string; readonly items: readonly NavItem[] };
 
-function ProjectRail({ project }: { project: Project }) {
+const navGroups: readonly NavGroup[] = [
+  {
+    label: "Simulate",
+    items: [["market", "Market", Users]],
+  },
+  {
+    label: "Understand",
+    items: [["comparison", "Compare", Columns2]],
+  },
+  {
+    label: "Validate",
+    items: [
+      ["research", "Research", Telescope],
+      ["validation", "Validation", ClipboardCheck],
+      ["evidence", "Evidence", FileText],
+    ],
+  },
+];
+
+const sections: readonly NavItem[] = navGroups.flatMap((g) => g.items);
+
+function ProjectRail({
+  project,
+  onOpenHistory,
+}: {
+  project: Project;
+  onOpenHistory: () => void;
+}) {
   const [active, setActive] = useState<string>("market");
+  const [latestRun, setLatestRun] = useState<MarketBrief | null>(null);
+  const [runCount, setRunCount] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    request<MarketBrief[]>("/" + project.id + "/market")
+      .then((rows) => {
+        if (!alive) return;
+        const sorted = [...rows].sort((a, b) =>
+          b.created.localeCompare(a.created),
+        );
+        setRunCount(sorted.length);
+        setLatestRun(sorted[0] ?? null);
+      })
+      .catch(() => {
+        if (alive) {
+          setRunCount(0);
+          setLatestRun(null);
+        }
+      });
+    return () => {
+      alive = false;
+    };
+  }, [project.id, project.revision]);
+
   useEffect(() => {
     const locate = () => {
       let current: string = document.querySelector("#market + #comparison")
@@ -86,38 +147,70 @@ function ProjectRail({ project }: { project: Project }) {
       window.removeEventListener("scroll", locate);
     };
   }, []);
+
   return (
     <aside className="rail">
       <nav className="studioNav" aria-label="Decision sections">
-        {sections.map(([id, title, Icon]) => (
-          <a
-            key={id}
-            href={"#" + id}
-            aria-current={active === id ? "location" : undefined}
-            onClick={(event) => {
-              if (!["research", "validation", "evidence"].includes(id)) return;
-              event.preventDefault();
-              const drawer = document.querySelector<HTMLDetailsElement>(
-                ".evidenceDrawer",
-              );
-              if (drawer) drawer.open = true;
-              if (id === "validation") {
-                const lab = document.getElementById(
-                  "validation",
-                ) as HTMLDetailsElement | null;
-                if (lab) lab.open = true;
-              }
-              const target = document.getElementById(id);
-              if (target) {
-                target.scrollIntoView({ behavior: "smooth", block: "start" });
-              }
-            }}
-          >
-            <Icon aria-hidden />
-            {title}
-          </a>
+        {navGroups.map((group) => (
+          <div key={group.label} className="fs-sidebar-group">
+            <span className="fs-sidebar-label">{group.label}</span>
+            {group.items.map(([id, title, Icon]) => (
+              <a
+                key={id}
+                href={"#" + id}
+                aria-current={active === id ? "location" : undefined}
+                onClick={(event) => {
+                  if (!["research", "validation", "evidence"].includes(id))
+                    return;
+                  event.preventDefault();
+                  const drawer = document.querySelector<HTMLDetailsElement>(
+                    ".evidenceDrawer",
+                  );
+                  if (drawer) drawer.open = true;
+                  if (id === "validation") {
+                    const lab = document.getElementById(
+                      "validation",
+                    ) as HTMLDetailsElement | null;
+                    if (lab) lab.open = true;
+                  }
+                  const target = document.getElementById(id);
+                  if (target) {
+                    target.scrollIntoView({
+                      behavior: "smooth",
+                      block: "start",
+                    });
+                  }
+                }}
+              >
+                <Icon aria-hidden />
+                {title}
+              </a>
+            ))}
+          </div>
         ))}
       </nav>
+
+      <div className="reference">
+        <h3>Current run</h3>
+        <dl>
+          <dt>Run</dt>
+          <dd>{latestRun ? "#" + latestRun.id.slice(0, 8) : "—"}</dd>
+          <dt>Status</dt>
+          <dd>{latestRun ? latestRun.state : "None yet"}</dd>
+          <dt>Saved runs</dt>
+          <dd>{runCount}</dd>
+        </dl>
+        <div className="fs-sidebar-meta">
+          <button
+            type="button"
+            className="fs-btn fs-btn-ghost fs-btn-sm"
+            onClick={onOpenHistory}
+          >
+            View saved runs <ArrowRight aria-hidden />
+          </button>
+        </div>
+      </div>
+
       <div className="reference">
         <h3>Saved baseline</h3>
         <dl>
@@ -149,6 +242,7 @@ export default function Studio({
   busy,
   run,
   deleted,
+  onBack,
 }: Props) {
   const path = "/" + p.id;
   const [q, question] = useState(p.question),
@@ -166,6 +260,7 @@ export default function Studio({
   const [snippet, clip] = useState<Fact | null>(null);
   const [assign, field] = useState<Field>("offer");
   const [revision, reset] = useState(0);
+  const [simOpen, setSimOpen] = useState(false);
   const excerpt = useRef<HTMLElement>(null);
   const source = p.sources.find((s) => s.id === selected);
   const count = fieldNames.filter((k) => facts[k]?.value.trim()).length;
@@ -173,6 +268,14 @@ export default function Studio({
   const complete = q.trim() && o.trim() && facts.offer?.value.trim();
   const pending = !!(brief.trim() || url.trim() || file);
   const hasInput = mode === 0 ? brief.trim() : mode === 1 ? url.trim() : file;
+
+  useEffect(() => {
+    const openModal = () => setSimOpen(true);
+    window.addEventListener("foresight-open-simulations", openModal);
+    return () =>
+      window.removeEventListener("foresight-open-simulations", openModal);
+  }, []);
+
   function edit(k: Field, v: Fact) {
     set((old) => ({ ...old, [k]: v }));
     flag(true);
@@ -262,50 +365,93 @@ export default function Studio({
       changeSource(next.sources.at(-1)?.id);
     });
   }
+
   return (
     <>
-      <div className="between crumb">
-        <div className="cap">
-          {locked ? "Project" : "Review baseline"} · Revision {p.revision}
+      <div className="fs-run-header">
+        <div className="fs-between fs-wrap">
+          <div className="fs-row fs-wrap">
+            {onBack && (
+              <button
+                type="button"
+                className="fs-btn fs-btn-ghost fs-btn-sm"
+                onClick={onBack}
+                disabled={busy}
+              >
+                <ArrowLeft aria-hidden /> All projects
+              </button>
+            )}
+            <span className="cap">
+              {locked ? "Decision workspace" : "Review baseline"}
+            </span>
+          </div>
+          <div className="fs-row fs-wrap">
+            {locked && (
+              <button
+                type="button"
+                className="secondary fs-btn-sm"
+                onClick={() =>
+                  window.dispatchEvent(
+                    new CustomEvent("foresight-open-simulations"),
+                  )
+                }
+              >
+                <History aria-hidden /> History
+              </button>
+            )}
+          </div>
         </div>
-        <span className={locked ? "tag ok" : "tag"}>
-          {locked ? (
-            <>
-              <CheckCircle2 /> Confirmed
-            </>
-          ) : dirty ? (
-            "Unsaved changes"
-          ) : (
-            "Draft"
-          )}
-        </span>
+        <div className="fs-run-header-top">
+          <div>
+            <div className="fs-row fs-wrap">
+              <h1 className="fs-page-title">{q || "Untitled decision"}</h1>
+              <StatusPill
+                tone={locked ? "positive" : dirty ? "amber" : "neutral"}
+                dot
+                icon={locked ? <CheckCircle2 aria-hidden /> : undefined}
+              >
+                {locked ? "Confirmed" : dirty ? "Unsaved changes" : "Draft"}
+              </StatusPill>
+              <StatusPill tone="neutral" className="fs-tabular">
+                Rev {p.revision}
+              </StatusPill>
+            </div>
+            {o && <p className="fs-page-sub">{o}</p>}
+            <p className="meta">
+              Updated {date(p.updated)} · {p.sources.length} source
+              {p.sources.length === 1 ? "" : "s"}
+              {p.comparisons?.length
+                ? ` · ${p.comparisons.length} saved comparison${p.comparisons.length === 1 ? "" : "s"}`
+                : ""}
+            </p>
+          </div>
+        </div>
       </div>
-      <div className="summary">
-        <h1>{q || "Untitled decision"}</h1>
-        <p>{o}</p>
-      </div>
+
       {locked && guided && (
         <div className="between reportBar">
-          <span>
-            {advanced
-              ? "Advanced workspace"
-              : "Simulation report"}
-          </span>
+          <StatusPill tone={advanced ? "violet" : "cobalt"} dot>
+            {advanced ? "Advanced workspace" : "Simulation report"}
+          </StatusPill>
           <button
             type="button"
-            className="secondary"
+            className="secondary fs-btn-sm"
             onClick={() => setAdvanced((value) => !value)}
           >
+            <SlidersHorizontal aria-hidden />
             {advanced ? "Back to report" : "Open advanced workspace"}
           </button>
         </div>
       )}
+
       <div
         className={
           locked && (!guided || advanced) ? "studioLayout" : "draftLayout"
         }
       >
-        {locked && (!guided || advanced) && <ProjectRail project={p} />}
+        {locked && (!guided || advanced) && (
+          <ProjectRail project={p} onOpenHistory={() => setSimOpen(true)} />
+        )}
         <fieldset disabled={busy}>
           {locked && (
             <Market
@@ -325,9 +471,9 @@ export default function Studio({
             />
           )}
           {!locked && (
-            <details className="editTitle">
+            <details className="editTitle card fs-card-flat">
               <summary>
-                <Pencil /> Edit question and objective
+                <Pencil aria-hidden /> Edit question and objective
               </summary>
               <div className="two">
                 <label>
@@ -357,7 +503,7 @@ export default function Studio({
           )}
           <details
             className="evidenceDrawer"
-            open={!locked}
+            open={!guided || advanced || !locked}
             hidden={locked && guided && !advanced}
           >
             <summary>Evidence and baseline</summary>
@@ -366,359 +512,376 @@ export default function Studio({
                 Company research
               </h2>
             )}
-          <div className="columns">
-            <section id="evidence" className="card panel">
-              <div className="formTop">
-                <h2>
-                  Evidence <span className="count">{p.sources.length}</span>
-                </h2>
-                <span>Source library</span>
-              </div>
-              {!locked && (
-                <div className="import">
-                  <Discovery
-                    compact={p.sources.length > 0}
-                    start={(body) =>
-                      void run("Researching public sources", async () => {
-                        const doc = dirty ? await save() : p;
-                        const next = await request<Project>(
-                          path + "/discover",
-                          "POST",
-                          { ...body, revision: doc.revision },
-                        );
-                        sync(next);
-                        changeSource(next.sources.at(-1)?.id);
-                      })
-                    }
-                  />
-                  <div className="tabs">
-                    {modes.map(([name, Icon], i) => (
-                      <button
-                        key={name}
-                        aria-pressed={mode === i}
-                        onClick={() => tab(i)}
-                      >
-                        <Icon />
-                        {name}
-                      </button>
-                    ))}
-                  </div>
-                  {mode === 0 ? (
-                    <textarea
-                      aria-label="Brief"
-                      rows={4}
-                      maxLength={40000}
-                      placeholder="Paste the offer, pricing, audience or constraints…"
-                      value={brief}
-                      onChange={(e) => write(e.target.value)}
-                    />
-                  ) : mode === 1 ? (
-                    <input
-                      aria-label="Public URL"
-                      type="url"
-                      placeholder="https://"
-                      value={url}
-                      onChange={(e) => address(e.target.value)}
-                    />
-                  ) : (
-                    <input
-                      key={revision}
-                      type="file"
-                      aria-label="Source file"
-                      accept=".txt,.csv,.md,.pdf,.png,.jpg,.jpeg,.webp"
-                      onChange={(e) => pick(e.target.files?.[0] || null)}
-                    />
-                  )}
-                  <div className="hint">
-                    {
-                      [
-                        "Label details like price or audience to get suggestions. You can also select any excerpt.",
-                        "Public HTML and text pages only. Pages that require sign-in or scripts may have missing text.",
-                        "Up to 16 MiB. Text PDFs (25 pages), TXT, MD, CSV, PNG, JPEG or WebP images.",
-                      ][mode]
-                    }
-                  </div>
-                  {pending && (
-                    <button
-                      type="button"
-                      className="clear"
-                      onClick={() => {
-                        write("");
-                        address("");
-                        pick(null);
-                        reset((v) => v + 1);
-                      }}
-                    >
-                      Clear pending inputs
-                    </button>
-                  )}
-                  <button
-                    className="secondary"
-                    disabled={!hasInput || !q.trim() || !o.trim()}
-                    onClick={ingest}
-                  >
-                    <Plus /> Add source
-                  </button>
+            <div className="columns">
+              <section
+                id="evidence"
+                className="card fs-card-accent panel"
+                data-accent="sky"
+              >
+                <div className="formTop">
+                  <h2>
+                    Evidence <span className="count">{p.sources.length}</span>
+                  </h2>
+                  <StatusPill tone="sky">Source library</StatusPill>
                 </div>
-              )}
-              {source ? (
-                <div className="source">
-                  {source.research && <h3>Company research</h3>}
-                  {source.research && <Findings data={source.research} />}
-                  <div className="between">
-                    <label className="sourceName">
-                      Review source
-                      <select
-                        value={source.id}
-                        onChange={(e) => changeSource(e.target.value)}
-                      >
-                        {p.sources.map((s, i) => (
-                          <option key={s.id} value={s.id}>
-                            {i + 1}. {s.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    {!locked && (
+                {!locked && (
+                  <div className="import">
+                    <Discovery
+                      compact={p.sources.length > 0}
+                      start={(body) =>
+                        void run("Researching public sources", async () => {
+                          const doc = dirty ? await save() : p;
+                          const next = await request<Project>(
+                            path + "/discover",
+                            "POST",
+                            { ...body, revision: doc.revision },
+                          );
+                          sync(next);
+                          changeSource(next.sources.at(-1)?.id);
+                        })
+                      }
+                    />
+                    <div className="tabs">
+                      {modes.map(([name, Icon], i) => (
+                        <button
+                          key={name}
+                          aria-pressed={mode === i}
+                          onClick={() => tab(i)}
+                        >
+                          <Icon aria-hidden />
+                          {name}
+                        </button>
+                      ))}
+                    </div>
+                    {mode === 0 ? (
+                      <textarea
+                        aria-label="Brief"
+                        rows={4}
+                        maxLength={40000}
+                        placeholder="Paste the offer, pricing, audience or constraints…"
+                        value={brief}
+                        onChange={(e) => write(e.target.value)}
+                      />
+                    ) : mode === 1 ? (
+                      <input
+                        aria-label="Public URL"
+                        type="url"
+                        placeholder="https://"
+                        value={url}
+                        onChange={(e) => address(e.target.value)}
+                      />
+                    ) : (
+                      <input
+                        key={revision}
+                        type="file"
+                        aria-label="Source file"
+                        accept=".txt,.csv,.md,.pdf,.png,.jpg,.jpeg,.webp"
+                        onChange={(e) => pick(e.target.files?.[0] || null)}
+                      />
+                    )}
+                    <div className="hint">
+                      {
+                        [
+                          "Label details like price or audience to get suggestions. You can also select any excerpt.",
+                          "Public HTML and text pages only. Pages that require sign-in or scripts may have missing text.",
+                          "Up to 16 MiB. Text PDFs (25 pages), TXT, MD, CSV, PNG, JPEG or WebP images.",
+                        ][mode]
+                      }
+                    </div>
+                    {pending && (
                       <button
-                        className="icon"
-                        onClick={() => remove(source)}
-                        aria-label="Remove source"
+                        type="button"
+                        className="clear"
+                        onClick={() => {
+                          write("");
+                          address("");
+                          pick(null);
+                          reset((v) => v + 1);
+                        }}
                       >
-                        <Trash2 />
+                        Clear pending inputs
                       </button>
                     )}
+                    <button
+                      className="secondary"
+                      disabled={!hasInput || !q.trim() || !o.trim()}
+                      onClick={ingest}
+                    >
+                      <Plus aria-hidden /> Add source
+                    </button>
                   </div>
-                  <div className="meta">
-                    {date(source.created)}{" "}
-                    {source.kind === "url" &&
-                      /^https?:\/\//.test(source.name) && (
-                        <a
-                          rel="noopener noreferrer"
-                          target="_blank"
-                          href={source.name}
+                )}
+                {source ? (
+                  <div className="source">
+                    {source.research && <h3>Company research</h3>}
+                    {source.research && <Findings data={source.research} />}
+                    <div className="between">
+                      <label className="sourceName">
+                        Review source
+                        <select
+                          value={source.id}
+                          onChange={(e) => changeSource(e.target.value)}
                         >
-                          Open page <ArrowUpRight />
-                        </a>
-                      )}
-                  </div>
-                  <div className="scroll">
-                    {source.parts.map((part, i) => {
-                      const value =
-                          highlight?.part === i ? highlight.value : "",
-                        start = value ? part.text.indexOf(value) : -1;
-                      return (
-                        <div key={i}>
-                          <small>{part.location}</small>
-                          <p
-                            tabIndex={0}
-                            onMouseUp={(e) => readSelection(source, i, e)}
-                            onTouchEnd={(e) => readSelection(source, i, e)}
-                            onKeyUp={(e) => readSelection(source, i, e)}
-                          >
-                            {start < 0 ? (
-                              part.text
-                            ) : (
-                              <>
-                                {part.text.slice(0, start)}
-                                <mark ref={excerpt}>{value}</mark>
-                                {part.text.slice(start + value.length)}
-                              </>
-                            )}
-                          </p>
-                        </div>
-                      );
-                    })}
-                  </div>
-                  {snippet &&
-                    !locked &&
-                    (snippet.value.length <= 400 ? (
-                      <div className="attach">
-                        <p>“{snippet.value}”</p>
-                        <div className="between">
-                          <select
-                            aria-label="Field for selected text"
-                            value={assign}
-                            onChange={(e) => field(e.target.value as Field)}
-                          >
-                            {fieldNames.map((k) => (
-                              <option key={k} value={k}>
-                                {fields[k]}
-                              </option>
-                            ))}
-                          </select>
-                          <button
-                            className="primary"
-                            onClick={() => {
-                              edit(assign, snippet);
-                              inspect(snippet);
-                            }}
-                          >
-                            Use excerpt
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <p>Select at most 400 characters.</p>
-                    ))}
-                </div>
-              ) : (
-                <div className="empty">
-                  <Quote /> No supporting sources yet.
-                </div>
-              )}
-            </section>
-            <section className="card panel">
-              <div className="formTop">
-                <h2>{locked ? "Confirmed baseline" : "Review the facts"}</h2>
-                <span>
-                  {count} of {fieldNames.length} known
-                </span>
-              </div>
-              <p className="hint">
-                {locked
-                  ? "Open any citation to inspect its source."
-                  : "Choose exact excerpts or enter your own assumptions. Leave missing values unknown."}
-              </p>
-              <div className="facts">
-                {fieldNames.map((k) => {
-                  const f = facts[k];
-                  const matches = p.sources.flatMap((s, n) =>
-                    s.suggestions
-                      .filter((a) => a.field === k)
-                      .map((a) => ({
-                        n: n + 1,
-                        fact: { source: s.id, part: a.part, value: a.value },
-                      })),
-                  );
-                  const conflict =
-                    new Set(matches.map((m) => m.fact.value.toLowerCase()))
-                      .size > 1;
-                  const idx = p.sources.findIndex((s) => s.id === f?.source);
-                  return (
-                    <div className="fact" key={k}>
-                      <div className="between">
-                        <label htmlFor={k}>
-                          {fields[k]}
-                          {k === "offer" && !locked ? " *" : ""}
-                        </label>
-                        {f?.source ? (
-                          <button className="cite" onClick={() => inspect(f)}>
-                            <Quote />
-                            Source {idx + 1}
-                          </button>
-                        ) : (
-                          <span className="meta">
-                            {f?.value.trim() ? "Assumption" : "Unknown"}
-                          </span>
-                        )}
-                      </div>
-                      {locked ? (
-                        <div className="read">{f?.value || "—"}</div>
-                      ) : (
-                        <>
-                          <input
-                            id={k}
-                            maxLength={400}
-                            aria-label={fields[k]}
-                            placeholder={
-                              k === "offer"
-                                ? "Describe what you’re offering"
-                                : "Optional"
-                            }
-                            value={f?.value || ""}
-                            onChange={(e) => edit(k, { value: e.target.value })}
-                          />
-                          {conflict && (
-                            <small className="warning">
-                              Different excerpts found. Verify the value before
-                              confirming.
-                            </small>
-                          )}
-                          {!!matches.length && (
-                            <div className="choices">
-                              {matches.map(({ n, fact }, i) => (
-                                <button
-                                  className="choice"
-                                  key={i}
-                                  title={fact.value}
-                                  aria-pressed={
-                                    f?.source === fact.source &&
-                                    f?.value === fact.value
-                                  }
-                                  onClick={() => {
-                                    edit(k, fact);
-                                    inspect(fact);
-                                  }}
-                                >
-                                  <b>S{n}</b>
-                                  <span>{fact.value}</span>
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                        </>
+                          {p.sources.map((s, i) => (
+                            <option key={s.id} value={s.id}>
+                              {i + 1}. {s.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {!locked && (
+                        <button
+                          className="icon"
+                          onClick={() => remove(source)}
+                          aria-label="Remove source"
+                        >
+                          <Trash2 aria-hidden />
+                        </button>
                       )}
                     </div>
-                  );
-                })}
-              </div>
-              <div className="between controls">
-                {locked ? (
-                  <>
-                    <span className="meta">Saved {date(p.confirmed!)}</span>
-                    <button
-                      className="secondary"
-                      onClick={() => {
-                        if (!dirty || confirm("Discard comparison edits?")) {
-                          flag(false);
-                          setEditing(true);
-                          window.scrollTo(0, 0);
-                        }
-                      }}
-                    >
-                      <Pencil /> Edit baseline
-                    </button>
-                  </>
+                    <div className="meta">
+                      {date(source.created)}{" "}
+                      {source.kind === "url" &&
+                        /^https?:\/\//.test(source.name) && (
+                          <a
+                            rel="noopener noreferrer"
+                            target="_blank"
+                            href={source.name}
+                          >
+                            Open page <ArrowUpRight aria-hidden />
+                          </a>
+                        )}
+                    </div>
+                    <div className="scroll">
+                      {source.parts.map((part, i) => {
+                        const value =
+                            highlight?.part === i ? highlight.value : "",
+                          start = value ? part.text.indexOf(value) : -1;
+                        return (
+                          <div key={i}>
+                            <small>{part.location}</small>
+                            <p
+                              tabIndex={0}
+                              onMouseUp={(e) => readSelection(source, i, e)}
+                              onTouchEnd={(e) => readSelection(source, i, e)}
+                              onKeyUp={(e) => readSelection(source, i, e)}
+                            >
+                              {start < 0 ? (
+                                part.text
+                              ) : (
+                                <>
+                                  {part.text.slice(0, start)}
+                                  <mark ref={excerpt}>{value}</mark>
+                                  {part.text.slice(start + value.length)}
+                                </>
+                              )}
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {snippet &&
+                      !locked &&
+                      (snippet.value.length <= 400 ? (
+                        <div className="attach">
+                          <p>“{snippet.value}”</p>
+                          <div className="between">
+                            <select
+                              aria-label="Field for selected text"
+                              value={assign}
+                              onChange={(e) => field(e.target.value as Field)}
+                            >
+                              {fieldNames.map((k) => (
+                                <option key={k} value={k}>
+                                  {fields[k]}
+                                </option>
+                              ))}
+                            </select>
+                            <button
+                              className="primary"
+                              onClick={() => {
+                                edit(assign, snippet);
+                                inspect(snippet);
+                              }}
+                            >
+                              Use excerpt
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <p>Select at most 400 characters.</p>
+                      ))}
+                  </div>
                 ) : (
-                  <>
-                    <button
-                      className="secondary"
-                      disabled={!dirty || !q.trim() || !o.trim()}
-                      onClick={() =>
-                        run("Saving draft", async () => {
-                          await save();
-                        })
-                      }
-                    >
-                      <Save />
-                      Save draft
-                    </button>
-                    <button
-                      className="primary"
-                      disabled={!complete || pending}
-                      onClick={() =>
-                        run("Confirming baseline", async () => {
-                          await save(true);
-                          setEditing(false);
-                          window.scrollTo(0, 0);
-                        })
-                      }
-                    >
-                      <Check /> Confirm baseline
-                    </button>
-                  </>
+                  <div className="empty">
+                    <Quote aria-hidden /> No supporting sources yet.
+                  </div>
                 )}
-              </div>
-              {!locked && (
+              </section>
+              <section
+                className="card fs-card-accent panel"
+                data-accent={locked ? "emerald" : "cobalt"}
+              >
+                <div className="formTop">
+                  <h2>{locked ? "Confirmed baseline" : "Review the facts"}</h2>
+                  <StatusPill
+                    tone={locked ? "positive" : "cobalt"}
+                    className="fs-tabular"
+                  >
+                    {count} of {fieldNames.length} known
+                  </StatusPill>
+                </div>
                 <p className="hint">
-                  {pending
-                    ? "Add or clear pending sources before confirming."
-                    : "* An offer is required. Confirming saves your reviewed fields."}
+                  {locked
+                    ? "Open any citation to inspect its source."
+                    : "Choose exact excerpts or enter your own assumptions. Leave missing values unknown."}
                 </p>
-              )}
-            </section>
-          </div>
+                <div className="facts">
+                  {fieldNames.map((k) => {
+                    const f = facts[k];
+                    const matches = p.sources.flatMap((s, n) =>
+                      s.suggestions
+                        .filter((a) => a.field === k)
+                        .map((a) => ({
+                          n: n + 1,
+                          fact: { source: s.id, part: a.part, value: a.value },
+                        })),
+                    );
+                    const conflict =
+                      new Set(matches.map((m) => m.fact.value.toLowerCase()))
+                        .size > 1;
+                    const idx = p.sources.findIndex((s) => s.id === f?.source);
+                    return (
+                      <div className="fact" key={k}>
+                        <div className="between">
+                          <label htmlFor={k}>
+                            {fields[k]}
+                            {k === "offer" && !locked ? " *" : ""}
+                          </label>
+                          {f?.source ? (
+                            <button
+                              className="cite"
+                              onClick={() => inspect(f)}
+                            >
+                              <Quote aria-hidden />
+                              Source {idx + 1}
+                            </button>
+                          ) : (
+                            <StatusPill
+                              tone={f?.value.trim() ? "amber" : "neutral"}
+                            >
+                              {f?.value.trim() ? "Assumption" : "Unknown"}
+                            </StatusPill>
+                          )}
+                        </div>
+                        {locked ? (
+                          <div className="read">{f?.value || "—"}</div>
+                        ) : (
+                          <>
+                            <input
+                              id={k}
+                              maxLength={400}
+                              aria-label={fields[k]}
+                              placeholder={
+                                k === "offer"
+                                  ? "Describe what you’re offering"
+                                  : "Optional"
+                              }
+                              value={f?.value || ""}
+                              onChange={(e) =>
+                                edit(k, { value: e.target.value })
+                              }
+                            />
+                            {conflict && (
+                              <small className="warning">
+                                Different excerpts found. Verify the value
+                                before confirming.
+                              </small>
+                            )}
+                            {!!matches.length && (
+                              <div className="choices">
+                                {matches.map(({ n, fact }, i) => (
+                                  <button
+                                    className="choice"
+                                    key={i}
+                                    title={fact.value}
+                                    aria-pressed={
+                                      f?.source === fact.source &&
+                                      f?.value === fact.value
+                                    }
+                                    onClick={() => {
+                                      edit(k, fact);
+                                      inspect(fact);
+                                    }}
+                                  >
+                                    <b>S{n}</b>
+                                    <span>{fact.value}</span>
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="between controls">
+                  {locked ? (
+                    <>
+                      <span className="meta">Saved {date(p.confirmed!)}</span>
+                      <button
+                        className="secondary"
+                        onClick={() => {
+                          if (!dirty || confirm("Discard comparison edits?")) {
+                            flag(false);
+                            setEditing(true);
+                            window.scrollTo(0, 0);
+                          }
+                        }}
+                      >
+                        <Pencil aria-hidden /> Edit baseline
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        className="secondary"
+                        disabled={!dirty || !q.trim() || !o.trim()}
+                        onClick={() =>
+                          run("Saving draft", async () => {
+                            await save();
+                          })
+                        }
+                      >
+                        <Save aria-hidden />
+                        Save draft
+                      </button>
+                      <button
+                        className="primary"
+                        disabled={!complete || pending}
+                        onClick={() =>
+                          run("Confirming baseline", async () => {
+                            await save(true);
+                            setEditing(false);
+                            window.scrollTo(0, 0);
+                          })
+                        }
+                      >
+                        <Check aria-hidden /> Confirm baseline
+                      </button>
+                    </>
+                  )}
+                </div>
+                {!locked && (
+                  <p className="hint">
+                    {pending
+                      ? "Add or clear pending sources before confirming."
+                      : "* An offer is required. Confirming saves your reviewed fields."}
+                  </p>
+                )}
+              </section>
+            </div>
           </details>
           <div className="between bottom">
             <span>Updated {date(p.updated)}</span>
@@ -732,12 +895,17 @@ export default function Studio({
                   });
               }}
             >
-              <Trash2 />
+              <Trash2 aria-hidden />
               Delete project
             </button>
           </div>
         </fieldset>
       </div>
+      <SimulationsModal
+        projectId={p.id}
+        open={simOpen}
+        onClose={() => setSimOpen(false)}
+      />
     </>
   );
 }

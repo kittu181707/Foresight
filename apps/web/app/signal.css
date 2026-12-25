@@ -1,35 +1,35 @@
 /* ==========================================================================
-   Signal — shared design layer for the Foresight workspace.
-   Imported after style.css / intelligence.css (and dashboard.css where used).
-   Light neutral base, white cards, slate ink, single blue accent (#2f55d4).
+   Signal — harmonized vibrant design layer for the Foresight workspace.
+   Shares the exact unified cobalt/violet/emerald/amber/rose/sky palette,
+   frosted glass chrome, layered shadows, and soft radial canvas washes.
    ========================================================================== */
 
 :root {
   --ink: #0f172a;
-  --ink-2: #344054;
-  --accent: #2f55d4;
-  --accent-hover: #2445b8;
-  --accent-ink: #1d3a9e;
-  --accent-soft: #eef3ff;
-  --accent-line: #c7d5fb;
-  --muted: #667085;
-  --faint: #98a2b3;
-  --line: #e4e7ec;
-  --line-2: #eef0f3;
-  --line-strong: #d0d5dd;
-  --bg: #f6f7f9;
+  --ink-2: #334155;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-ink: #1e40af;
+  --accent-soft: #eff6ff;
+  --accent-line: #bfdbfe;
+  --muted: #475569;
+  --faint: #64748b;
+  --line: #dce4f0;
+  --line-2: #e7edf6;
+  --line-strong: #c3cfe2;
+  --bg: #f1f5fb;
   --surface: #ffffff;
-  --surface-2: #f9fafb;
-  --surface-3: #f2f4f7;
-  --ok: #067647;
-  --ok-bg: #ecfdf3;
-  --ok-line: #abefc6;
-  --warn: #b54708;
-  --warn-bg: #fffaeb;
-  --warn-line: #fedf89;
-  --bad: #b42318;
-  --bad-bg: #fef3f2;
-  --bad-line: #fecdca;
+  --surface-2: #f7faff;
+  --surface-3: #edf2fb;
+  --ok: #059669;
+  --ok-bg: #ecfdf5;
+  --ok-line: #a7f3d0;
+  --warn: #d97706;
+  --warn-bg: #fffbeb;
+  --warn-line: #fde68a;
+  --bad: #e11d48;
+  --bad-bg: #fff1f2;
+  --bad-line: #fecdd3;
   --heading: "Inter Variable", "Inter", "Segoe UI", system-ui, sans-serif;
 }
 
@@ -37,18 +37,25 @@ html {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   scroll-padding-top: 84px;
+  overflow-x: clip;
 }
 
 body {
-  background: var(--bg);
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 88% 58% at 6% -12%, rgba(37, 99, 235, 0.09), transparent 56%),
+    radial-gradient(ellipse 72% 52% at 96% -8%, rgba(124, 58, 237, 0.075), transparent 54%),
+    radial-gradient(ellipse 68% 48% at 52% 110%, rgba(16, 185, 129, 0.055), transparent 55%);
+  background-attachment: fixed;
   color: var(--ink);
   font:
-    13.5px/1.5 "Inter Variable",
+    14px/1.55 "Inter Variable",
     "Inter",
     "Segoe UI",
     system-ui,
     sans-serif;
   font-variant-numeric: tabular-nums;
+  overflow-x: clip;
 }
 
 h1,
@@ -69,35 +76,37 @@ a {
 
 /* ---------- Top bar ---------- */
 
-header {
+body > header {
   position: sticky;
   top: 0;
   z-index: 30;
-  background: rgba(255, 255, 255, 0.94);
-  backdrop-filter: blur(8px);
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--line);
 }
 .head {
-  width: min(1360px, 100%);
-  height: 56px;
-  padding: 0 24px;
+  width: min(1440px, 95%);
+  height: 62px;
+  padding: 0;
 }
 .brand {
-  font-size: 15.5px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
   gap: 9px;
   color: var(--ink);
 }
-.brand svg {
-  width: 26px;
-  height: 26px;
+.brand > svg {
+  width: 28px;
+  height: 28px;
   padding: 4px;
-  background: var(--accent);
-  border-radius: 7px;
+  background: var(--accent-grad);
+  border-radius: 8px;
+  box-shadow: 0 4px 12px -4px rgba(37, 99, 235, 0.5);
   flex: 0 0 auto;
 }
-.brand svg path {
+.brand > svg path {
   fill: #fff;
 }
 .headActions {
@@ -133,26 +142,23 @@ header {
   background: var(--surface-2) !important;
 }
 .provider summary {
-  color: var(--muted);
+  color: var(--accent-ink);
   font-size: 12.5px;
-  font-weight: 500;
-  padding: 6px 9px;
-  border-radius: 7px;
+  font-weight: 600;
+  padding: 6px 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--accent-line);
+  background: var(--accent-wash);
   list-style: none;
   display: inline-flex;
   align-items: center;
+  gap: 6px;
   user-select: none;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .provider summary::-webkit-details-marker {
   display: none;
-}
-.provider summary::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 99px;
-  background: var(--faint);
-  margin-right: 7px;
 }
 .provider[open] summary,
 .provider summary:hover {
@@ -212,9 +218,9 @@ header {
 /* ---------- Layout ---------- */
 
 main {
-  width: min(1360px, 100%);
+  width: min(1440px, 95%);
   margin: 0 auto;
-  padding: 26px 24px 64px;
+  padding: 24px 0 72px;
 }
 
 .cap {
@@ -251,8 +257,8 @@ main {
 .card {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 10px;
-  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
 }
 .panel {
   padding: 22px;
@@ -383,17 +389,16 @@ button svg {
   line-height: 1.35;
 }
 .primary {
-  background: var(--accent);
-  border: 1px solid var(--accent);
+  background: var(--accent-grad);
+  border: 1px solid transparent;
   color: #fff;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 1px 2px rgba(16, 24, 40, 0.08);
+  box-shadow: var(--shadow-primary);
 }
 .primary:enabled:hover {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
+  background: linear-gradient(135deg, #1d4ed8 0%, #4338ca 100%);
+  border-color: transparent;
   color: #fff;
+  transform: translateY(-1px);
 }
 .primary:disabled {
   background: var(--surface-3);
@@ -1917,13 +1922,19 @@ mark {
   }
 }
 
+@media (max-width: 640px) {
+  .fs-breadcrumbs {
+    display: none;
+  }
+}
+
 @media (max-width: 620px) {
   .brand {
-    font-size: 15px;
+    font-size: 16px;
   }
-  .brand svg {
-    width: 25px;
-    height: 25px;
+  .brand > svg {
+    width: 26px;
+    height: 26px;
   }
   input,
   select,
@@ -1982,7 +1993,7 @@ mark {
 }
 
 @media print {
-  header,
+  body > header,
   .studioNav,
   .reference {
     display: none;
@@ -2494,38 +2505,40 @@ mark {
   background: #e8edf6;
 }
 .theater {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 14px;
+  background: linear-gradient(155deg, #ffffff 0%, #f4f8ff 58%, #f5f3ff 100%);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-lg);
   color: var(--ink);
-  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  box-shadow: var(--shadow-md);
 }
 .theater small {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 .theater p {
   color: var(--muted);
 }
 .theater li {
-  background: var(--surface-2);
+  background: var(--surface);
   border: 1px solid var(--line);
   color: var(--ink-2);
 }
 .theater li[data-state="active"] {
-  background: var(--accent-soft);
+  background: linear-gradient(135deg, #eff6ff 0%, #f5f3ff 100%);
   border-color: var(--accent-line);
   color: var(--accent-ink);
 }
 .theater li[data-state="done"] {
-  color: #085d3a;
+  background: var(--emerald-wash);
+  border-color: var(--emerald-line);
+  color: var(--emerald-ink);
 }
 .theater i {
-  background: #c3cad6;
+  background: #cbd5e1;
 }
 .theater li[data-state="active"] i {
   background: var(--accent);
-  box-shadow: 0 0 0 6px rgba(47, 85, 212, 0.14);
+  box-shadow: 0 0 0 5px rgba(37, 99, 235, 0.18);
 }
 .theater li[data-state="done"] i {
-  background: #12a06a;
+  background: var(--emerald-bright);
 }

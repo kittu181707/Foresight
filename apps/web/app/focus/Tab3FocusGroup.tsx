@@ -1,7 +1,38 @@
-import { AlertTriangle, CircleDollarSign, MapPin, User } from "lucide-react";
+"use client";
+
+import { useState } from "react";
+import {
+  AlertTriangle,
+  ChevronRight,
+  CircleDollarSign,
+  MapPin,
+  User,
+} from "lucide-react";
 import type { Persona, PersonaArchetype } from "./types";
-import { ARCHETYPE_COLORS, archetypeColor, formatMoney } from "./format";
+import { formatMoney } from "./format";
 import { ArchetypeDonut } from "./charts";
+import {
+  AvatarInitials,
+  LiftCard,
+  MiniMeter,
+  ShimmerBar,
+  StaggerGrid,
+  StaggerItem,
+  StatusPill,
+} from "../motion-ui";
+
+const SEGMENT_COLORS = [
+  "#2563eb",
+  "#059669",
+  "#d97706",
+  "#7c3aed",
+  "#e11d48",
+  "#0284c7",
+  "#0d9488",
+  "#6366f1",
+  "#ea580c",
+  "#be185d",
+];
 
 export default function Tab3FocusGroup({
   archetypes,
@@ -10,138 +41,283 @@ export default function Tab3FocusGroup({
   archetypes: PersonaArchetype[];
   personas: Persona[];
 }) {
+  const [selectedArchIdx, setSelectedArchIdx] = useState<number | null>(null);
+  const [hoveredArchIdx, setHoveredArchIdx] = useState<number | null>(null);
+  const [limit, setLimit] = useState(6);
+
   if (!archetypes.length || !personas.length) {
-    return <div className="fTabEmpty">Loading focus group...</div>;
+    return (
+      <LiftCard padding="md">
+        <div className="fs-stack" style={{ gap: 12 }}>
+          <p className="fd-note">Loading focus group…</p>
+          <ShimmerBar height={24} />
+          <ShimmerBar height={140} />
+        </div>
+      </LiftCard>
+    );
   }
 
+  const activeIdx = hoveredArchIdx ?? selectedArchIdx;
+  const selectedName =
+    selectedArchIdx !== null
+      ? archetypes[selectedArchIdx]?.archetype_name
+      : null;
+  const visiblePersonas = selectedName
+    ? personas.filter((p) => p.archetype_name === selectedName)
+    : personas;
+
   return (
-    <div className="fTab fTabWide fFadeIn">
-      <div className="fCard fArchetypeCard">
-        <div className="fSectionIntro">
-          <h2 className="fSectionTitle">Market Archetypes Explained</h2>
-          <p className="fSectionText">
-            Instead of testing your idea on random users, we mathematically grouped your target
-            market into specific <strong>Archetypes</strong> based on real-world demographics. The
-            percentages below represent exactly how much of your total user base each group makes
-            up, ensuring our simulation remains statistically accurate to reality.
-          </p>
-        </div>
-
-        <div className="fArchetypeLayout">
-          <div className="fDonutColumn">
-            <ArchetypeDonut archetypes={archetypes} totalPersonas={personas.length} />
+    <div className="fs-stack fFadeIn">
+      <div className="fs-split-donut">
+        <LiftCard accent="cobalt" padding="md">
+          <div className="fs-card-head">
+            <div>
+              <h3>Market archetypes</h3>
+              <p className="fd-note">
+                Weighted segments representing the target customer base
+              </p>
+            </div>
+            <StatusPill tone="cobalt">
+              {archetypes.length} archetypes
+            </StatusPill>
           </div>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "center",
+              alignItems: "center",
+              flex: 1,
+            }}
+          >
+            <ArchetypeDonut
+              archetypes={archetypes}
+              totalPersonas={personas.length}
+              activeIndex={activeIdx}
+              onHoverIndex={setHoveredArchIdx}
+              onSelectIndex={(idx) => {
+                setSelectedArchIdx((prev) => (prev === idx ? null : idx));
+                setLimit(6);
+              }}
+            />
+          </div>
+        </LiftCard>
 
-          <div className="fLegendGrid">
+        <LiftCard padding="md">
+          <div className="fs-card-head">
+            <div>
+              <h3>Archetype weights</h3>
+              <p className="fd-note">
+                Click any archetype to filter participant dossiers below
+              </p>
+            </div>
+            {selectedArchIdx !== null ? (
+              <button
+                type="button"
+                className="fs-btn fs-btn-ghost fs-btn-sm"
+                onClick={() => setSelectedArchIdx(null)}
+              >
+                Show all
+              </button>
+            ) : (
+              <StatusPill tone="neutral">{personas.length} personas</StatusPill>
+            )}
+          </div>
+          <div className="fs-stack" style={{ gap: 12 }}>
             {archetypes.map((arch, idx) => {
-              const color = ARCHETYPE_COLORS[idx % ARCHETYPE_COLORS.length];
+              const color = SEGMENT_COLORS[idx % SEGMENT_COLORS.length];
+              const isSelected = selectedArchIdx === idx;
+              const isActive = activeIdx === idx;
+              const count = personas.filter(
+                (p) => p.archetype_name === arch.archetype_name,
+              ).length;
               return (
-                <div key={idx} className="fLegendItem">
-                  <div className="fLegendName">
-                    <span
-                      className="fDot"
-                      style={{ background: color, boxShadow: `0 0 8px ${color}` }}
-                    />
-                    <span>{arch.archetype_name}</span>
+                <button
+                  key={idx}
+                  type="button"
+                  onMouseEnter={() => setHoveredArchIdx(idx)}
+                  onMouseLeave={() => setHoveredArchIdx(null)}
+                  onClick={() => {
+                    setSelectedArchIdx((prev) => (prev === idx ? null : idx));
+                    setLimit(6);
+                  }}
+                  className="fs-archetype-row"
+                  style={{
+                    textAlign: "left",
+                    padding: "8px 12px",
+                    borderRadius: "var(--radius-sm)",
+                    background:
+                      isSelected || isActive
+                        ? "var(--accent-wash)"
+                        : "transparent",
+                    border: isSelected
+                      ? "1px solid var(--accent-line)"
+                      : "1px solid transparent",
+                  }}
+                >
+                  <div className="fs-archetype-head">
+                    <span className="fs-row" style={{ gap: 8 }}>
+                      <span
+                        style={{
+                          width: 9,
+                          height: 9,
+                          borderRadius: "50%",
+                          background: color,
+                          flexShrink: 0,
+                        }}
+                      />
+                      <strong style={{ color: "var(--ink)" }}>
+                        {arch.archetype_name}
+                      </strong>
+                    </span>
+                    <span className="fd-note fs-tabular">
+                      <strong>{arch.weight_percentage}%</strong> · {count}{" "}
+                      profiles
+                    </span>
                   </div>
-                  <span className="fLegendWeight">{arch.weight_percentage}%</span>
-                </div>
+                  <MiniMeter
+                    value={arch.weight_percentage}
+                    max={100}
+                    color={color}
+                    height={8}
+                    ariaLabel={`${arch.archetype_name} weight ${arch.weight_percentage}%`}
+                  />
+                </button>
               );
             })}
           </div>
-        </div>
+        </LiftCard>
       </div>
 
-      <div>
-        <div className="fDossierHead">
-          <h3 className="fSectionTitle">
-            <span className="fEmoji" aria-hidden="true">
-              🪪
-            </span>{" "}
-            AI Participant Dossiers
-          </h3>
-          <p className="fSectionText">
-            These are the individually simulated volunteers drawn from the archetypes above. They
-            are the exact agents who will provide direct, unbiased feedback on the changes you
-            proposed.
-          </p>
+      <LiftCard padding="md">
+        <div className="fs-card-head" style={{ flexWrap: "wrap" }}>
+          <div>
+            <h3>
+              AI participant dossiers
+              {selectedName ? ` · ${selectedName}` : ""}
+            </h3>
+            <p className="fd-note">
+              Simulated profiles drawn from the weighted archetypes above
+            </p>
+          </div>
+          <StatusPill tone="neutral">
+            {visiblePersonas.length} shown
+          </StatusPill>
         </div>
 
-        <div className="fDossierGrid">
-          {personas.slice(0, 6).map((persona) => {
-            const cardColor = archetypeColor(archetypes, persona.archetype_name);
+        <StaggerGrid cols={3} gap="md">
+          {visiblePersonas.slice(0, limit).map((persona, idx) => {
+            const archIdx = archetypes.findIndex(
+              (a) => a.archetype_name === persona.archetype_name,
+            );
+            const color =
+              SEGMENT_COLORS[Math.max(0, archIdx) % SEGMENT_COLORS.length];
             const friction = persona.core_pain_points?.[0] || "Not specified";
             return (
-              <div
-                key={persona.persona_id}
-                className="fDossier"
-                style={{
-                  backgroundColor: `${cardColor}15`,
-                  borderColor: `${cardColor}40`,
-                  borderWidth: "1px",
-                  borderStyle: "solid",
-                  boxShadow: `inset 0 0 20px ${cardColor}10, 0 4px 15px rgba(0,0,0,0.2)`,
-                }}
-              >
-                <div className="fDossierBody">
-                  <div className="fDossierTop">
-                    <div>
-                      <h4 className="fDossierName">{persona.name}</h4>
-                      <span className="fDossierId">
-                        ID: {String(persona.persona_id || "").split("-")[0]}
-                      </span>
+              <StaggerItem key={persona.persona_id} index={idx}>
+                <article
+                  className="fs-feedback-card"
+                  style={{ borderTop: `3px solid ${color}` }}
+                >
+                  <div className="fs-feedback-head">
+                    <div className="fs-row">
+                      <AvatarInitials name={persona.name} size="md" />
+                      <div style={{ minWidth: 0 }}>
+                        <strong
+                          style={{
+                            color: "var(--ink)",
+                            display: "block",
+                            fontSize: 14,
+                          }}
+                        >
+                          {persona.name}
+                        </strong>
+                        <span className="fd-note fs-tabular" style={{ fontSize: 11.5 }}>
+                          ID {String(persona.persona_id || "").split("-")[0]}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
-                  <div className="fDossierMeta">
-                    <span className="fDossierMetaItem">
-                      <User size={14} style={{ color: cardColor }} aria-hidden="true" />
+                  <div
+                    className="fs-row fs-wrap fd-note fs-tabular"
+                    style={{ gap: 10, fontSize: 12.5 }}
+                  >
+                    <span className="fs-row" style={{ gap: 4 }}>
+                      <User size={13} style={{ color }} aria-hidden="true" />
                       {persona.age} yrs
                     </span>
-                    <span className="fDossierMetaItem">
-                      <MapPin size={14} style={{ color: cardColor }} aria-hidden="true" />
+                    <span className="fs-row" style={{ gap: 4 }}>
+                      <MapPin size={13} style={{ color }} aria-hidden="true" />
                       {persona.location}
                     </span>
-                    <span className="fDossierMetaItem">
-                      <CircleDollarSign size={14} style={{ color: cardColor }} aria-hidden="true" />
+                    <span className="fs-row" style={{ gap: 4 }}>
+                      <CircleDollarSign
+                        size={13}
+                        style={{ color }}
+                        aria-hidden="true"
+                      />
                       {formatMoney(persona.income)}
                     </span>
                   </div>
 
-                  <div className="fDossierTags">
-                    <div className="fDossierTagRow">
-                      <span className="fDossierTagLabel">Profile</span>
-                      <span className="fTagPill">{persona.archetype_name}</span>
-                    </div>
-                    <div className="fDossierTagRow">
-                      <span className="fDossierTagLabel">Status</span>
-                      <span className="fTagPill">{persona.customer_status}</span>
-                    </div>
+                  <div className="fs-row fs-wrap" style={{ gap: 6 }}>
+                    <StatusPill tone="cobalt">
+                      {persona.archetype_name}
+                    </StatusPill>
+                    <StatusPill tone="neutral">
+                      {persona.customer_status}
+                    </StatusPill>
                   </div>
 
-                  <div className="fDossierFriction">
-                    <p className="fFrictionLabel">
+                  <div
+                    className="fs-card-flat"
+                    style={{ marginTop: "auto", padding: "10px 12px" }}
+                  >
+                    <span
+                      className="fs-row"
+                      style={{
+                        gap: 5,
+                        fontSize: 11,
+                        fontWeight: 700,
+                        textTransform: "uppercase",
+                        letterSpacing: "0.05em",
+                        color: "var(--amber-ink)",
+                        marginBottom: 4,
+                      }}
+                    >
                       <AlertTriangle size={12} aria-hidden="true" />
-                      Core Friction
-                    </p>
-                    <p className="fFrictionText" title={friction}>
-                      &quot;{friction}&quot;
+                      Core friction
+                    </span>
+                    <p
+                      style={{
+                        fontSize: 12.5,
+                        lineHeight: 1.45,
+                        color: "var(--ink-2)",
+                      }}
+                      title={friction}
+                    >
+                      “{friction}”
                     </p>
                   </div>
-                </div>
-              </div>
+                </article>
+              </StaggerItem>
             );
           })}
-        </div>
+        </StaggerGrid>
 
-        {personas.length > 6 && (
-          <div className="fMorePersonas">
-            <span className="fMorePill">
-              + {personas.length - 6} additional personas actively simulated in the background.
-            </span>
+        {visiblePersonas.length > limit && (
+          <div className="fs-card-foot" style={{ justifyContent: "center" }}>
+            <button
+              type="button"
+              className="secondary fs-btn fs-btn-secondary fs-btn-sm"
+              onClick={() => setLimit((prev) => prev + 6)}
+            >
+              Show more personas ({visiblePersonas.length - limit} remaining)
+              <ChevronRight size={14} aria-hidden="true" />
+            </button>
           </div>
         )}
-      </div>
+      </LiftCard>
     </div>
   );
 }

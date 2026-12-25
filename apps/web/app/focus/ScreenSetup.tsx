@@ -2,6 +2,7 @@
 
 import {
   ArrowLeft,
+  ArrowRight,
   Check,
   GitBranch,
   RotateCcw,
@@ -11,6 +12,12 @@ import {
 } from "lucide-react";
 import { useFocus, PERSONA_COUNTS } from "./store";
 import { defaultArchetypeTemplate } from "./format";
+import {
+  LiftCard,
+  SlidingPills,
+  StaggerGrid,
+  StatusPill,
+} from "../motion-ui";
 import ArchetypeEditor from "./ArchetypeEditor";
 import ScreenLoading from "./ScreenLoading";
 
@@ -46,17 +53,21 @@ export default function ScreenSetup() {
   if (!profile || !demographics) {
     return (
       <div className="fScreen fCenterCol fFadeIn">
-        <div className="fCard fMissingCard">
+        <LiftCard accent="amber" padding="lg" className="fMissingCard">
           <h2 className="fSectionTitle">Profile data missing</h2>
           <p className="fSectionText fMt1">
-            We couldn&apos;t find the extracted company profile. Go back and build the profile
-            again.
+            We couldn&apos;t find the extracted company profile. Go back and
+            build the profile again.
           </p>
-          <button type="button" className="fPrimaryBtn fMt4" onClick={resetAll}>
+          <button
+            type="button"
+            className="primary fMt4"
+            onClick={resetAll}
+          >
             <ArrowLeft size={16} aria-hidden="true" />
             Back to start
           </button>
-        </div>
+        </LiftCard>
       </div>
     );
   }
@@ -64,7 +75,8 @@ export default function ScreenSetup() {
   const customActive = customArchetypes !== null;
   const customList = customArchetypes ?? [];
   const customNamedOk =
-    !customActive || customList.some((item) => item.archetype_name.trim().length > 0);
+    !customActive ||
+    customList.some((item) => item.archetype_name.trim().length > 0);
   const canRun = Boolean(scenario.trim()) && customNamedOk;
 
   function enableCustom() {
@@ -82,24 +94,33 @@ export default function ScreenSetup() {
   }
 
   return (
-    <div className="fScreen fSetup fFadeIn">
-      {/* 3D-Elevated Company & Demographic Card */}
-      <div className="fSetupCard">
-        <div className="fSetupTopLine" aria-hidden="true" />
-
-        <div className="fSetupCardBody">
-          <div className="fBadgeRow">
-            <span className="fExtractedBadge">
-              <Check size={14} aria-hidden="true" />
+    <div className="fScreen fSetup fFadeIn fs-stack">
+      <LiftCard accent="cobalt" padding="lg">
+        <div className="fs-stack">
+          <div className="fs-between fs-wrap">
+            <StatusPill
+              tone="positive"
+              dot
+              icon={<Check size={13} aria-hidden="true" />}
+            >
               Target Profile Extracted
-            </span>
+            </StatusPill>
+            <button
+              type="button"
+              className="secondary fs-btn-sm"
+              onClick={resetAll}
+            >
+              <ArrowLeft size={14} aria-hidden="true" />
+              Different company
+            </button>
           </div>
 
-          <h2 className="fCompanyTitle">{profile.company_name}</h2>
+          <div>
+            <h2 className="fCompanyTitle">{profile.company_name}</h2>
+            <p className="fCompanyDesc">{profile.product_description}</p>
+          </div>
 
-          <p className="fCompanyDesc">{profile.product_description}</p>
-
-          <div className="fGlassGrid">
+          <StaggerGrid cols={3} gap="md">
             <div className="fGlassCard fGlassIndigo">
               <p className="fGlassLabel">Market Position</p>
               <p className="fGlassText">{profile.market_position}</p>
@@ -110,9 +131,11 @@ export default function ScreenSetup() {
             </div>
             <div className="fGlassCard fGlassRose">
               <p className="fGlassLabel">Key Competitors</p>
-              <p className="fGlassText">{profile.key_competitors.join(", ")}</p>
+              <p className="fGlassText">
+                {profile.key_competitors.join(", ")}
+              </p>
             </div>
-          </div>
+          </StaggerGrid>
 
           <hr className="fSetupHr" />
 
@@ -120,7 +143,7 @@ export default function ScreenSetup() {
             <Users size={16} className="fDemoIcon" aria-hidden="true" />
             Audience Demographics
           </h3>
-          <div className="fDemoGrid">
+          <StaggerGrid cols={3} gap="md">
             <div className="fDemoCell">
               <p className="fDemoLabel">Age &amp; Gender Profile</p>
               <p className="fDemoText">{demographics.age_distribution}</p>
@@ -129,167 +152,170 @@ export default function ScreenSetup() {
               <p className="fDemoLabel">Income &amp; Spending</p>
               <p className="fDemoText">{demographics.income_distribution}</p>
             </div>
-            <div className="fDemoCell fDemoCellWide">
+            <div className="fDemoCell">
               <p className="fDemoLabel">Geographic Concentration</p>
               <p className="fDemoText">{demographics.geographic_trends}</p>
             </div>
-          </div>
+          </StaggerGrid>
         </div>
-      </div>
+      </LiftCard>
 
-      {/* Recessed Scenario Input Card */}
-      <div className="fScenarioCard">
-        <div className="fScenarioGlow" aria-hidden="true" />
-
-        {parentDraft && (
-          <div className="fPivotPending">
-            <div>
-              <p className="fPivotPendingTitle">
-                <GitBranch size={15} aria-hidden="true" />
-                Pivot simulation
-              </p>
-              <p className="fPivotPendingText">
-                This run will be linked to <strong>{parentDraft.label}</strong>.
-              </p>
+      <LiftCard accent="violet" padding="lg">
+        <div className="fs-stack">
+          {parentDraft && (
+            <div className="fs-callout" data-tone="violet">
+              <GitBranch size={16} aria-hidden="true" />
+              <div className="fs-between fs-wrap fs-grow">
+                <span>
+                  <strong>Pivot simulation.</strong> This run will be linked to{" "}
+                  <strong>{parentDraft.label}</strong>.
+                </span>
+                <button
+                  type="button"
+                  className="secondary fs-btn-sm"
+                  onClick={cancelPivot}
+                >
+                  <X size={14} aria-hidden="true" />
+                  Cancel pivot
+                </button>
+              </div>
             </div>
-            <button type="button" className="fSecondaryBtn fSmall" onClick={cancelPivot}>
-              <X size={14} aria-hidden="true" />
-              Cancel pivot
-            </button>
+          )}
+
+          <div>
+            <h3 className="fScenarioTitle">Design Your Scenario</h3>
+            <p className="fScenarioSub">
+              Describe the specific business decision, pricing change, or
+              feature launch you want to test against the demographic profile
+              above.
+            </p>
           </div>
-        )}
 
-        <div className="fScenarioHead">
-          <h3 className="fScenarioTitle">Design Your Scenario</h3>
-          <p className="fScenarioSub">
-            Describe the specific business decision, pricing change, or feature launch you want to
-            test against the demographic profile above.
-          </p>
-        </div>
+          <textarea
+            id="scenario"
+            className="fScenarioInput"
+            value={scenario}
+            onChange={(event) => setScenario(event.target.value)}
+            placeholder="e.g. We want to replace our traditional point-based rewards program with a $9.99/month subscription tier..."
+            aria-label="Scenario to test"
+          />
 
-        <textarea
-          id="scenario"
-          className="fScenarioInput"
-          value={scenario}
-          onChange={(event) => setScenario(event.target.value)}
-          placeholder="e.g. We want to replace our traditional point-based rewards program with a $9.99/month subscription tier..."
-          aria-label="Scenario to test"
-        />
-
-        {/* Custom archetype templates */}
-        <div className="fCustomBox">
-          <div className="fCustomToggleRow">
-            <div>
-              <p className="fCustomTitle">
-                <SlidersHorizontal size={15} aria-hidden="true" />
-                Archetype templates
-              </p>
-              <p className="fCustomSub">
-                {customActive
-                  ? "Personas will be spawned from your templates instead of auto-generated archetypes."
-                  : "Optional: auto-generate archetypes from demographics, or hand-pick your own segment templates."}
-              </p>
+          <div className="fCustomBox">
+            <div className="fCustomToggleRow">
+              <div>
+                <p className="fCustomTitle">
+                  <SlidersHorizontal size={15} aria-hidden="true" />
+                  Archetype templates
+                </p>
+                <p className="fCustomSub">
+                  {customActive
+                    ? "Personas will be spawned from your templates instead of auto-generated archetypes."
+                    : "Optional: auto-generate archetypes from demographics, or hand-pick your own segment templates."}
+                </p>
+              </div>
+              {customActive ? (
+                <button
+                  type="button"
+                  className="secondary fs-btn-sm"
+                  onClick={disableCustom}
+                  aria-label="Switch back to auto-generated archetypes"
+                >
+                  <RotateCcw size={14} aria-hidden="true" />
+                  Auto-generate instead
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="secondary fs-btn-sm"
+                  onClick={enableCustom}
+                >
+                  <SlidersHorizontal size={14} aria-hidden="true" />
+                  Customize archetypes
+                </button>
+              )}
             </div>
-            {customActive ? (
-              <button
-                type="button"
-                className="fSmallBtn"
-                onClick={disableCustom}
-                aria-label="Switch back to auto-generated archetypes"
-              >
-                <RotateCcw size={14} aria-hidden="true" />
-                Auto-generate instead
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="fSmallBtn fSmallBtnAccent"
-                onClick={enableCustom}
-              >
-                <SlidersHorizontal size={14} aria-hidden="true" />
-                Customize archetypes
-              </button>
+
+            {customActive && (
+              <ArchetypeEditor
+                value={customList}
+                onChange={setCustomArchetypes}
+                painHints={profile.core_pain_points_solved}
+              />
             )}
           </div>
 
-          {customActive && (
-            <ArchetypeEditor
-              value={customList}
-              onChange={setCustomArchetypes}
-              painHints={profile.core_pain_points_solved}
-            />
+          {pipelineError && (
+            <div className="fErrorBanner" role="alert">
+              <div>
+                <p className="fErrorTitle">
+                  Simulation stopped at {pipelineError.phase}
+                </p>
+                <p className="fErrorText">{pipelineError.message}</p>
+                <p className="fErrorHint">
+                  Completed phases are kept in this tab, so a retry picks up
+                  where it stopped.
+                </p>
+              </div>
+              <div className="fErrorActions">
+                <button
+                  type="button"
+                  className="primary fs-btn-sm"
+                  onClick={() => void runPipeline(true)}
+                >
+                  <RotateCcw size={15} aria-hidden="true" />
+                  Retry from Phase {pipelineError.step}
+                </button>
+                <button
+                  type="button"
+                  className="secondary fs-btn-sm"
+                  onClick={() => void runPipeline(false)}
+                >
+                  Restart
+                </button>
+              </div>
+            </div>
           )}
-        </div>
 
-        {pipelineError && (
-          <div className="fErrorBanner" role="alert">
-            <div>
-              <p className="fErrorTitle">Simulation stopped at {pipelineError.phase}</p>
-              <p className="fErrorText">{pipelineError.message}</p>
-              <p className="fErrorHint">
-                Completed phases are kept in this tab, so a retry picks up where it stopped.
-              </p>
-            </div>
-            <div className="fErrorActions">
-              <button
-                type="button"
-                className="fPrimaryBtn fSmallPrimary"
-                onClick={() => void runPipeline(true)}
-              >
-                <RotateCcw size={15} aria-hidden="true" />
-                Retry from Phase {pipelineError.step}
-              </button>
-              <button
-                type="button"
-                className="fSecondaryBtn fSmall"
-                onClick={() => void runPipeline(false)}
-              >
-                Restart
-              </button>
-            </div>
-          </div>
-        )}
+          <div className="fSizeBox">
+            <p className="fSizeLabel">Virtual Focus Group Size</p>
 
-        <div className="fSizeBox">
-          <p className="fSizeLabel">Virtual Focus Group Size</p>
+            <div className="fSizeRow">
+              <div className="fSizeLeft fs-stack">
+                <SlidingPills
+                  layoutId="focus-persona-count"
+                  ariaLabel="Virtual focus group size"
+                  value={String(personaCount)}
+                  onChange={(id) => setPersonaCount(Number(id))}
+                  items={PERSONA_COUNTS.map((num) => ({
+                    id: String(num),
+                    label: `${num} Personas`,
+                  }))}
+                />
 
-          <div className="fSizeRow">
-            <div className="fSizeLeft">
-              <div className="fSizeOptions" role="group" aria-label="Virtual focus group size">
-                {PERSONA_COUNTS.map((num) => (
-                  <button
-                    key={num}
-                    type="button"
-                    aria-pressed={personaCount === num}
-                    onClick={() => setPersonaCount(num)}
-                    className={`fSizeBtn ${personaCount === num ? "fSizeBtnActive" : ""}`}
-                  >
-                    {num} Personas
-                  </button>
-                ))}
+                <p className="fSizeDesc">
+                  {SIZE_DESCRIPTIONS[personaCount] || SIZE_DESCRIPTIONS[50]}
+                </p>
               </div>
 
-              <p className="fSizeDesc">
-                {SIZE_DESCRIPTIONS[personaCount] || SIZE_DESCRIPTIONS[50]}
-              </p>
-            </div>
-
-            <div className="fRunWrap">
-              <button
-                type="button"
-                onClick={() => void runPipeline(Boolean(pipelineError))}
-                disabled={!canRun || loading}
-                className="fRunBtn"
-              >
-                Run Simulation
-              </button>
-              {!customNamedOk && (
-                <p className="fRunBlocked">Name at least one custom archetype to run.</p>
-              )}
+              <div className="fRunWrap">
+                <button
+                  type="button"
+                  onClick={() => void runPipeline(Boolean(pipelineError))}
+                  disabled={!canRun || loading}
+                  className="primary"
+                >
+                  Run Simulation <ArrowRight aria-hidden />
+                </button>
+                {!customNamedOk && (
+                  <p className="fRunBlocked">
+                    Name at least one custom archetype to run.
+                  </p>
+                )}
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      </LiftCard>
 
       <div className="fSetupFooter">
         <button type="button" className="fLinkBtn" onClick={resetAll}>

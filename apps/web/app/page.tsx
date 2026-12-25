@@ -1,21 +1,33 @@
 "use client";
 import { useState, useEffect, useRef, type FormEvent } from "react";
+import Link from "next/link";
 import {
   ArrowRight,
   ChevronRight,
-  LockKeyhole,
-  Search,
+  Eye,
   Files,
-  SquarePen,
   Folder,
   LoaderCircle,
+  LockKeyhole,
   RotateCw,
+  Search,
+  Sparkles,
+  SquarePen,
   X,
 } from "lucide-react";
 import { type Project, type Summary, request, date } from "./model";
 import Provider from "./provider";
 import Studio from "./studio";
 import { Findings } from "./research";
+import {
+  DeltaBadge,
+  DriftGridBackdrop,
+  MotionShell,
+  NumberTicker,
+  SlidingPills,
+  StackedSentimentBar,
+  StatusPill,
+} from "./motion-ui";
 
 type LaunchGroup = { name: string; brief: string; weight: number };
 type Launch = {
@@ -25,6 +37,7 @@ type Launch = {
   groups?: LaunchGroup[];
   pricing?: import("./compare").Snapshot["inputs"];
 };
+
 const fallbackGroups: LaunchGroup[] = [
   {
     name: "Current customers",
@@ -45,6 +58,7 @@ const fallbackGroups: LaunchGroup[] = [
     weight: 25,
   },
 ];
+
 function clipOffer(text: string, limit = 400) {
   const value = text.replace(/\s+/g, " ").trim();
   if (value.length <= limit) return value;
@@ -335,6 +349,218 @@ async function automatic(
     {},
   );
 }
+
+function HeroPreview({
+  list,
+  open,
+}: {
+  list: Summary[];
+  open: (id: string) => void;
+}) {
+  const [slide, setSlide] = useState("summary");
+  const confirmedCount = list.filter((r) => Boolean(r.confirmed)).length;
+  const draftCount = list.length - confirmedCount;
+  const latest = list[0];
+
+  return (
+    <div className="fs-preview-frame">
+      <div className="fs-preview-card fs-stack">
+        <div className="fs-between fs-wrap">
+          <StatusPill tone={list.length ? "cobalt" : "violet"} dot>
+            {list.length ? "Workspace snapshot" : "Interactive preview"}
+          </StatusPill>
+          {list.length ? (
+            <StatusPill tone="neutral" className="fs-tabular">
+              {list.length} saved
+            </StatusPill>
+          ) : (
+            <StatusPill tone="sky">Schematic</StatusPill>
+          )}
+        </div>
+
+        <SlidingPills
+          layoutId="hero-preview-tabs"
+          size="sm"
+          ariaLabel="Preview mode"
+          value={slide}
+          onChange={setSlide}
+          items={[
+            { id: "summary", label: "Summary" },
+            { id: "segments", label: "Segments" },
+            { id: "checks", label: "Checks" },
+          ]}
+        />
+
+        {list.length > 0 && slide === "summary" ? (
+          <div className="fs-stack">
+            <div className="fs-card-flat">
+              <div className="fs-between fs-wrap">
+                <strong>Latest activity</strong>
+                <StatusPill
+                  tone={latest.confirmed ? "positive" : "neutral"}
+                  dot
+                >
+                  {latest.confirmed ? "Confirmed" : "Draft"}
+                </StatusPill>
+              </div>
+              <p className="hint fs-tabular">
+                Updated {date(latest.updated)}
+              </p>
+            </div>
+            <div className="fs-grid fs-grid-3" data-gap="sm">
+              <div className="fs-card-flat">
+                <div className="fs-kpi-label">Total</div>
+                <div className="fs-kpi-value">
+                  <NumberTicker value={list.length} animateOnMount />
+                </div>
+              </div>
+              <div className="fs-card-flat">
+                <div className="fs-kpi-label">Confirmed</div>
+                <div className="fs-kpi-value">
+                  <NumberTicker value={confirmedCount} animateOnMount />
+                </div>
+              </div>
+              <div className="fs-card-flat">
+                <div className="fs-kpi-label">Drafts</div>
+                <div className="fs-kpi-value">
+                  <NumberTicker value={draftCount} animateOnMount />
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="secondary fs-btn-sm"
+              onClick={() => open(latest.id)}
+            >
+              Resume latest project <ArrowRight aria-hidden />
+            </button>
+          </div>
+        ) : slide === "summary" ? (
+          <div className="fs-stack">
+            <div className="fs-card-flat">
+              <div className="fs-between fs-wrap">
+                <div>
+                  <strong>Illustrative report layout</strong>
+                  <div className="meta">Sample view · not saved data</div>
+                </div>
+                <StatusPill tone="amber" dot>
+                  Example read
+                </StatusPill>
+              </div>
+            </div>
+            <div className="fs-grid fs-grid-3" data-gap="sm">
+              <div className="fs-card-flat">
+                <div className="fs-kpi-label">Positive</div>
+                <div className="fs-kpi-value">
+                  <NumberTicker value={42} suffix="%" animateOnMount />
+                </div>
+                <div className="fs-kpi-sub">Target lift</div>
+              </div>
+              <div className="fs-card-flat">
+                <div className="fs-kpi-label">Steady</div>
+                <div className="fs-kpi-value">
+                  <NumberTicker value={35} suffix="%" animateOnMount />
+                </div>
+                <div className="fs-kpi-sub">Status quo</div>
+              </div>
+              <div className="fs-card-flat">
+                <div className="fs-kpi-label">At risk</div>
+                <div className="fs-kpi-value">
+                  <NumberTicker value={23} suffix="%" animateOnMount />
+                </div>
+                <div className="fs-kpi-sub">Price pushback</div>
+              </div>
+            </div>
+            <div className="fs-callout" data-tone="cobalt">
+              <Eye size={16} aria-hidden />
+              <span>
+                Run a company study on the left or open the Focus simulator to
+                explore full six-tab reports.
+              </span>
+            </div>
+          </div>
+        ) : slide === "segments" ? (
+          <div className="fs-stack">
+            <div className="fs-archetype-row">
+              <div className="fs-archetype-head">
+                <strong>Segment A · Convenience</strong>
+                <span className="meta fs-tabular">60% positive</span>
+              </div>
+              <StackedSentimentBar
+                height={10}
+                segments={[
+                  { id: "p", label: "Positive", value: 60, tone: "positive" },
+                  { id: "m", label: "Mixed", value: 20, tone: "amber" },
+                  { id: "n", label: "Neutral", value: 12, tone: "neutral" },
+                  { id: "r", label: "At risk", value: 8, tone: "rose" },
+                ]}
+              />
+            </div>
+            <div className="fs-archetype-row">
+              <div className="fs-archetype-head">
+                <strong>Segment B · Core regulars</strong>
+                <span className="meta fs-tabular">41% positive</span>
+              </div>
+              <StackedSentimentBar
+                height={10}
+                segments={[
+                  { id: "p", label: "Positive", value: 41, tone: "positive" },
+                  { id: "m", label: "Mixed", value: 26, tone: "amber" },
+                  { id: "n", label: "Neutral", value: 18, tone: "neutral" },
+                  { id: "r", label: "At risk", value: 15, tone: "rose" },
+                ]}
+              />
+            </div>
+            <div className="fs-archetype-row">
+              <div className="fs-archetype-head">
+                <strong>Segment C · Value focused</strong>
+                <span className="meta fs-tabular">19% positive</span>
+              </div>
+              <StackedSentimentBar
+                height={10}
+                segments={[
+                  { id: "p", label: "Positive", value: 19, tone: "positive" },
+                  { id: "m", label: "Mixed", value: 24, tone: "amber" },
+                  { id: "n", label: "Neutral", value: 17, tone: "neutral" },
+                  { id: "r", label: "At risk", value: 40, tone: "rose" },
+                ]}
+              />
+            </div>
+            <p className="hint">
+              Illustrative breakdown showing how weighted segments expose
+              diverging reactions across offers.
+            </p>
+          </div>
+        ) : (
+          <div className="fs-stack">
+            <div className="fs-card-flat fs-between">
+              <div>
+                <strong>Sourced facts</strong>
+                <div className="meta">Citation highlights attached to fields</div>
+              </div>
+              <StatusPill tone="positive">Audit ready</StatusPill>
+            </div>
+            <div className="fs-card-flat fs-between">
+              <div>
+                <strong>Unit economics</strong>
+                <div className="meta">Capacity limits &amp; price floor</div>
+              </div>
+              <DeltaBadge label="Feasibility" tone="cobalt" />
+            </div>
+            <div className="fs-card-flat fs-between">
+              <div>
+                <strong>Outcome validation</strong>
+                <div className="meta">Compare model read vs real actuals</div>
+              </div>
+              <StatusPill tone="violet">Loop closed</StatusPill>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function Home({
   list,
   open,
@@ -384,7 +610,10 @@ function Home({
   const [currentCapacity, setCurrentCapacity] = useState("");
   const [newCapacity, setNewCapacity] = useState("");
   const quick = auto && !!company.trim();
-  const groupTotal = groups.reduce((sum, group) => sum + Number(group.weight || 0), 0);
+  const groupTotal = groups.reduce(
+    (sum, group) => sum + Number(group.weight || 0),
+    0,
+  );
   const groupsReady =
     groups.length > 0 &&
     groups.length <= count &&
@@ -396,6 +625,7 @@ function Home({
         Number.isInteger(Number(group.weight)) &&
         Number(group.weight) > 0,
     );
+
   useEffect(() => {
     if (!draft) return;
     const research = draft.sources.at(-1)?.research;
@@ -410,6 +640,7 @@ function Home({
         : fallbackGroups,
     );
   }, [draft]);
+
   useEffect(() => {
     if (!resume) return;
     keep(resume);
@@ -420,6 +651,7 @@ function Home({
         resume.question.replace(/^Research\s+/i, ""),
     );
   }, [resume]);
+
   function submit(event: FormEvent, sourced = false) {
     event.preventDefault();
     const runNow = !sourced && quick;
@@ -459,6 +691,7 @@ function Home({
         sourced ? undefined : draft,
       );
   }
+
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const needle = search.trim().toLocaleLowerCase();
@@ -470,6 +703,8 @@ function Home({
         text.toLocaleLowerCase().includes(needle),
       ),
   );
+  const confirmedTotal = list.filter((r) => Boolean(r.confirmed)).length;
+  const draftTotal = list.length - confirmedTotal;
   const research = draft?.sources.at(-1)?.research;
   const audienceReady = groupsReady && !!offer.trim();
   const priceReady =
@@ -478,472 +713,565 @@ function Home({
       currentPrice.trim() &&
       newPrice.trim() &&
       Number(units) >= 1);
+
   return (
-    <div className="launch">
-      <section className="launchHero">
-        <small>Foresight</small>
-        <h1>Test the market before you launch.</h1>
-        <p>Type a company. Read the profile. Test one decision.</p>
-        {!draft && (
-          <div className="launchSteps">
-            <article>
-              <b>1 · Company</b>
-              <span>Public profile and audience.</span>
-            </article>
-            <article>
-              <b>2 · Decision</b>
-              <span>One change, priced if needed.</span>
-            </article>
-            <article>
-              <b>3 · Report</b>
-              <span>Six tabs, then pivot.</span>
-            </article>
-          </div>
-        )}
-        <form
-          className="launchCard"
-          onSubmit={(event) => {
-            if (draft && question.trim()) submit(event);
-            else event.preventDefault();
-          }}
-        >
-          {!draft ? (
-            <>
-              <div className="launchCommand">
-                <label>
-                  Company
-                  <input
-                    disabled={busy}
-                    value={company}
-                    maxLength={400}
-                    onChange={(e) => setCompany(e.target.value)}
-                    placeholder="Apple, Spotify, Shopify"
-                    autoComplete="off"
-                  />
-                </label>
-                <button
-                  type="button"
-                  className="primary"
-                  disabled={
-                    busy ||
-                    !company.trim() ||
-                    country.length === 1 ||
-                    (!!url.trim() && !/^https?:\/\//i.test(url.trim()))
-                  }
-                  onClick={() =>
-                    create(
-                      company.trim(),
-                      ("Research " + company.trim()).slice(0, 400),
-                      company.trim(),
-                      web,
-                      { country, url: url.trim() },
-                      undefined,
-                      undefined,
-                      (p) => {
-                        keep(p);
-                        automaticMode(true);
-                      },
-                    )
-                  }
-                >
-                  Build profile
-                </button>
-              </div>
-              <details className="researchBox">
-                <summary>Official page or market country</summary>
-                <label>
-                  Official product or pricing page · optional
-                  <input
-                    type="url"
-                    disabled={busy}
-                    value={url}
-                    onChange={(e) => link(e.target.value)}
-                    placeholder="https://"
-                  />
-                </label>
-                <label>
-                  Two-letter country code · optional
-                  <input
-                    disabled={busy}
-                    value={country}
-                    maxLength={2}
-                    pattern="[A-Z]{2}"
-                    onChange={(e) =>
-                      region(
-                        e.target.value.toUpperCase().replace(/[^A-Z]/g, ""),
-                      )
-                    }
-                    placeholder="US"
-                  />
-                </label>
-                <label className="launchChecks">
-                  <input
-                    type="checkbox"
-                    disabled={busy}
-                    checked={web}
-                    onChange={(e) => ground(e.target.checked)}
-                  />
-                  Include live web search when the provider supports it
-                </label>
-              </details>
-              <p className="launchHint">
-                Cited public sources first. Then one decision.
+    <div className="fs-stack">
+      <DriftGridBackdrop>
+        <div className="fs-hero-wrap">
+          <div className="fs-hero-grid">
+            <div>
+              <span className="fs-eyebrow">
+                <Sparkles size={14} aria-hidden /> Foresight · Evidence-backed
+              </span>
+              <h1 className="fs-hero-title">
+                Test the market before you launch.
+              </h1>
+              <p className="fs-hero-sub">
+                Type a company, read the cited profile, and test one decision —
+                or jump into the full Focus simulator.
               </p>
-            </>
-          ) : (
-            <>
-              <div className="between">
-                <div>
-                  <b>
-                    Profile ready · {research?.identity?.title || company}
-                  </b>
-                  <p className="launchHint">What should the market react to?</p>
-                </div>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    keep(undefined);
-                    clearResume();
-                    setCompany("");
-                    region("");
-                    link("");
-                    automaticMode(false);
-                    ground(true);
-                    setQ("");
-                  }}
-                >
-                  Use another company
-                </button>
-              </div>
-              {research && (
-                <div className="launchProfile">
-                  {research.identity && (
-                    <p className="launchExcerpt">{research.identity.excerpt}</p>
-                  )}
-                  {research.gaps
-                    .filter((gap) => /news|429/i.test(gap))
-                    .map((gap) => (
-                      <p className="launchHint" key={gap}>
-                        {gap}
-                      </p>
-                    ))}
-                  <div className="launchPills">
-                    {research.identity?.title && (
-                      <span>{research.identity.title}</span>
-                    )}
-                    {research.industry?.sector && (
-                      <span>{research.industry.sector}</span>
-                    )}
-                    {research.segments.map((segment) => (
-                      <span key={segment.name}>
-                        {segment.name} · {segment.weight}%
-                      </span>
-                    ))}
-                    {research.benchmarks?.nps != null && (
-                      <span>Reported NPS {research.benchmarks.nps}</span>
-                    )}
-                  </div>
-                  <details className="researchBox">
-                    <summary>Cited company sources</summary>
-                    <Findings data={research} />
-                  </details>
-                </div>
-              )}
-              <details
-                className="researchBox"
-                open={adjust || !audienceReady}
-                onToggle={(event) => {
-                  if (audienceReady)
-                    setAdjust((event.currentTarget as HTMLDetailsElement).open);
+
+              <form
+                className="fs-hero-form-card launchCard"
+                onSubmit={(event) => {
+                  if (draft && question.trim()) submit(event);
+                  else event.preventDefault();
                 }}
               >
-                <summary>Current offer and audience</summary>
-                <label>
-                  Current offer
-                  <textarea
-                    required
-                    maxLength={4000}
-                    placeholder="The product, price and terms customers see today"
-                    value={offer}
-                    onChange={(e) => setOffer(e.target.value)}
-                  />
-                </label>
-                <fieldset className="launchGroups">
-                  <legend>Audience groups · weights must sum to 100</legend>
-                  {groups.map((group, index) => (
-                    <div className="launchGroup" key={index}>
+                {!draft ? (
+                  <>
+                    <div className="launchCommand">
                       <label>
-                        Group
+                        Company
                         <input
-                          value={group.name}
-                          maxLength={60}
-                          onChange={(e) =>
-                            setGroups((current) =>
-                              current.map((item, slot) =>
-                                slot === index
-                                  ? { ...item, name: e.target.value }
-                                  : item,
-                              ),
-                            )
-                          }
-                        />
-                      </label>
-                      <label>
-                        Weight
-                        <input
-                          type="number"
-                          min={1}
-                          max={100}
-                          value={group.weight || ""}
-                          onChange={(e) =>
-                            setGroups((current) =>
-                              current.map((item, slot) =>
-                                slot === index
-                                  ? { ...item, weight: Number(e.target.value) }
-                                  : item,
-                              ),
-                            )
-                          }
-                        />
-                      </label>
-                      <label className="launchBrief">
-                        Who they are
-                        <input
-                          value={group.brief}
+                          disabled={busy}
+                          value={company}
                           maxLength={400}
-                          onChange={(e) =>
-                            setGroups((current) =>
-                              current.map((item, slot) =>
-                                slot === index
-                                  ? { ...item, brief: e.target.value }
-                                  : item,
-                              ),
-                            )
-                          }
+                          onChange={(e) => setCompany(e.target.value)}
+                          placeholder="Apple, Spotify, Shopify"
+                          autoComplete="off"
                         />
                       </label>
+                      <button
+                        type="button"
+                        className="primary"
+                        disabled={
+                          busy ||
+                          !company.trim() ||
+                          country.length === 1 ||
+                          (!!url.trim() && !/^https?:\/\//i.test(url.trim()))
+                        }
+                        onClick={() =>
+                          create(
+                            company.trim(),
+                            ("Research " + company.trim()).slice(0, 400),
+                            company.trim(),
+                            web,
+                            { country, url: url.trim() },
+                            undefined,
+                            undefined,
+                            (p) => {
+                              keep(p);
+                              automaticMode(true);
+                            },
+                          )
+                        }
+                      >
+                        Build profile
+                      </button>
                     </div>
-                  ))}
-                  <div className="launchRow">
-                    <button
-                      type="button"
-                      disabled={busy || groups.length >= 12}
-                      onClick={() =>
-                        setGroups((current) => [
-                          ...current,
-                          { name: "", brief: "", weight: 1 },
-                        ])
-                      }
-                    >
-                      Add group
-                    </button>
-                    <span className="launchHint">Total weight {groupTotal}</span>
-                  </div>
-                </fieldset>
-              </details>
-              <label className="launchDecision">
-                Decision
-                <textarea
-                  required
-                  maxLength={400}
-                  placeholder="Add a family plan, change the price, or launch a new tier"
-                  value={question}
-                  onChange={(e) => setQ(e.target.value)}
-                />
-              </label>
-              {behavior === "purchase" && (
-                <div className="priceControl">
-                  <div className="priceToggle" role="group" aria-label="Price the decision">
-                    <button
-                      type="button"
-                      aria-pressed={!priced}
-                      onClick={() => setPriced(false)}
-                    >
-                      Terms only
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={priced}
-                      onClick={() => setPriced(true)}
-                    >
-                      Price this decision
-                    </button>
-                  </div>
-                  {priced && (
-                    <>
-                      <div className="priceStrip">
-                        <label>
-                          Currency
-                          <input
-                            value={currency}
-                            maxLength={3}
-                            onChange={(e) =>
-                              setCurrency(
-                                e.target.value
-                                  .toUpperCase()
-                                  .replace(/[^A-Z]/g, ""),
-                              )
-                            }
-                          />
-                        </label>
-                        <label>
-                          Current price
-                          <input
-                            inputMode="decimal"
-                            value={currentPrice}
-                            onChange={(e) => setCurrentPrice(e.target.value)}
-                            placeholder="Enter current price"
-                          />
-                        </label>
-                        <label>
-                          Proposed price
-                          <input
-                            inputMode="decimal"
-                            value={newPrice}
-                            onChange={(e) => setNewPrice(e.target.value)}
-                            placeholder="Enter proposed price"
-                          />
-                        </label>
-                        <label>
-                          Planning volume
-                          <input
-                            inputMode="numeric"
-                            value={units}
-                            onChange={(e) => setUnits(e.target.value)}
-                            placeholder="Units this period"
-                          />
-                        </label>
+                    <details className="researchBox">
+                      <summary>Official page or market country</summary>
+                      <label>
+                        Official product or pricing page · optional
+                        <input
+                          type="url"
+                          disabled={busy}
+                          value={url}
+                          onChange={(e) => link(e.target.value)}
+                          placeholder="https://"
+                        />
+                      </label>
+                      <label>
+                        Two-letter country code · optional
+                        <input
+                          disabled={busy}
+                          value={country}
+                          maxLength={2}
+                          pattern="[A-Z]{2}"
+                          onChange={(e) =>
+                            region(
+                              e.target.value
+                                .toUpperCase()
+                                .replace(/[^A-Z]/g, ""),
+                            )
+                          }
+                          placeholder="US"
+                        />
+                      </label>
+                      <label className="launchChecks">
+                        <input
+                          type="checkbox"
+                          disabled={busy}
+                          checked={web}
+                          onChange={(e) => ground(e.target.checked)}
+                        />
+                        Include live web search when the provider supports it
+                      </label>
+                    </details>
+                    <div className="fs-between fs-wrap">
+                      <p className="launchHint">
+                        Cited public sources first. Then one decision.
+                      </p>
+                      <Link href="/focus" className="secondary fs-btn-sm">
+                        <Sparkles size={14} aria-hidden /> Open Focus simulator
+                      </Link>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="between">
+                      <div>
+                        <b>
+                          Profile ready · {research?.identity?.title || company}
+                        </b>
+                        <p className="launchHint">
+                          What should the market react to?
+                        </p>
                       </div>
-                      <details className="researchBox">
-                        <summary>Optional costs and capacity</summary>
-                        <div className="priceStrip">
-                          <label>
-                            Current unit cost
-                            <input
-                              inputMode="decimal"
-                              value={currentCost}
-                              onChange={(e) => setCurrentCost(e.target.value)}
-                            />
-                          </label>
-                          <label>
-                            Proposed unit cost
-                            <input
-                              inputMode="decimal"
-                              value={newCost}
-                              onChange={(e) => setNewCost(e.target.value)}
-                            />
-                          </label>
-                          <label>
-                            Current capacity
-                            <input
-                              inputMode="numeric"
-                              value={currentCapacity}
-                              onChange={(e) =>
-                                setCurrentCapacity(e.target.value)
-                              }
-                            />
-                          </label>
-                          <label>
-                            Proposed capacity
-                            <input
-                              inputMode="numeric"
-                              value={newCapacity}
-                              onChange={(e) => setNewCapacity(e.target.value)}
-                            />
-                          </label>
+                      <button
+                        type="button"
+                        className="secondary fs-btn-sm"
+                        disabled={busy}
+                        onClick={() => {
+                          keep(undefined);
+                          clearResume();
+                          setCompany("");
+                          region("");
+                          link("");
+                          automaticMode(false);
+                          ground(true);
+                          setQ("");
+                        }}
+                      >
+                        Use another company
+                      </button>
+                    </div>
+                    {research && (
+                      <div className="launchProfile">
+                        {research.identity && (
+                          <p className="launchExcerpt">
+                            {research.identity.excerpt}
+                          </p>
+                        )}
+                        {research.gaps
+                          .filter((gap) => /news|429/i.test(gap))
+                          .map((gap) => (
+                            <p className="launchHint" key={gap}>
+                              {gap}
+                            </p>
+                          ))}
+                        <div className="launchPills">
+                          {research.identity?.title && (
+                            <span>{research.identity.title}</span>
+                          )}
+                          {research.industry?.sector && (
+                            <span>{research.industry.sector}</span>
+                          )}
+                          {research.segments.map((segment) => (
+                            <span key={segment.name}>
+                              {segment.name} · {segment.weight}%
+                            </span>
+                          ))}
+                          {research.benchmarks?.nps != null && (
+                            <span>
+                              Reported NPS {research.benchmarks.nps}
+                            </span>
+                          )}
                         </div>
-                      </details>
-                    </>
-                  )}
-                </div>
-              )}
-              <div className="launchRow">
-                <details className="researchBox launchTune">
-                  <summary>
-                    {count} personas · {behavior}
-                  </summary>
-                  <label>
-                    Personas
-                    <input
-                      type="number"
-                      min={2}
-                      max={100}
-                      required
-                      value={count || ""}
-                      onChange={(e) => number(Number(e.target.value))}
-                    />
-                  </label>
-                  <label>
-                    Measure
-                    <select
-                      value={behavior}
-                      onChange={(e) => goal(e.target.value)}
+                        <details className="researchBox">
+                          <summary>Cited company sources</summary>
+                          <Findings data={research} />
+                        </details>
+                      </div>
+                    )}
+                    <details
+                      className="researchBox"
+                      open={adjust || !audienceReady}
+                      onToggle={(event) => {
+                        if (audienceReady)
+                          setAdjust(
+                            (event.currentTarget as HTMLDetailsElement).open,
+                          );
+                      }}
                     >
-                      {[
-                        "purchase",
-                        "adoption",
-                        "retention",
-                        "referral",
-                        "reactivation",
-                      ].map((x) => (
-                        <option key={x}>{x}</option>
-                      ))}
-                    </select>
-                  </label>
-                </details>
-                <button
-                  className="primary"
-                  disabled={
-                    busy || !question.trim() || !audienceReady || !priceReady
-                  }
-                >
-                  Run simulation
-                </button>
+                      <summary>Current offer and audience</summary>
+                      <label>
+                        Current offer
+                        <textarea
+                          required
+                          maxLength={4000}
+                          placeholder="The product, price and terms customers see today"
+                          value={offer}
+                          onChange={(e) => setOffer(e.target.value)}
+                        />
+                      </label>
+                      <fieldset className="launchGroups">
+                        <legend>
+                          Audience groups · weights must sum to 100
+                        </legend>
+                        {groups.map((group, index) => (
+                          <div className="launchGroup" key={index}>
+                            <label>
+                              Group
+                              <input
+                                value={group.name}
+                                maxLength={60}
+                                onChange={(e) =>
+                                  setGroups((current) =>
+                                    current.map((item, slot) =>
+                                      slot === index
+                                        ? { ...item, name: e.target.value }
+                                        : item,
+                                    ),
+                                  )
+                                }
+                              />
+                            </label>
+                            <label>
+                              Weight
+                              <input
+                                type="number"
+                                min={1}
+                                max={100}
+                                value={group.weight || ""}
+                                onChange={(e) =>
+                                  setGroups((current) =>
+                                    current.map((item, slot) =>
+                                      slot === index
+                                        ? {
+                                            ...item,
+                                            weight: Number(e.target.value),
+                                          }
+                                        : item,
+                                    ),
+                                  )
+                                }
+                              />
+                            </label>
+                            <label className="launchBrief">
+                              Who they are
+                              <input
+                                value={group.brief}
+                                maxLength={400}
+                                onChange={(e) =>
+                                  setGroups((current) =>
+                                    current.map((item, slot) =>
+                                      slot === index
+                                        ? { ...item, brief: e.target.value }
+                                        : item,
+                                    ),
+                                  )
+                                }
+                              />
+                            </label>
+                          </div>
+                        ))}
+                        <div className="launchRow">
+                          <button
+                            type="button"
+                            className="secondary fs-btn-sm"
+                            disabled={busy || groups.length >= 12}
+                            onClick={() =>
+                              setGroups((current) => [
+                                ...current,
+                                { name: "", brief: "", weight: 1 },
+                              ])
+                            }
+                          >
+                            Add group
+                          </button>
+                          <StatusPill
+                            tone={groupTotal === 100 ? "positive" : "amber"}
+                            className="fs-tabular"
+                          >
+                            Total weight {groupTotal}
+                          </StatusPill>
+                        </div>
+                      </fieldset>
+                    </details>
+                    <label className="launchDecision">
+                      Decision
+                      <textarea
+                        required
+                        maxLength={400}
+                        placeholder="Add a family plan, change the price, or launch a new tier"
+                        value={question}
+                        onChange={(e) => setQ(e.target.value)}
+                      />
+                    </label>
+                    {behavior === "purchase" && (
+                      <div className="priceControl">
+                        <div
+                          className="priceToggle"
+                          role="group"
+                          aria-label="Price the decision"
+                        >
+                          <button
+                            type="button"
+                            aria-pressed={!priced}
+                            onClick={() => setPriced(false)}
+                          >
+                            Terms only
+                          </button>
+                          <button
+                            type="button"
+                            aria-pressed={priced}
+                            onClick={() => setPriced(true)}
+                          >
+                            Price this decision
+                          </button>
+                        </div>
+                        {priced && (
+                          <>
+                            <div className="priceStrip">
+                              <label>
+                                Currency
+                                <input
+                                  value={currency}
+                                  maxLength={3}
+                                  onChange={(e) =>
+                                    setCurrency(
+                                      e.target.value
+                                        .toUpperCase()
+                                        .replace(/[^A-Z]/g, ""),
+                                    )
+                                  }
+                                />
+                              </label>
+                              <label>
+                                Current price
+                                <input
+                                  inputMode="decimal"
+                                  value={currentPrice}
+                                  onChange={(e) =>
+                                    setCurrentPrice(e.target.value)
+                                  }
+                                  placeholder="Enter current price"
+                                />
+                              </label>
+                              <label>
+                                Proposed price
+                                <input
+                                  inputMode="decimal"
+                                  value={newPrice}
+                                  onChange={(e) => setNewPrice(e.target.value)}
+                                  placeholder="Enter proposed price"
+                                />
+                              </label>
+                              <label>
+                                Planning volume
+                                <input
+                                  inputMode="numeric"
+                                  value={units}
+                                  onChange={(e) => setUnits(e.target.value)}
+                                  placeholder="Units this period"
+                                />
+                              </label>
+                            </div>
+                            <details className="researchBox">
+                              <summary>Optional costs and capacity</summary>
+                              <div className="priceStrip">
+                                <label>
+                                  Current unit cost
+                                  <input
+                                    inputMode="decimal"
+                                    value={currentCost}
+                                    onChange={(e) =>
+                                      setCurrentCost(e.target.value)
+                                    }
+                                  />
+                                </label>
+                                <label>
+                                  Proposed unit cost
+                                  <input
+                                    inputMode="decimal"
+                                    value={newCost}
+                                    onChange={(e) =>
+                                      setNewCost(e.target.value)
+                                    }
+                                  />
+                                </label>
+                                <label>
+                                  Current capacity
+                                  <input
+                                    inputMode="numeric"
+                                    value={currentCapacity}
+                                    onChange={(e) =>
+                                      setCurrentCapacity(e.target.value)
+                                    }
+                                  />
+                                </label>
+                                <label>
+                                  Proposed capacity
+                                  <input
+                                    inputMode="numeric"
+                                    value={newCapacity}
+                                    onChange={(e) =>
+                                      setNewCapacity(e.target.value)
+                                    }
+                                  />
+                                </label>
+                              </div>
+                            </details>
+                          </>
+                        )}
+                      </div>
+                    )}
+                    <div className="launchRow">
+                      <details className="researchBox launchTune">
+                        <summary>
+                          {count} personas · {behavior}
+                        </summary>
+                        <label>
+                          Personas
+                          <input
+                            type="number"
+                            min={2}
+                            max={100}
+                            required
+                            value={count || ""}
+                            onChange={(e) => number(Number(e.target.value))}
+                          />
+                        </label>
+                        <label>
+                          Measure
+                          <select
+                            value={behavior}
+                            onChange={(e) => goal(e.target.value)}
+                          >
+                            {[
+                              "purchase",
+                              "adoption",
+                              "retention",
+                              "referral",
+                              "reactivation",
+                            ].map((x) => (
+                              <option key={x}>{x}</option>
+                            ))}
+                          </select>
+                        </label>
+                      </details>
+                      <button
+                        className="primary"
+                        disabled={
+                          busy ||
+                          !question.trim() ||
+                          !audienceReady ||
+                          !priceReady
+                        }
+                      >
+                        Run simulation
+                      </button>
+                    </div>
+                    {!audienceReady && (
+                      <p className="launchHint">
+                        Confirm the current offer and keep audience weights at
+                        100 before running the simulation.
+                      </p>
+                    )}
+                    {priced && !priceReady && (
+                      <p className="launchHint">
+                        Enter the currency, both prices and a planning volume.
+                        Costs stay optional.
+                      </p>
+                    )}
+                    {draft && (
+                      <button
+                        type="button"
+                        className="fd-link"
+                        disabled={busy}
+                        onClick={() => review(draft)}
+                      >
+                        Open advanced workspace
+                      </button>
+                    )}
+                    {!!research?.identity?.alternates.length && (
+                      <p className="launchHint">
+                        Other company matches:{" "}
+                        {research.identity.alternates.join(", ")}. Confirm the
+                        overview before you simulate.
+                      </p>
+                    )}
+                    <div className="launchMetaPills">
+                      <span>{count} people</span>
+                      <span>Matched trial</span>
+                      <span>Playbook</span>
+                    </div>
+                  </>
+                )}
+              </form>
+            </div>
+
+            <HeroPreview list={list} open={open} />
+          </div>
+
+          {!draft && (
+            <div className="fs-steps-grid">
+              <div className="fs-step-card">
+                <span className="fs-step-num">1</span>
+                <h3>Company</h3>
+                <p className="hint">
+                  Extract a cited public profile, market context and weighted
+                  audience segments.
+                </p>
               </div>
-              {!audienceReady && (
-                <p className="launchHint">
-                  Confirm the current offer and keep audience weights at 100
-                  before running the simulation.
+              <div className="fs-step-card">
+                <span className="fs-step-num">2</span>
+                <h3>Decision</h3>
+                <p className="hint">
+                  Describe one pricing, tier or policy change — or upload your
+                  own brief, link or file.
                 </p>
-              )}
-              {priced && !priceReady && (
-                <p className="launchHint">
-                  Enter the currency, both prices and a planning volume. Costs
-                  stay optional.
-                </p>
-              )}
-              {draft && (
-                <button
-                  type="button"
-                  className="fd-link"
-                  disabled={busy}
-                  onClick={() => review(draft)}
-                >
-                  Open advanced workspace
-                </button>
-              )}
-              {!!research?.identity?.alternates.length && (
-                <p className="launchHint">
-                  Other company matches:{" "}
-                  {research.identity.alternates.join(", ")}. Confirm the
-                  overview before you simulate.
-                </p>
-              )}
-              <div className="launchMetaPills">
-                <span>{count} people</span>
-                <span>Matched trial</span>
-                <span>Playbook</span>
               </div>
-            </>
+              <div className="fs-step-card">
+                <span className="fs-step-num">3</span>
+                <h3>Report</h3>
+                <p className="hint">
+                  Inspect six clear report tabs, compare saved runs, pivot and
+                  validate with real outcomes.
+                </p>
+              </div>
+            </div>
           )}
-        </form>
-      </section>
-      <div className="launchBelow">
+        </div>
+      </DriftGridBackdrop>
+
+      <div className="fs-hero-wrap launchBelow" id="projects">
         <section className="launchProjects">
-          <div className="libraryTitle">
-            <h2>Saved studies</h2>
-            <span className="count">{list.length}</span>
+          <div className="fs-between fs-wrap">
+            <div className="libraryTitle">
+              <h2>Saved studies</h2>
+              <span className="count">{list.length}</span>
+            </div>
+            {list.length > 0 && (
+              <SlidingPills
+                layoutId="project-status-filter"
+                size="sm"
+                ariaLabel="Filter project status"
+                value={status}
+                onChange={setStatus}
+                items={[
+                  { id: "all", label: "All", count: list.length },
+                  {
+                    id: "confirmed",
+                    label: "Confirmed",
+                    count: confirmedTotal,
+                  },
+                  { id: "draft", label: "Draft", count: draftTotal },
+                ]}
+              />
+            )}
           </div>
           {list.length > 0 ? (
             <>
@@ -958,15 +1286,6 @@ function Home({
                     onChange={(e) => setSearch(e.target.value)}
                   />
                 </label>
-                <select
-                  aria-label="Project status"
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value)}
-                >
-                  <option value="all">All statuses</option>
-                  <option value="draft">Draft</option>
-                  <option value="confirmed">Confirmed</option>
-                </select>
               </div>
               <div className="directoryRows">
                 {results.map((row) => (
@@ -976,15 +1295,18 @@ function Home({
                     className="project"
                     onClick={() => open(row.id)}
                   >
-                    <Files aria-hidden />
+                    <Files size={18} aria-hidden />
                     <div>
                       <strong>{row.question}</strong>
                       <span>{row.objective}</span>
                       <time dateTime={row.updated}>{date(row.updated)}</time>
                     </div>
-                    <span className={row.confirmed ? "tag ok" : "tag"}>
+                    <StatusPill
+                      tone={row.confirmed ? "positive" : "neutral"}
+                      dot
+                    >
                       {row.confirmed ? "Confirmed" : "Draft"}
-                    </span>
+                    </StatusPill>
                     <ChevronRight aria-hidden />
                   </button>
                 ))}
@@ -992,6 +1314,7 @@ function Home({
                   <div className="empty">
                     No matching projects.
                     <button
+                      className="secondary fs-btn-sm"
                       onClick={() => {
                         setSearch("");
                         setStatus("all");
@@ -1004,17 +1327,24 @@ function Home({
               </div>
             </>
           ) : (
-            <p className="hint">
-              Completed company studies will appear here in this browser
-              workspace.
-            </p>
+            <div className="fs-card-flat">
+              <p className="hint">
+                Completed company studies will appear here in this browser
+                workspace.
+              </p>
+            </div>
           )}
         </section>
+
         <details className="launchAdvanced">
           <summary>Start from a brief, URL or file</summary>
-          <form className="new" onSubmit={(event) => submit(event, true)} id="new">
+          <form
+            className="new"
+            onSubmit={(event) => submit(event, true)}
+            id="new"
+          >
             <h2>
-              <SquarePen aria-hidden /> Sourced decision
+              <SquarePen size={18} aria-hidden /> Sourced decision
             </h2>
             <label>
               Company or product to research (optional)
@@ -1052,7 +1382,7 @@ function Home({
                 className="primary"
                 disabled={busy || !question.trim() || !objective.trim()}
               >
-                Create project <ArrowRight />
+                Create project <ArrowRight aria-hidden />
               </button>
             </div>
           </form>
@@ -1072,6 +1402,7 @@ export default function Page() {
   const init = useRef(false);
   const [loaded, setLoaded] = useState(false),
     [dirty, setDirty] = useState(false);
+
   async function run(label: string, fn: () => Promise<void>) {
     setBusy(label);
     setError("");
@@ -1136,45 +1467,69 @@ export default function Page() {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
+
   return (
-    <>
-      <header>
+    <MotionShell>
+      <header className="fs-topbar">
         <div className="head">
-          <button className="brand" onClick={home} aria-label="Foresight home">
-            <svg
-              width="37"
-              height="37"
-              viewBox="0 0 38 38"
-              fill="none"
-              aria-hidden
+          <div className="fs-row">
+            <button
+              className="brand"
+              onClick={home}
+              aria-label="Foresight home"
             >
-              <path
-                fill="#3059dc"
-                d="M2 32V20L20 2h12L2 32Zm9 3 24-24v12L23 35H11Z"
-              />
-            </svg>
-            Foresight
-          </button>
+              <span className="fs-brand-mark" aria-hidden>
+                <svg width="18" height="18" viewBox="0 0 38 38" fill="none">
+                  <path
+                    fill="currentColor"
+                    d="M2 32V20L20 2h12L2 32Zm9 3 24-24v12L23 35H11Z"
+                  />
+                </svg>
+              </span>
+              Foresight
+            </button>
+            <div className="fs-breadcrumbs">
+              <span className="sep">/</span>
+              {project ? (
+                <>
+                  <span>Projects</span>
+                  <span className="sep">›</span>
+                  <strong className="fs-truncate">{project.question}</strong>
+                </>
+              ) : (
+                <>
+                  <span>Workspace</span>
+                  <StatusPill tone="cobalt">Decision desk</StatusPill>
+                </>
+              )}
+            </div>
+          </div>
+
           <div className="headActions">
-            <Provider />
-            {project && (
-              <button onClick={home} disabled={!!busy}>
-                <Folder /> All projects
-              </button>
+            <Link href="/focus" className="workspace">
+              <Sparkles aria-hidden />
+              <span>Focus simulator</span>
+            </Link>
+            {!project && list.length > 0 && (
+              <a href="#projects" className="workspace">
+                <Folder aria-hidden />
+                <span>Saved {list.length}</span>
+              </a>
             )}
+            <Provider />
             <button
               className="workspace"
               aria-label="Browser workspace"
               onClick={() => setPrivacy(!privacy)}
               aria-expanded={privacy}
             >
-              <LockKeyhole /> Browser workspace
+              <LockKeyhole aria-hidden /> Browser workspace
             </button>
           </div>
           {privacy && (
             <aside className="privacy card">
               <button aria-label="Close" onClick={() => setPrivacy(false)}>
-                <X />
+                <X aria-hidden />
               </button>
               <h3>Your workspace</h3>
               <p>
@@ -1195,19 +1550,19 @@ export default function Page() {
           <div role="alert" className="alert">
             {error}
             <button onClick={() => setError("")} aria-label="Dismiss error">
-              <X />
+              <X aria-hidden />
             </button>
           </div>
         )}
         {busy && (
           <div role="status" className="loading">
-            <LoaderCircle className="spin" />
+            <LoaderCircle className="spin" aria-hidden />
             {busy}…
           </div>
         )}
         {!loaded && !busy && (
           <button onClick={home} className="secondary">
-            <RotateCw /> Open projects
+            <RotateCw aria-hidden /> Open projects
           </button>
         )}
         {loaded &&
@@ -1223,6 +1578,7 @@ export default function Page() {
               flag={setDirty}
               run={run}
               busy={!!busy}
+              onBack={home}
               deleted={async () => {
                 setList(await request<Summary[]>(""));
                 show(null);
@@ -1309,19 +1665,23 @@ export default function Page() {
                         if (launch) {
                           setBusy("Preparing matched trials");
                           if (launch.offer) {
-                            doc = await request<Project>("/" + doc.id, "PUT", {
-                              revision: doc.revision,
-                              question: doc.question,
-                              objective: doc.objective,
-                              facts: {
-                                ...doc.facts,
-                                offer:
-                                  doc.facts.offer?.value === launch.offer
-                                    ? doc.facts.offer
-                                    : { value: launch.offer },
+                            doc = await request<Project>(
+                              "/" + doc.id,
+                              "PUT",
+                              {
+                                revision: doc.revision,
+                                question: doc.question,
+                                objective: doc.objective,
+                                facts: {
+                                  ...doc.facts,
+                                  offer:
+                                    doc.facts.offer?.value === launch.offer
+                                      ? doc.facts.offer
+                                      : { value: launch.offer },
+                                },
+                                confirm: false,
                               },
-                              confirm: false,
-                            });
+                            );
                           }
                           await automatic(doc, launch, (p) => {
                             doc = p;
@@ -1337,7 +1697,10 @@ export default function Page() {
                       requestAnimationFrame(() =>
                         document
                           .getElementById("market")
-                          ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+                          ?.scrollIntoView({
+                            behavior: "smooth",
+                            block: "start",
+                          }),
                       );
                     }
                   },
@@ -1346,6 +1709,6 @@ export default function Page() {
             />
           ))}
       </main>
-    </>
+    </MotionShell>
   );
 }

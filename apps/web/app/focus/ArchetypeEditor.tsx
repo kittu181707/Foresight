@@ -11,6 +11,7 @@ import {
   blankArchetype,
   normalizeWeights,
 } from "./format";
+import { StatusPill } from "../motion-ui";
 
 const MAX_ARCHETYPES = 12;
 
@@ -80,12 +81,19 @@ export default function ArchetypeEditor({
   const namedCount = value.filter((item) => item.archetype_name.trim()).length;
 
   function replace(index: number, patch: Partial<PersonaArchetype>) {
-    onChange(value.map((item, idx) => (idx === index ? { ...item, ...patch } : item)));
+    onChange(
+      value.map((item, idx) => (idx === index ? { ...item, ...patch } : item)),
+    );
   }
 
   function updateNumber(
     index: number,
-    field: "weight_percentage" | "min_age" | "max_age" | "min_income" | "max_income",
+    field:
+      | "weight_percentage"
+      | "min_age"
+      | "max_age"
+      | "min_income"
+      | "max_income",
     raw: string,
   ) {
     const item = { ...value[index] };
@@ -126,23 +134,24 @@ export default function ArchetypeEditor({
   }
 
   return (
-    <div className="fCustomEditor">
+    <div className="fCustomEditor fs-stack">
       <div className="fWeightRow">
         <div className="fWeightInfo">
-          <span
-            className={`fWeightPill ${total === 100 ? "fWeightPillOk" : "fWeightPillWarn"}`}
-            title="Weights are rescaled to exactly 100% before personas are generated."
+          <StatusPill
+            tone={total === 100 ? "positive" : "amber"}
+            dot
+            className="fs-tabular"
           >
             Weights total {total}%
-          </span>
-          <span className="fWeightHint">
+          </StatusPill>
+          <span className="fWeightHint fs-tabular">
             {namedCount} of {value.length} named · max {MAX_ARCHETYPES}
           </span>
         </div>
         {total !== 100 && value.length > 0 && (
           <button
             type="button"
-            className="fSmallBtn"
+            className="secondary fs-btn-sm"
             onClick={() => onChange(normalizeWeights(value))}
           >
             <Wand2 size={14} aria-hidden="true" />
@@ -155,7 +164,7 @@ export default function ArchetypeEditor({
         {value.map((arch, index) => (
           <div key={index} className="fArchEditCard">
             <div className="fArchEditHead">
-              <span className="fArchIndex" aria-hidden="true">
+              <span className="fArchIndex fs-tabular" aria-hidden="true">
                 {String(index + 1).padStart(2, "0")}
               </span>
               <input
@@ -165,7 +174,9 @@ export default function ArchetypeEditor({
                 placeholder="Archetype name (e.g. Loyal Advocates)"
                 value={arch.archetype_name}
                 maxLength={80}
-                onChange={(event) => replace(index, { archetype_name: event.target.value })}
+                onChange={(event) =>
+                  replace(index, { archetype_name: event.target.value })
+                }
               />
               <button
                 type="button"
@@ -173,7 +184,11 @@ export default function ArchetypeEditor({
                 onClick={() => removeArchetype(index)}
                 disabled={value.length <= 1}
                 aria-label={`Remove archetype ${index + 1}`}
-                title={value.length <= 1 ? "Keep at least one custom archetype" : "Remove archetype"}
+                title={
+                  value.length <= 1
+                    ? "Keep at least one custom archetype"
+                    : "Remove archetype"
+                }
               >
                 <Trash2 size={15} aria-hidden="true" />
               </button>
@@ -189,7 +204,9 @@ export default function ArchetypeEditor({
                   max={1000}
                   value={arch.weight_percentage}
                   onFocus={selectAll}
-                  onChange={(event) => updateNumber(index, "weight_percentage", event.target.value)}
+                  onChange={(event) =>
+                    updateNumber(index, "weight_percentage", event.target.value)
+                  }
                 />
               </label>
               <label className="fField">
@@ -201,7 +218,9 @@ export default function ArchetypeEditor({
                   max={120}
                   value={arch.min_age}
                   onFocus={selectAll}
-                  onChange={(event) => updateNumber(index, "min_age", event.target.value)}
+                  onChange={(event) =>
+                    updateNumber(index, "min_age", event.target.value)
+                  }
                 />
               </label>
               <label className="fField">
@@ -213,7 +232,9 @@ export default function ArchetypeEditor({
                   max={120}
                   value={arch.max_age}
                   onFocus={selectAll}
-                  onChange={(event) => updateNumber(index, "max_age", event.target.value)}
+                  onChange={(event) =>
+                    updateNumber(index, "max_age", event.target.value)
+                  }
                 />
               </label>
               <label className="fField">
@@ -221,7 +242,9 @@ export default function ArchetypeEditor({
                 <select
                   className="fInput fArchInput fSelect"
                   value={arch.category_familiarity}
-                  onChange={(event) => replace(index, { category_familiarity: event.target.value })}
+                  onChange={(event) =>
+                    replace(index, { category_familiarity: event.target.value })
+                  }
                 >
                   {FAMILIARITY_LEVELS.map((level) => (
                     <option key={level} value={level}>
@@ -242,7 +265,9 @@ export default function ArchetypeEditor({
                   step={1000}
                   value={arch.min_income}
                   onFocus={selectAll}
-                  onChange={(event) => updateNumber(index, "min_income", event.target.value)}
+                  onChange={(event) =>
+                    updateNumber(index, "min_income", event.target.value)
+                  }
                 />
               </label>
               <label className="fField">
@@ -254,7 +279,9 @@ export default function ArchetypeEditor({
                   step={1000}
                   value={arch.max_income}
                   onFocus={selectAll}
-                  onChange={(event) => updateNumber(index, "max_income", event.target.value)}
+                  onChange={(event) =>
+                    updateNumber(index, "max_income", event.target.value)
+                  }
                 />
               </label>
               <label className="fField">
@@ -262,7 +289,9 @@ export default function ArchetypeEditor({
                 <select
                   className="fInput fArchInput fSelect"
                   value={arch.price_sensitivity}
-                  onChange={(event) => replace(index, { price_sensitivity: event.target.value })}
+                  onChange={(event) =>
+                    replace(index, { price_sensitivity: event.target.value })
+                  }
                 >
                   {PRICE_SENSITIVITIES.map((level) => (
                     <option key={level} value={level}>
@@ -276,7 +305,9 @@ export default function ArchetypeEditor({
                 <select
                   className="fInput fArchInput fSelect"
                   value={arch.customer_status}
-                  onChange={(event) => replace(index, { customer_status: event.target.value })}
+                  onChange={(event) =>
+                    replace(index, { customer_status: event.target.value })
+                  }
                 >
                   {CUSTOMER_STATUSES.map((status) => (
                     <option key={status} value={status}>
@@ -288,7 +319,9 @@ export default function ArchetypeEditor({
             </div>
 
             <label className="fField">
-              <span className="fFieldLabel">Core pain points (comma separated)</span>
+              <span className="fFieldLabel">
+                Core pain points (comma separated)
+              </span>
               <PainPointsInput
                 value={arch.core_pain_points}
                 onChange={(next) => replace(index, { core_pain_points: next })}
@@ -301,7 +334,7 @@ export default function ArchetypeEditor({
       <div className="fCustomFoot">
         <button
           type="button"
-          className="fSmallBtn"
+          className="secondary fs-btn-sm"
           onClick={addArchetype}
           disabled={value.length >= MAX_ARCHETYPES}
         >
@@ -310,18 +343,21 @@ export default function ArchetypeEditor({
         </button>
         {painHints.length > 0 && (
           <span className="fWeightHint">
-            Tip: reuse pain points from the company profile — {painHints.slice(0, 2).join("; ")}.
+            Tip: reuse pain points from the company profile —{" "}
+            {painHints.slice(0, 2).join("; ")}.
           </span>
         )}
       </div>
       {namedCount === 0 && (
         <p className="fInlineError" role="alert">
-          Name at least one archetype, or switch back to auto-generated archetypes.
+          Name at least one archetype, or switch back to auto-generated
+          archetypes.
         </p>
       )}
       <p className="fCustomNote">
-        Unnamed archetypes are ignored. Ages are clamped to 0–120, incomes must be $0 or more,
-        inverted ranges are swapped, and weights are rescaled to exactly 100% (whole numbers).
+        Unnamed archetypes are ignored. Ages are clamped to 0–120, incomes must
+        be $0 or more, inverted ranges are swapped, and weights are rescaled to
+        exactly 100% (whole numbers).
       </p>
     </div>
   );

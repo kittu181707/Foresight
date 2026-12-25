@@ -1,69 +1,167 @@
+import { Target } from "lucide-react";
 import type { CompanyProfile } from "./types";
+import {
+  LiftCard,
+  StaggerGrid,
+  StaggerItem,
+  StatusPill,
+} from "../motion-ui";
 
-export default function Tab1CompanyIntel({ companyProfile }: { companyProfile: CompanyProfile | null }) {
+export default function Tab1CompanyIntel({
+  companyProfile,
+}: {
+  companyProfile: CompanyProfile | null;
+}) {
   if (!companyProfile) return null;
 
   return (
-    <div className="fTab fFadeIn">
-      <div className="fHeroCard">
-        <div className="fHeroGlow" aria-hidden="true" />
-        <div className="fRelative">
-          <h2 className="fHeroTitle">Context &amp; Intelligence</h2>
-          <p className="fHeroText">{companyProfile.product_description}</p>
+    <div className="fs-stack fFadeIn">
+      <LiftCard accent="cobalt" padding="md">
+        <div className="fs-card-head">
+          <div>
+            <span className="fs-kicker">Context & intelligence</span>
+            <h2 style={{ fontSize: 20, marginTop: 2 }}>
+              {companyProfile.company_name}
+            </h2>
+          </div>
+          {companyProfile.market_position && (
+            <StatusPill tone="cobalt">Positioned</StatusPill>
+          )}
         </div>
+        <p style={{ fontSize: 14, lineHeight: 1.6, color: "var(--ink-2)" }}>
+          {companyProfile.product_description}
+        </p>
+        {(companyProfile.unique_value_proposition ||
+          companyProfile.market_position) && (
+          <div className="fs-grid fs-grid-2" data-gap="sm" style={{ marginTop: 14 }}>
+            {companyProfile.unique_value_proposition && (
+              <div className="fs-card-flat">
+                <span className="fs-kpi-label">Unique value proposition</span>
+                <p style={{ marginTop: 6, fontSize: 13.5, color: "var(--ink)" }}>
+                  {companyProfile.unique_value_proposition}
+                </p>
+              </div>
+            )}
+            {companyProfile.market_position && (
+              <div className="fs-card-flat">
+                <span className="fs-kpi-label">Market position</span>
+                <p style={{ marginTop: 6, fontSize: 13.5, color: "var(--ink)" }}>
+                  {companyProfile.market_position}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+      </LiftCard>
+
+      <div className="fs-grid fs-grid-2">
+        <LiftCard accent="violet" padding="md">
+          <span className="fs-kicker" style={{ color: "var(--violet-ink)" }}>
+            Target audience
+          </span>
+          <p
+            style={{
+              marginTop: 8,
+              fontSize: 14,
+              lineHeight: 1.6,
+              color: "var(--ink-2)",
+            }}
+          >
+            {companyProfile.target_audience}
+          </p>
+        </LiftCard>
+
+        <LiftCard accent="emerald" padding="md">
+          <span className="fs-kicker" style={{ color: "var(--emerald-ink)" }}>
+            Pricing model
+          </span>
+          <p
+            style={{
+              marginTop: 8,
+              fontSize: 14,
+              lineHeight: 1.6,
+              color: "var(--ink-2)",
+            }}
+          >
+            {companyProfile.pricing_model}
+          </p>
+        </LiftCard>
       </div>
 
-      <div className="fIntelGrid">
-        <div className="fCard fTintIndigo fIntelCard">
-          <h3 className="fEyebrow fEyebrowIndigo">Target Audience</h3>
-          <p className="fIntelText">{companyProfile.target_audience}</p>
-        </div>
-
-        <div className="fCard fTintEmerald fIntelCard">
-          <h3 className="fEyebrow fEyebrowEmerald">Pricing Model</h3>
-          <p className="fIntelText">{companyProfile.pricing_model}</p>
-        </div>
-
-        <div className="fCard fTintCyan fCollapseSpan fPainCard">
-          <h3 className="fEyebrow fEyebrowCyan">Core Pain Points Solved</h3>
-          <ul className="fPainList">
+      {companyProfile.core_pain_points_solved?.length > 0 && (
+        <LiftCard accent="sky" padding="md">
+          <div className="fs-card-head">
+            <div>
+              <span className="fs-kicker" style={{ color: "var(--sky-ink)" }}>
+                Core pain points solved
+              </span>
+              <h3 style={{ marginTop: 2 }}>Customer problems addressed</h3>
+            </div>
+            <StatusPill tone="sky">
+              {companyProfile.core_pain_points_solved.length} drivers
+            </StatusPill>
+          </div>
+          <StaggerGrid
+            cols={companyProfile.core_pain_points_solved.length >= 3 ? 2 : "auto"}
+            gap="sm"
+          >
             {companyProfile.core_pain_points_solved.map((point, idx) => (
-              <li key={idx} className="fPainItem">
-                <svg className="fPainIcon" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M8 12a4 4 0 108 0 4 4 0 00-8 0zm4 8c-4.418 0-8-3.582-8-8s3.582-8 8-8 8 3.582 8 8-3.582 8-8 8z"
+              <StaggerItem key={idx} index={idx}>
+                <div
+                  className="fs-card-flat fs-row"
+                  style={{ alignItems: "flex-start", gap: 10, height: "100%" }}
+                >
+                  <Target
+                    size={16}
+                    aria-hidden="true"
+                    style={{
+                      color: "var(--sky)",
+                      flexShrink: 0,
+                      marginTop: 2,
+                    }}
                   />
-                </svg>
-                <span>{point}</span>
-              </li>
+                  <span style={{ fontSize: 13.5, lineHeight: 1.5, color: "var(--ink-2)" }}>
+                    {point}
+                  </span>
+                </div>
+              </StaggerItem>
             ))}
-          </ul>
-        </div>
+          </StaggerGrid>
+        </LiftCard>
+      )}
 
-        <div className="fCard fPlainCard">
-          <h3 className="fEyebrow fEyebrowDim">Products &amp; Services</h3>
-          <div className="fChipWrap">
+      <div className="fs-grid fs-grid-2">
+        <LiftCard padding="md">
+          <div className="fs-card-head">
+            <h3>Products &amp; services</h3>
+            <StatusPill tone="cobalt">
+              {companyProfile.list_of_products.length}
+            </StatusPill>
+          </div>
+          <div className="fs-row fs-wrap" style={{ gap: 8 }}>
             {companyProfile.list_of_products.map((product, idx) => (
-              <span key={idx} className="fChip fChipBlue">
+              <StatusPill key={idx} tone="cobalt">
                 {product}
-              </span>
+              </StatusPill>
             ))}
           </div>
-        </div>
+        </LiftCard>
 
-        <div className="fCard fPlainCard">
-          <h3 className="fEyebrow fEyebrowDim">Key Competitors</h3>
-          <div className="fChipWrap">
+        <LiftCard padding="md">
+          <div className="fs-card-head">
+            <h3>Key competitors</h3>
+            <StatusPill tone="rose">
+              {companyProfile.key_competitors.length}
+            </StatusPill>
+          </div>
+          <div className="fs-row fs-wrap" style={{ gap: 8 }}>
             {companyProfile.key_competitors.map((competitor, idx) => (
-              <span key={idx} className="fChip fChipRose">
+              <StatusPill key={idx} tone="rose">
                 {competitor}
-              </span>
+              </StatusPill>
             ))}
           </div>
-        </div>
+        </LiftCard>
       </div>
     </div>
   );

@@ -6,36 +6,46 @@
    ========================================================================== */
 
 body:has(.focusRoot) {
-  background: var(--bg);
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 88% 58% at 6% -12%, rgba(37, 99, 235, 0.09), transparent 56%),
+    radial-gradient(ellipse 72% 52% at 96% -8%, rgba(124, 58, 237, 0.075), transparent 54%),
+    radial-gradient(ellipse 68% 48% at 52% 110%, rgba(16, 185, 129, 0.055), transparent 55%);
+  background-attachment: fixed;
 }
 
 .focusRoot {
-  --f-ok: #067647;
-  --f-ok-bg: #ecfdf3;
-  --f-ok-line: #abefc6;
-  --f-warn: #b54708;
-  --f-warn-bg: #fffaeb;
-  --f-warn-line: #fedf89;
-  --f-bad: #b42318;
-  --f-bad-bg: #fef3f2;
-  --f-bad-line: #fecdca;
-  --f-info: #1d3a9e;
-  --f-info-bg: #eef4ff;
-  --f-info-line: #c7d7fe;
-  --f-violet: #5925dc;
-  --f-violet-bg: #f4f3ff;
-  --f-violet-line: #d9d6fe;
-  --f-cyan: #0e7090;
-  --f-cyan-bg: #ecfdff;
-  --f-cyan-line: #cff9fe;
+  --f-ok: #059669;
+  --f-ok-bg: #ecfdf5;
+  --f-ok-line: #a7f3d0;
+  --f-warn: #d97706;
+  --f-warn-bg: #fffbeb;
+  --f-warn-line: #fde68a;
+  --f-bad: #e11d48;
+  --f-bad-bg: #fff1f2;
+  --f-bad-line: #fecdd3;
+  --f-info: #1e40af;
+  --f-info-bg: #eff6ff;
+  --f-info-line: #bfdbfe;
+  --f-violet: #6d28d9;
+  --f-violet-bg: #f5f3ff;
+  --f-violet-line: #ddd6fe;
+  --f-cyan: #0284c7;
+  --f-cyan-bg: #f0f9ff;
+  --f-cyan-line: #bae6fd;
   position: relative;
   min-height: 100vh;
   width: 100%;
-  background: var(--bg);
+  background-color: transparent;
+  background-image:
+    radial-gradient(ellipse 88% 58% at 6% -12%, rgba(37, 99, 235, 0.09), transparent 56%),
+    radial-gradient(ellipse 72% 52% at 96% -8%, rgba(124, 58, 237, 0.075), transparent 54%),
+    radial-gradient(ellipse 68% 48% at 52% 110%, rgba(16, 185, 129, 0.055), transparent 55%);
+  background-attachment: fixed;
   color: var(--ink);
   font-family: "Inter Variable", "Inter", "Segoe UI", system-ui, sans-serif;
-  font-size: 13.5px;
-  line-height: 1.5;
+  font-size: 14px;
+  line-height: 1.55;
   color-scheme: light;
   font-variant-numeric: tabular-nums;
   overflow-x: clip;
@@ -99,27 +109,30 @@ body:has(.focusRoot) {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 52px;
+  height: 58px;
   padding: 0 24px;
-  background: rgba(255, 255, 255, 0.94);
-  backdrop-filter: blur(8px);
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--line);
 }
 .focusRoot .focusBrand {
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  font-size: 15px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
   color: var(--ink);
   text-decoration: none;
+  white-space: nowrap;
 }
 .focusRoot .focusBrandMark {
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
-  background: var(--accent);
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--accent-grad);
+  box-shadow: 0 4px 12px -4px rgba(37, 99, 235, 0.5);
   color: #fff;
   display: grid;
   place-items: center;
@@ -153,22 +166,33 @@ body:has(.focusRoot) {
 .focusRoot .focusTopBadge {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
+  gap: 5px;
+  padding: 4px 10px;
   border-radius: 999px;
-  border: 1px solid var(--line);
-  font-size: 10.5px;
-  font-weight: 550;
-  color: var(--muted);
+  border: 1px solid var(--violet-line);
+  background: var(--violet-wash);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--violet-ink);
   white-space: nowrap;
+}
+.focusRoot .focusTopBadge svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
 }
 .focusRoot .focusTopLink {
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 12.5px;
-  font-weight: 500;
+  font-weight: 560;
   color: var(--muted);
   text-decoration: none;
-  padding: 6px 9px;
+  padding: 6px 10px;
   border-radius: 7px;
+  white-space: nowrap;
 }
 .focusRoot .focusTopLink:hover {
   color: var(--ink);
@@ -731,7 +755,7 @@ body:has(.focusRoot) {
 }
 .focusRoot .fSelect {
   padding-right: 28px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23667085' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 8px center;
 }
@@ -1175,10 +1199,10 @@ body:has(.focusRoot) {
 
 .focusRoot .fCard {
   padding: 20px;
-  border-radius: 10px;
+  border-radius: var(--radius-lg, 14px);
   background: var(--surface);
   border: 1px solid var(--line);
-  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  box-shadow: var(--shadow-sm);
   overflow: hidden;
 }
 .focusRoot .fPlainCard {
@@ -1867,28 +1891,28 @@ body:has(.focusRoot) {
   height: 100%;
 }
 .focusRoot .fPulse-positive {
-  background: #12b76a;
+  background: #10b981;
 }
 .focusRoot .fPulse-mixed {
-  background: #f79009;
+  background: #f59e0b;
 }
 .focusRoot .fPulse-neutral {
-  background: #98a2b3;
+  background: #94a3b8;
 }
 .focusRoot .fPulse-negative {
-  background: #f04438;
+  background: #f43f5e;
 }
 .focusRoot .fPulseDot-positive {
-  background: #12b76a;
+  background: #10b981;
 }
 .focusRoot .fPulseDot-mixed {
-  background: #f79009;
+  background: #f59e0b;
 }
 .focusRoot .fPulseDot-neutral {
-  background: #98a2b3;
+  background: #94a3b8;
 }
 .focusRoot .fPulseDot-negative {
-  background: #f04438;
+  background: #f43f5e;
 }
 .focusRoot .fPulseLegend {
   display: flex;
@@ -2017,13 +2041,13 @@ body:has(.focusRoot) {
   border-top-color: #12b76a;
 }
 .focusRoot .fReactionBorder-mixed {
-  border-top-color: #f79009;
+  border-top-color: #f59e0b;
 }
 .focusRoot .fReactionBorder-neutral {
-  border-top-color: #98a2b3;
+  border-top-color: #94a3b8;
 }
 .focusRoot .fReactionBorder-negative {
-  border-top-color: #f04438;
+  border-top-color: #f43f5e;
 }
 .focusRoot .fReactionTop {
   display: flex;
@@ -2288,7 +2312,7 @@ body:has(.focusRoot) {
   position: relative;
   height: 7px;
   border-radius: 999px;
-  background: linear-gradient(90deg, #fecdca, #fde9c8 45%, #e9ecf1 50%, #d7e9ff 55%, #abefc6);
+  background: linear-gradient(90deg, #fecdd3, #fde68a 44%, #e2e8f0 50%, #bfdbfe 56%, #a7f3d0);
 }
 .focusRoot .fNpsCenterLine {
   position: absolute;
@@ -2761,13 +2785,13 @@ body:has(.focusRoot) {
   text-transform: uppercase;
 }
 .focusRoot .fVerdictProceed .fVerdictBadge {
-  background: #067647;
+  background: var(--emerald);
 }
 .focusRoot .fVerdictPivot .fVerdictBadge {
-  background: #b54708;
+  background: var(--amber);
 }
 .focusRoot .fVerdictAbandon .fVerdictBadge {
-  background: #b42318;
+  background: var(--rose);
 }
 .focusRoot .fVerdictLabel {
   font-size: 10.5px;
@@ -3451,7 +3475,18 @@ body:has(.focusRoot) {
   .focusRoot .focusTopLink {
     font-size: 12px;
     padding: 5px;
+    white-space: nowrap;
   }
+}
+
+@media (max-width: 480px) {
+  .focusRoot .focusTopSep,
+  .focusRoot .focusTopCrumb {
+    display: none;
+  }
+}
+
+@media (max-width: 700px) {
   .focusRoot .fScreen {
     padding: 22px 14px 44px;
   }
@@ -3612,6 +3647,173 @@ body:has(.focusRoot) {
     width: 6px;
     height: 6px;
   }
+}
+
+/* ---------- Restore .fs-* & primary/secondary specificity over .focusRoot element resets ---------- */
+
+.focusRoot h1.fs-hero-title {
+  font-family: var(--heading);
+  font-size: clamp(34px, 4.4vw, 52px);
+  font-weight: 760;
+  letter-spacing: -0.04em;
+  line-height: 1.07;
+  color: var(--ink);
+  margin: 16px 0 14px;
+}
+.focusRoot h1.fs-page-title,
+.focusRoot h2.fs-page-title {
+  font-family: var(--heading);
+  font-size: clamp(22px, 2.2vw, 28px);
+  font-weight: 720;
+  letter-spacing: -0.03em;
+  line-height: 1.18;
+  color: var(--ink);
+}
+.focusRoot p.fs-hero-sub {
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--muted);
+  max-width: 52ch;
+}
+.focusRoot p.fs-page-sub {
+  font-size: 14px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.focusRoot button.primary,
+.focusRoot button.fs-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 9px 18px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: var(--accent-grad);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 620;
+  white-space: nowrap;
+  box-shadow: var(--shadow-primary);
+}
+.focusRoot button.primary:enabled:hover,
+.focusRoot button.fs-btn-primary:enabled:hover {
+  background: linear-gradient(135deg, #1d4ed8 0%, #4338ca 100%);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+.focusRoot button.primary:disabled,
+.focusRoot button.fs-btn-primary:disabled {
+  background: var(--slate-wash);
+  border-color: var(--line);
+  color: var(--muted-2);
+  box-shadow: none;
+  opacity: 1;
+}
+.focusRoot button.secondary,
+.focusRoot button.fs-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 7px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: var(--shadow-xs);
+}
+.focusRoot button.secondary:enabled:hover,
+.focusRoot button.fs-btn-secondary:enabled:hover {
+  background: var(--accent-wash);
+  border-color: var(--accent-line);
+  color: var(--accent-ink);
+}
+.focusRoot button.fs-btn-sm {
+  min-height: 32px;
+  padding: 5px 11px;
+  font-size: 12.5px;
+  border-radius: var(--radius-xs);
+}
+.focusRoot button.fs-btn-ghost {
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+}
+.focusRoot button.fs-btn-ghost:enabled:hover {
+  background: var(--surface-tinted);
+  color: var(--ink);
+}
+.focusRoot button.fs-btn-danger {
+  padding: 7px 13px;
+  border-radius: var(--radius-sm);
+  background: var(--rose-wash);
+  border: 1px solid var(--rose-line);
+  color: var(--rose-ink);
+}
+.focusRoot button.fs-tab {
+  position: relative;
+  padding: 12px 13px;
+  font-size: 13.5px;
+  font-weight: 560;
+  color: var(--muted);
+  white-space: nowrap;
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+}
+.focusRoot button.fs-tab[data-active="true"] {
+  color: var(--accent);
+  font-weight: 640;
+}
+.focusRoot button.fs-seg-pill {
+  position: relative;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  font-size: 12.5px;
+  font-weight: 560;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.focusRoot .fs-seg-pills[data-size="sm"] button.fs-seg-pill {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+.focusRoot .fs-seg-pills[data-variant="chips"] button.fs-seg-pill {
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.focusRoot button.fs-seg-pill[data-active="true"] {
+  color: var(--accent-ink);
+  font-weight: 640;
+}
+.focusRoot button.fs-chip {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  background: var(--surface-subtle);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 560;
+}
+.focusRoot button.fs-chip:hover {
+  background: var(--accent-wash);
+  border-color: var(--accent-line);
+  color: var(--accent-ink);
+}
+.focusRoot button.fs-donut-legend-row {
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  justify-content: flex-start;
+  width: 100%;
+}
+.focusRoot button.fs-donut-legend-row:hover,
+.focusRoot button.fs-donut-legend-row[data-active="true"] {
+  background: var(--accent-wash);
+  color: var(--accent-ink);
 }
 
 @media print {

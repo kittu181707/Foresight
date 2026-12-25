@@ -1,233 +1,321 @@
+/* ==========================================================================
+   Foresight — Company-first Launch Flow, Theater & Edge Cards (Light Theme)
+   ========================================================================== */
+
 .launch {
-  max-width: 1120px;
-  margin: 8px auto 40px;
+  max-width: min(1280px, 100%);
+  margin: 4px auto 40px;
 }
+
 .launchHero {
-  background: #10182c;
-  color: #f4f7ff;
-  border-radius: 20px;
-  padding: clamp(28px, 5vw, 56px);
-  box-shadow: 0 24px 60px #10182c33;
+  background: transparent;
+  color: var(--ink);
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
 }
+
 .launchHero small {
-  display: inline-block;
-  letter-spacing: 0.16em;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   font-size: 11px;
   font-weight: 700;
-  color: #9db4ff;
+  color: var(--accent-ink);
 }
+
 .launchHero h1 {
   margin: 12px 0 10px;
-  font-size: clamp(32px, 5vw, 52px);
-  letter-spacing: -0.045em;
-  line-height: 1.05;
+  font-size: clamp(32px, 4.4vw, 52px);
+  letter-spacing: -0.04em;
+  line-height: 1.06;
   max-width: 16ch;
+  color: var(--ink);
 }
+
 .launchHero > p {
   max-width: 54ch;
-  color: #c5d0ea;
-  font-size: 16px;
+  color: var(--muted);
+  font-size: 15.5px;
+  line-height: 1.55;
 }
+
 .launchCard {
-  margin-top: 28px;
-  background: #18233d;
-  border: 1px solid #2b3b61;
-  border-radius: 14px;
-  padding: 18px;
+  margin-top: 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  box-shadow: var(--shadow-md);
+  color: var(--ink);
 }
+
 .launchCard label {
-  color: #d7e1f7;
+  color: var(--ink-2);
 }
+
 .launchCard input,
 .launchCard textarea,
 .launchCard select {
-  background: #0d1528;
-  border-color: #33456d;
-  color: #f4f7ff;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+  color-scheme: light;
 }
+
 .launchCard input::placeholder,
 .launchCard textarea::placeholder {
-  color: #8ea0c4;
+  color: var(--muted-2);
 }
+
 .launchRow {
   display: flex;
   gap: 10px;
   align-items: end;
   flex-wrap: wrap;
 }
+
 .launchRow > label {
   flex: 1;
   min-width: min(100%, 240px);
 }
+
 .launchHero .primary {
-  min-height: 46px;
+  min-height: 44px;
   padding: 10px 18px;
 }
+
 .launchHint,
 .launchMeta {
   margin-top: 10px;
-  color: #9aabc9;
+  color: var(--muted);
   font-size: 13px;
 }
+
 .launchMeta {
   display: flex;
-  gap: 16px;
+  gap: 14px;
   flex-wrap: wrap;
 }
+
 .launchChecks {
   display: flex;
-  gap: 16px;
+  gap: 14px;
   flex-wrap: wrap;
   margin-top: 12px;
-  color: #c5d0ea;
+  color: var(--ink-2);
   font-size: 13px;
 }
+
 .launchChecks label {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 8px;
   font-weight: 500;
 }
+
 .launchChecks input {
-  width: auto;
+  width: 16px;
+  height: 16px;
   margin: 0;
+  flex: none;
+  accent-color: var(--accent);
 }
+
 .launchProfile {
-  margin-top: 18px;
+  margin-top: 16px;
   display: grid;
   gap: 12px;
 }
+
 .launchPills {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 7px;
 }
+
 .launchPills span {
-  background: #24345a;
-  color: #e8eeff;
-  border-radius: 999px;
-  padding: 5px 10px;
+  background: var(--accent-wash);
+  color: var(--accent-ink);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-pill);
+  padding: 4px 10px;
   font-size: 12px;
+  font-weight: 600;
 }
+
 .launch .researchBox {
-  background: #10182c;
-  border-color: #2b3b61;
-  color: #d7e1f7;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  color: var(--muted);
+  box-shadow: none;
 }
+
 .launchBelow {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr);
-  gap: 24px;
-  margin-top: 28px;
+  gap: 20px;
+  margin-top: 24px;
   align-items: start;
 }
+
 .launchProjects,
 .launchAdvanced {
-  background: white;
+  min-width: 0;
+  background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   padding: 20px;
+  box-shadow: var(--shadow-sm);
+  color: var(--ink);
 }
+
 .launchProjects h2,
 .launchAdvanced h2 {
-  font-size: 18px;
+  font-size: 17px;
 }
+
 .launchAdvanced summary {
   font-weight: 620;
+  color: var(--ink);
 }
+
+/* Simulation Theater — Vibrant Light Live Progress Card */
 .theater {
-  margin: 8px 0 24px;
-  padding: 28px;
-  border-radius: 16px;
-  background: #10182c;
-  color: #f4f7ff;
+  margin: 10px 0 24px;
+  padding: clamp(20px, 2.6vw, 28px);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(155deg, #ffffff 0%, #f4f8ff 58%, #f5f3ff 100%);
+  border: 1px solid var(--accent-line);
+  color: var(--ink);
+  box-shadow: var(--shadow-md);
 }
+
 .theater small {
-  letter-spacing: 0.14em;
+  display: inline-block;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   font-size: 11px;
-  color: #9db4ff;
+  color: var(--accent-ink);
   font-weight: 700;
 }
+
 .theater h2 {
   margin: 8px 0 6px;
-  font-size: 28px;
+  font-size: clamp(22px, 2.4vw, 28px);
+  color: var(--ink);
 }
+
 .theater p {
-  color: #c5d0ea;
+  color: var(--muted);
 }
+
 .theater ol {
   list-style: none;
-  margin: 22px 0 0;
+  margin: 18px 0 0;
   padding: 0;
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
+
 .theater li {
   display: grid;
-  grid-template-columns: 18px 1fr auto;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
   gap: 10px;
   align-items: center;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: #18233d;
-  color: #c5d0ea;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: 13.5px;
 }
+
 .theater li[data-state="active"] {
-  background: #243868;
-  color: white;
+  background: linear-gradient(135deg, #eff6ff 0%, #f5f3ff 100%);
+  border-color: var(--accent-line);
+  color: var(--accent-ink);
+  font-weight: 600;
+  box-shadow: 0 2px 10px -4px rgba(37, 99, 235, 0.25);
 }
+
 .theater li[data-state="done"] {
-  color: #9be7c4;
+  background: var(--emerald-wash);
+  border-color: var(--emerald-line);
+  color: var(--emerald-ink);
 }
+
 .theater i {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #4d5d82;
+  background: #cbd5e1;
 }
+
 .theater li[data-state="active"] i {
-  background: #7ba0ff;
-  box-shadow: 0 0 0 6px #7ba0ff33;
+  background: var(--accent);
+  box-shadow: 0 0 0 5px rgba(37, 99, 235, 0.18);
 }
+
 .theater li[data-state="done"] i {
-  background: #3dba86;
+  background: var(--emerald-bright);
 }
+
 .theater progress {
   width: 100%;
-  margin-top: 18px;
+  margin-top: 16px;
   height: 8px;
+  accent-color: var(--accent);
 }
+
 .edge {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 12px;
   margin: 0 0 18px;
+  align-items: stretch;
 }
+
 .edge article {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 12px 14px;
-  background: #f8faff;
+  border-radius: var(--radius-md);
+  padding: 13px 15px;
+  background: var(--surface-subtle);
 }
+
 .edge b {
   display: block;
   font-size: 13px;
+  color: var(--ink);
 }
+
 .edge p {
   margin: 4px 0 0;
   color: var(--muted);
   font-size: 13px;
 }
+
 .fd-personCard {
-  display: grid;
-  gap: 6px;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  gap: 8px;
 }
+
 .fd-personCard blockquote {
-  margin: 8px 0 0;
-  font-size: 15px;
+  margin: 6px 0 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink-2);
 }
+
 @media (max-width: 860px) {
   .launchBelow {
     grid-template-columns: 1fr;

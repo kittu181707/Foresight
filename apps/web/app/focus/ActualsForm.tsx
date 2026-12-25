@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { CheckCircle2, RotateCcw } from "lucide-react";
+import { CheckCircle2, Info, RotateCcw, Save } from "lucide-react";
 import type { Actuals, ActualsInput, MarketMetrics } from "./types";
 import {
   actualsEmpty,
@@ -10,6 +10,14 @@ import {
   formatSigned,
   validateActualsInput,
 } from "./format";
+import {
+  DeltaBadge,
+  LiftCard,
+  StatusPill,
+  ToleranceGauge,
+  type AccentColor,
+  type Tone,
+} from "../motion-ui";
 
 function toText(value: number | null | undefined): string {
   return value === null || value === undefined ? "" : String(value);
@@ -28,6 +36,22 @@ export function actualsToInput(actuals: Actuals | null | undefined): ActualsInpu
     observed_nps: typeof actuals?.observed_nps === "number" ? actuals.observed_nps : null,
     notes: String(actuals?.notes ?? ""),
   };
+}
+
+function deltaTone(delta: number | null): Tone {
+  if (delta === null) return "neutral";
+  const abs = Math.abs(delta);
+  if (abs <= 5) return "positive";
+  if (abs <= 15) return "amber";
+  return "rose";
+}
+
+function deltaLabel(delta: number | null): string {
+  if (delta === null) return "Awaiting actual";
+  const abs = Math.abs(delta);
+  if (abs <= 5) return "Within ±5 pts";
+  if (abs <= 15) return "Within ±15 pts";
+  return "Outside tolerance";
 }
 
 export default function ActualsForm({
@@ -76,6 +100,11 @@ export default function ActualsForm({
       String(recordedNotes).trim().length > 0,
   );
 
+  const isDirty =
+    churnText !== toText(recordedChurn) ||
+    npsText !== toText(recordedNps) ||
+    notes !== recordedNotes;
+
   const input: ActualsInput = useMemo(
     () => ({
       observed_churn: parseField(churnText),
@@ -85,6 +114,7 @@ export default function ActualsForm({
     [churnText, npsText, notes],
   );
 
+  // Live preview falls back to saved actuals so the right card stays grounded in real data.
   const outcomes = useMemo(() => compareOutcomes(metrics, actuals), [metrics, actuals]);
 
   async function submit(event: FormEvent) {
@@ -121,214 +151,420 @@ export default function ActualsForm({
     }
   }
 
-  const npsDeltaClass =
-    outcomes.npsDelta === null
-      ? ""
-      : Math.abs(outcomes.npsDelta) <= 5
-        ? "fTextEmerald"
-        : Math.abs(outcomes.npsDelta) <= 15
-          ? "fTextAmber"
-          : "fTextRose";
-  const churnDeltaClass =
-    outcomes.churnDelta === null
-      ? ""
-      : Math.abs(outcomes.churnDelta) <= 5
-        ? "fTextEmerald"
-        : Math.abs(outcomes.churnDelta) <= 15
-          ? "fTextAmber"
-          : "fTextRose";
+  function discard() {
+    setLocalError(null);
+    setFlash(false);
+    setChurnText(toText(recordedChurn));
+    setNpsText(toText(recordedNps));
+    setNotes(recordedNotes);
+  }
 
-  const showCompare =
-    outcomes.observedNps !== null ||
-    outcomes.observedChurn !== null ||
-    String(recordedNotes).trim().length > 0;
+  const churnTone = deltaTone(outcomes.churnDelta);
+  const npsTone = deltaTone(outcomes.npsDelta);
+
+  const measuredDeltas = [outcomes.churnDelta, outcomes.npsDelta].filter(
+    (d): d is number => d !== null,
+  );
+  const overallTone: Tone = !measuredDeltas.length
+    ? "neutral"
+    : measuredDeltas.every((d) => Math.abs(d) <= 5)
+      ? "positive"
+      : measuredDeltas.some((d) => Math.abs(d) > 15)
+        ? "rose"
+        : "amber";
+  const overallLabel = !measuredDeltas.length
+    ? "Awaiting actuals"
+    : overallTone === "positive"
+      ? "Close match"
+      : overallTone === "rose"
+        ? "Outside tolerance"
+        : "Directional match";
+  const rightAccent: AccentColor =
+    overallTone === "positive"
+      ? "emerald"
+      : overallTone === "rose"
+        ? "rose"
+        : overallTone === "amber"
+          ? "amber"
+          : "slate";
+
+  const summaryText = !measuredDeltas.length
+    ? "Save observed churn and/or NPS on the left to compare real-world results against this run’s simulated indicators."
+    : overallTone === "positive"
+      ? measuredDeltas.length === 2
+        ? "Both indicators landed inside the ±5 point tolerance. The simulated cohort tracked real-world response closely."
+        : "The recorded indicator landed inside the ±5 point tolerance of the simulation."
+      : overallTone === "rose"
+        ? "At least one recorded indicator diverged by more than 15 points from the simulation. Revisit the key assumptions and drivers."
+        : "Recorded outcomes are directionally consistent with the simulation, with variance outside ±5 points.";
 
   return (
-    <div className="fActuals">
-      {hasRecorded && showCompare && (
-        <div className="fOutcomeSummary">
-          <div className="fOutcomeSummaryHead">
-            <span className="fOutcomeRecorded">
-              <CheckCircle2 size={15} aria-hidden="true" />
-              Outcomes recorded
-              {recordedAt ? ` · ${formatDate(recordedAt)}` : ""}
-            </span>
-            <span className="fOutcomeTag">Real-world check</span>
+    <div className="fs-grid fs-grid-2" style={{ gap: 18 }}>
+      {/* LEFT CARD: Record actuals */}
+      <LiftCard accent="cobalt" padding="md">
+        <div className="fs-card-head fs-wrap">
+          <div>
+            <h3 style={{ margin: 0, fontSize: 16 }}>Record actuals</h3>
+            <p className="hint" style={{ margin: "3px 0 0" }}>
+              Observed results from the pilot or launch — leave fields blank until known.
+            </p>
+          </div>
+          {hasRecorded ? (
+            <StatusPill tone="positive" dot>
+              Saved{recordedAt ? ` ${formatDate(recordedAt)}` : ""}
+            </StatusPill>
+          ) : (
+            <StatusPill tone="neutral">Not recorded</StatusPill>
+          )}
+        </div>
+
+        <form
+          className="fs-stack"
+          style={{ gap: 14, flex: 1 }}
+          onSubmit={submit}
+        >
+          {disabled && disabledHint && (
+            <div className="fs-callout" data-tone="amber">
+              <span>{disabledHint}</span>
+            </div>
+          )}
+
+          <div className="fs-grid fs-grid-2" style={{ gap: 12, alignItems: "start" }}>
+            <label style={{ margin: 0 }}>
+              Observed annual churn (%)
+              <input
+                type="number"
+                inputMode="decimal"
+                min={0}
+                max={100}
+                step="0.1"
+                placeholder="e.g. 12.5"
+                value={churnText}
+                disabled={disabled || busy}
+                onChange={(event) => setChurnText(event.target.value)}
+              />
+              <span
+                className="hint"
+                style={{ display: "block", margin: "5px 0 0", fontSize: 12 }}
+              >
+                {outcomes.simulatedChurn !== null
+                  ? `Simulation estimated ${outcomes.simulatedChurn.toFixed(1)}% at-risk churn.`
+                  : "Simulated churn unavailable for this run."}
+              </span>
+            </label>
+
+            <label style={{ margin: 0 }}>
+              Observed NPS
+              <input
+                type="number"
+                inputMode="numeric"
+                min={-100}
+                max={100}
+                step="1"
+                placeholder="e.g. +34"
+                value={npsText}
+                disabled={disabled || busy}
+                onChange={(event) => setNpsText(event.target.value)}
+              />
+              <span
+                className="hint"
+                style={{ display: "block", margin: "5px 0 0", fontSize: 12 }}
+              >
+                {outcomes.simulatedNps !== null
+                  ? `Simulation estimated ${formatSigned(outcomes.simulatedNps)} before launch.`
+                  : "Simulated NPS unavailable for this run."}
+              </span>
+            </label>
           </div>
 
-          {(outcomes.observedNps !== null || outcomes.observedChurn !== null) && (
-            <div className="fOutcomeGrid">
-              {outcomes.observedNps !== null && (
-                <div className="fOutcomeCell">
-                  <p className="fOutcomeCellLabel">NPS · simulated vs observed</p>
-                  <p className="fOutcomeCellValue">
-                    <span className="fOutcomeSim">
-                      {outcomes.simulatedNps === null
-                        ? "—"
-                        : formatSigned(outcomes.simulatedNps)}
-                    </span>
-                    <span className="fOutcomeArrow" aria-hidden="true">
-                      →
-                    </span>
-                    <span className="fOutcomeObs">{formatSigned(outcomes.observedNps)}</span>
-                  </p>
-                  <p className="fOutcomeCellNote">
-                    {outcomes.npsDelta === null ? (
-                      "Simulated NPS unavailable."
-                    ) : (
-                      <>
-                        Observed is{" "}
-                        <strong className={npsDeltaClass}>
-                          {formatSigned(outcomes.npsDelta)} pts
-                        </strong>{" "}
-                        {Math.abs(outcomes.npsDelta) <= 5
-                          ? "from the simulation — well aligned."
-                          : Math.abs(outcomes.npsDelta) <= 15
-                            ? "from the simulation — directionally consistent."
-                            : "from the simulation — treat simulated NPS as directional."}
-                      </>
-                    )}
-                  </p>
-                </div>
-              )}
+          <div className="fs-stack" style={{ gap: 4 }}>
+            <label htmlFor="focus-actuals-notes" style={{ margin: 0 }}>
+              Notes / data source
+            </label>
+            <textarea
+              id="focus-actuals-notes"
+              rows={3}
+              maxLength={1000}
+              placeholder="e.g. 30-day post-launch cohort (n=1,240), analytics + post-purchase survey"
+              value={notes}
+              disabled={disabled || busy}
+              onChange={(event) => setNotes(event.target.value)}
+            />
+            <span
+              className="hint fs-tabular"
+              style={{ margin: 0, textAlign: "right", fontSize: 11.5 }}
+            >
+              {notes.length} / 1000
+            </span>
+          </div>
 
-              {outcomes.observedChurn !== null && (
-                <div className="fOutcomeCell">
-                  <p className="fOutcomeCellLabel">Churn · simulated at-risk vs observed</p>
-                  <p className="fOutcomeCellValue">
-                    <span className="fOutcomeSim">
-                      {outcomes.simulatedChurn === null
-                        ? "—"
-                        : `${outcomes.simulatedChurn.toFixed(1)}%`}
-                    </span>
-                    <span className="fOutcomeArrow" aria-hidden="true">
-                      →
-                    </span>
-                    <span className="fOutcomeObs">
-                      {outcomes.observedChurn.toFixed(1)}%
-                    </span>
-                  </p>
-                  <p className="fOutcomeCellNote">
-                    {outcomes.churnDelta === null ? (
-                      "Simulated churn unavailable."
-                    ) : (
-                      <>
-                        Observed churn is{" "}
-                        <strong className={churnDeltaClass}>
-                          {formatSigned(outcomes.churnDelta, 1)} pp
-                        </strong>{" "}
-                        {Math.abs(outcomes.churnDelta) <= 5
-                          ? "from the simulated at-risk rate."
-                          : Math.abs(outcomes.churnDelta) <= 15
-                            ? "from the simulated at-risk rate."
-                            : "from the simulated at-risk rate — revisit the churn drivers."}
-                      </>
-                    )}
-                  </p>
-                </div>
-              )}
+          <div className="fs-callout" data-tone="cobalt">
+            <Info size={15} style={{ flexShrink: 0, marginTop: 2 }} />
+            <span>
+              Enter observed churn, observed NPS, or a note before saving.
+              Recording actuals does not change the simulation — it stores
+              reality beside it.
+            </span>
+          </div>
+
+          {(localError || error) && (
+            <div className="fs-callout" data-tone="rose" role="alert">
+              <span>{localError || error}</span>
+            </div>
+          )}
+          {flash && !localError && !error && (
+            <div className="fs-callout" data-tone="emerald" role="status">
+              <CheckCircle2 size={15} style={{ flexShrink: 0, marginTop: 2 }} />
+              <span>
+                Outcome recorded — the simulation now has a real-world check.
+              </span>
             </div>
           )}
 
-          {(outcomes.observedNps !== null || outcomes.observedChurn !== null) && (
-            <p className="fOutcomeCaveat">
-              Simulated churn is the share of existing users predicted to reduce engagement or
-              abandon; observed churn is your reported annual rate. Use the comparison
-              directionally.
+          <div className="fs-card-foot fs-wrap" style={{ gap: 8 }}>
+            {hasRecorded ? (
+              <button
+                type="button"
+                className="fs-btn fs-btn-ghost fs-btn-sm"
+                style={{ color: "var(--rose-ink)" }}
+                onClick={clear}
+                disabled={disabled || busy}
+              >
+                <RotateCcw size={14} aria-hidden="true" />
+                Clear actuals
+              </button>
+            ) : (
+              <span className="hint" style={{ margin: 0, fontSize: 12 }}>
+                Stored on this run record
+              </span>
+            )}
+            <div className="fs-row fs-wrap" style={{ gap: 8 }}>
+              {isDirty && (
+                <button
+                  type="button"
+                  className="secondary fs-btn-sm"
+                  onClick={discard}
+                  disabled={disabled || busy}
+                >
+                  Discard
+                </button>
+              )}
+              <button
+                type="submit"
+                className="primary fs-btn-sm"
+                disabled={disabled || busy || actualsEmpty(input)}
+              >
+                <Save size={14} aria-hidden="true" />
+                {busy ? "Saving…" : hasRecorded ? "Update actuals" : "Save actuals"}
+              </button>
+            </div>
+          </div>
+        </form>
+      </LiftCard>
+
+      {/* RIGHT CARD: Simulated vs actual */}
+      <LiftCard accent={rightAccent} padding="md">
+        <div className="fs-card-head fs-wrap">
+          <div>
+            <h3 style={{ margin: 0, fontSize: 16 }}>Simulated vs actual</h3>
+            <p className="hint" style={{ margin: "3px 0 0" }}>
+              Deltas and ±5 point tolerance check
             </p>
-          )}
+          </div>
+          <StatusPill
+            tone={overallTone}
+            icon={overallTone === "positive" ? <CheckCircle2 size={13} /> : undefined}
+            dot={overallTone !== "positive"}
+          >
+            {overallLabel}
+          </StatusPill>
+        </div>
+
+        <div className="fs-stack" style={{ gap: 12, flex: 1 }}>
+          {/* Churn tolerance row */}
+          <div className="fs-val-row">
+            <div className="fs-between fs-wrap" style={{ gap: 6 }}>
+              <div className="fs-row fs-wrap" style={{ gap: 8 }}>
+                <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>
+                  Churn
+                </strong>
+                <StatusPill tone={churnTone}>{deltaLabel(outcomes.churnDelta)}</StatusPill>
+              </div>
+              <span className="hint" style={{ margin: 0, fontSize: 11.5 }}>
+                lower is better
+              </span>
+            </div>
+            <div className="fs-val-metrics fs-wrap">
+              <div className="fs-row" style={{ gap: 10 }}>
+                <div>
+                  <span className="hint" style={{ display: "block", margin: 0, fontSize: 11 }}>
+                    Simulated
+                  </span>
+                  <strong style={{ fontSize: 20, color: "var(--ink)" }}>
+                    {outcomes.simulatedChurn !== null
+                      ? `${outcomes.simulatedChurn.toFixed(1)}%`
+                      : "—"}
+                  </strong>
+                </div>
+                <span className="hint" style={{ margin: 0, fontSize: 16 }} aria-hidden="true">
+                  →
+                </span>
+                <div>
+                  <span className="hint" style={{ display: "block", margin: 0, fontSize: 11 }}>
+                    Observed
+                  </span>
+                  <strong style={{ fontSize: 20, color: "var(--ink)" }}>
+                    {outcomes.observedChurn !== null
+                      ? `${outcomes.observedChurn.toFixed(1)}%`
+                      : "—"}
+                  </strong>
+                </div>
+              </div>
+              <div style={{ textAlign: "right" }}>
+                <span className="hint" style={{ display: "block", margin: "0 0 2px", fontSize: 11 }}>
+                  Delta
+                </span>
+                {outcomes.churnDelta !== null ? (
+                  <DeltaBadge
+                    value={outcomes.churnDelta}
+                    unit=" pts"
+                    decimals={1}
+                    tone={churnTone}
+                  />
+                ) : (
+                  <StatusPill tone="neutral">—</StatusPill>
+                )}
+              </div>
+            </div>
+            <ToleranceGauge
+              value={outcomes.observedChurn ?? outcomes.simulatedChurn ?? 0}
+              target={outcomes.simulatedChurn ?? undefined}
+              min={
+                outcomes.simulatedChurn !== null
+                  ? Math.max(0, outcomes.simulatedChurn - 15)
+                  : 0
+              }
+              max={
+                outcomes.simulatedChurn !== null
+                  ? Math.min(100, outcomes.simulatedChurn + 15)
+                  : 100
+              }
+              tolerance={outcomes.simulatedChurn !== null ? 5 : undefined}
+              tone={outcomes.observedChurn !== null ? churnTone : "neutral"}
+              leftLabel="−5 pts tolerance"
+              centerLabel={
+                outcomes.observedChurn !== null ? "observed" : "awaiting actual"
+              }
+              rightLabel="+5 pts"
+              ariaLabel="Churn simulated vs observed tolerance gauge"
+            />
+          </div>
+
+          {/* NPS tolerance row */}
+          <div className="fs-val-row">
+            <div className="fs-between fs-wrap" style={{ gap: 6 }}>
+              <div className="fs-row fs-wrap" style={{ gap: 8 }}>
+                <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>
+                  Net promoter score
+                </strong>
+                <StatusPill tone={npsTone}>{deltaLabel(outcomes.npsDelta)}</StatusPill>
+              </div>
+              <span className="hint" style={{ margin: 0, fontSize: 11.5 }}>
+                higher is better
+              </span>
+            </div>
+            <div className="fs-val-metrics fs-wrap">
+              <div className="fs-row" style={{ gap: 10 }}>
+                <div>
+                  <span className="hint" style={{ display: "block", margin: 0, fontSize: 11 }}>
+                    Simulated
+                  </span>
+                  <strong style={{ fontSize: 20, color: "var(--ink)" }}>
+                    {outcomes.simulatedNps !== null
+                      ? formatSigned(outcomes.simulatedNps)
+                      : "—"}
+                  </strong>
+                </div>
+                <span className="hint" style={{ margin: 0, fontSize: 16 }} aria-hidden="true">
+                  →
+                </span>
+                <div>
+                  <span className="hint" style={{ display: "block", margin: 0, fontSize: 11 }}>
+                    Observed
+                  </span>
+                  <strong style={{ fontSize: 20, color: "var(--ink)" }}>
+                    {outcomes.observedNps !== null
+                      ? formatSigned(outcomes.observedNps)
+                      : "—"}
+                  </strong>
+                </div>
+              </div>
+              <div style={{ textAlign: "right" }}>
+                <span className="hint" style={{ display: "block", margin: "0 0 2px", fontSize: 11 }}>
+                  Delta
+                </span>
+                {outcomes.npsDelta !== null ? (
+                  <DeltaBadge
+                    value={outcomes.npsDelta}
+                    unit=" pts"
+                    decimals={0}
+                    tone={npsTone}
+                  />
+                ) : (
+                  <StatusPill tone="neutral">—</StatusPill>
+                )}
+              </div>
+            </div>
+            <ToleranceGauge
+              value={outcomes.observedNps ?? outcomes.simulatedNps ?? 0}
+              target={outcomes.simulatedNps ?? undefined}
+              min={
+                outcomes.simulatedNps !== null
+                  ? Math.max(-100, outcomes.simulatedNps - 20)
+                  : -100
+              }
+              max={
+                outcomes.simulatedNps !== null
+                  ? Math.min(100, outcomes.simulatedNps + 20)
+                  : 100
+              }
+              tolerance={outcomes.simulatedNps !== null ? 5 : undefined}
+              tone={outcomes.observedNps !== null ? npsTone : "neutral"}
+              leftLabel="−5 pts tolerance"
+              centerLabel={
+                outcomes.observedNps !== null ? "observed" : "awaiting actual"
+              }
+              rightLabel="+5 pts"
+              ariaLabel="NPS simulated vs observed tolerance gauge"
+            />
+          </div>
 
           {String(recordedNotes).trim().length > 0 && (
-            <div className="fOutcomeNotes">
-              <p className="fOutcomeCellLabel">Notes / source</p>
-              <p className="fOutcomeNotesText">{recordedNotes}</p>
+            <div className="fs-card-flat" style={{ padding: "10px 13px" }}>
+              <span className="fs-kpi-label">Saved notes / source</span>
+              <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "var(--ink-2)" }}>
+                {recordedNotes}
+              </p>
             </div>
           )}
-        </div>
-      )}
 
-      <form className="fActualsForm" onSubmit={submit}>
-        {disabled && disabledHint && <p className="fActualsHint">{disabledHint}</p>}
-
-        <div className="fActualsFields">
-          <label className="fField fActualsField">
-            <span className="fFieldLabel">Observed annual churn (%)</span>
-            <input
-              className="fInput"
-              type="number"
-              inputMode="decimal"
-              min={0}
-              max={100}
-              step="0.1"
-              placeholder="e.g. 12.5"
-              value={churnText}
-              disabled={disabled || busy}
-              onChange={(event) => setChurnText(event.target.value)}
-            />
-          </label>
-
-          <label className="fField fActualsField">
-            <span className="fFieldLabel">Observed NPS</span>
-            <input
-              className="fInput"
-              type="number"
-              inputMode="numeric"
-              min={-100}
-              max={100}
-              step="1"
-              placeholder="e.g. +34"
-              value={npsText}
-              disabled={disabled || busy}
-              onChange={(event) => setNpsText(event.target.value)}
-            />
-          </label>
-        </div>
-
-        <label className="fField">
-          <span className="fFieldLabel">Notes / data source</span>
-          <textarea
-            className="fInput fTextarea"
-            rows={2}
-            maxLength={1000}
-            placeholder="e.g. 30-day post-launch cohort (n=1,240), Mixpanel + post-purchase survey"
-            value={notes}
-            disabled={disabled || busy}
-            onChange={(event) => setNotes(event.target.value)}
-          />
-        </label>
-
-        {(localError || error) && (
-          <p className="fInlineError" role="alert">
-            {localError || error}
-          </p>
-        )}
-        {flash && !localError && !error && (
-          <p className="fInlineSuccess" role="status">
-            Outcome recorded — the simulation now has a real-world check.
-          </p>
-        )}
-
-        <div className="fActualsActions">
-          <button
-            type="submit"
-            className="fSmallBtn fSmallBtnPrimary"
-            disabled={disabled || busy || actualsEmpty(input)}
+          <div
+            className="fs-callout"
+            data-tone={overallTone === "positive" ? "emerald" : overallTone}
+            style={{ marginTop: "auto" }}
           >
-            {busy ? "Saving…" : hasRecorded ? "Update actuals" : "Save actuals"}
-          </button>
-          {hasRecorded && (
-            <button
-              type="button"
-              className="fSmallBtn"
-              onClick={clear}
-              disabled={disabled || busy}
-            >
-              <RotateCcw size={14} aria-hidden="true" />
-              Clear actuals
-            </button>
-          )}
+            <span>
+              <strong>{overallLabel}.</strong> {summaryText}
+            </span>
+          </div>
+
+          <p className="hint" style={{ margin: 0, fontSize: 11.5 }}>
+            Simulated churn is the share of existing users predicted to reduce
+            engagement or abandon; observed churn is your reported annual rate.
+            Use the comparison directionally.
+          </p>
         </div>
-      </form>
+      </LiftCard>
     </div>
   );
 }

@@ -1,5 +1,8 @@
 import { useId } from "react";
+import { Building2, Plus, Trash2, Users } from "lucide-react";
 import type { Project } from "./model";
+import { LiftCard, StatusPill } from "./motion-ui";
+
 type Band = {
   group: number;
   count: number;
@@ -128,204 +131,309 @@ export function AudienceForm({
         .filter((c) => c.topic === "Competition")
         .map((c) => c.quote) ?? [],
   );
+  const isRival = value.competitor != null;
   return (
-    <div className="researchBox audienceSetup">
-      <h3>Audience context</h3>
-      <label>
-        Industry and buying context (optional)
-        <textarea
-          maxLength={400}
-          value={value.industry ?? ""}
-          onChange={(ev) => patch({ industry: ev.target.value || null })}
-        />
-      </label>
-      <label>
-        Customer population
-        <select
-          value={value.competitor == null ? "focal" : "rival"}
-          onChange={(ev) =>
-            clearRows() &&
-            patch({
-              competitor: ev.target.value === "rival" ? "" : null,
-              evidence: null,
-            })
-          }
-        >
-          <option value="focal">Focal market</option>
-          <option value="rival">Current customers of a competitor</option>
-        </select>
-      </label>
-      {value.competitor != null && (
-        <>
+    <LiftCard accent="violet" padding="md" className="audienceSetup">
+      <div className="fs-card-head fs-wrap">
+        <div className="fs-row">
+          <span
+            className="fs-pill"
+            data-tone="violet"
+            style={{ padding: 7, borderRadius: 10 }}
+            aria-hidden="true"
+          >
+            <Users size={15} />
+          </span>
+          <div>
+            <h3 style={{ margin: 0, fontSize: 15.5 }}>Audience context</h3>
+            <p className="hint" style={{ margin: "2px 0 0" }}>
+              Optional market framing, competitor target, and aggregate cohort
+              data.
+            </p>
+          </div>
+        </div>
+        <div className="fs-row fs-wrap" style={{ gap: 6 }}>
+          <StatusPill tone={isRival ? "amber" : "cobalt"} dot>
+            {isRival ? "Rival customers" : "Focal market"}
+          </StatusPill>
+          {e ? (
+            <StatusPill tone="violet">
+              {e.bands.length} observation{e.bands.length === 1 ? "" : "s"}
+            </StatusPill>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="fs-stack" style={{ gap: 14 }}>
+        <div className="fs-grid fs-grid-2">
           <label>
-            Rival name, current terms and evidence
-            <input
-              list={listId}
+            Industry and buying context (optional)
+            <textarea
               maxLength={400}
-              value={value.competitor}
-              onChange={(ev) => patch({ competitor: ev.target.value })}
+              value={value.industry ?? ""}
+              onChange={(ev) => patch({ industry: ev.target.value || null })}
+              placeholder="Typical purchase cycle, key buying criteria, and common objections"
             />
           </label>
-          <datalist id={listId}>
-            {choices.map((c, i) => (
-              <option key={i} value={c} />
-            ))}
-          </datalist>
-          <p>
-            Run a separate study for each rival. Review the group briefs and
-            weights for this population. Profiles start with the rival and can
-            choose to stay. Retention and reactivation require a focal audience.
-          </p>
-        </>
-      )}
-      <label className="studyToggle">
-        <input
-          type="checkbox"
-          checked={!!e}
-          onChange={(ev) =>
-            (ev.target.checked || clearRows()) &&
-            patch({
-              evidence: ev.target.checked
-                ? {
-                    source: "",
-                    period: "",
-                    currency: "",
-                    bands: groups.map((_, i) => emptyBand(i)),
-                  }
-                : null,
-            })
-          }
-        />{" "}
-        Use aggregate customer data
-      </label>
-      {e && (
-        <>
-          <p>
-            Enter one row per observed group and income or age band. Use a
-            common currency and reporting period. No personal records. Typical
-            income and buying context go to the model. Age and revenue stay in
-            the report. Group weights remain assumptions.
-          </p>
-          <div className="marketFields">
-            {(["source", "period", "currency"] as const).map((k) => (
-              <label key={k}>
-                {k === "currency"
-                  ? "Currency code"
-                  : k === "period"
-                    ? "Revenue period"
-                    : "Data source"}
-                <input
-                  maxLength={k === "currency" ? 3 : 400}
-                  value={e[k]}
-                  onChange={(ev) =>
-                    save({
-                      [k]:
-                        k === "currency"
-                          ? ev.target.value.toUpperCase()
-                          : ev.target.value,
-                    })
-                  }
-                />
-              </label>
-            ))}
-          </div>
-          {e.bands.map((b, i) => {
-            const set = (v: Partial<Band>) =>
-              save({
-                bands: e.bands.map((r, j) => (j === i ? { ...r, ...v } : r)),
-              });
-            return (
-              <fieldset className="studyBand" key={i}>
-                <legend>Observation {i + 1}</legend>
-                <div className="marketFields">
-                  <label>
-                    Group
-                    <select
-                      value={b.group}
-                      onChange={(ev) => set({ group: Number(ev.target.value) })}
-                    >
-                      {groups.map((g, j) => (
-                        <option key={j} value={j}>
-                          {g.name || "Group " + (j + 1)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    Age band (optional)
-                    <input
-                      maxLength={30}
-                      value={b.age_band}
-                      onChange={(ev) => set({ age_band: ev.target.value })}
-                    />
-                  </label>
-                  {(["count", "income", "revenue"] as const).map((k) => (
-                    <label key={k}>
-                      {k === "count"
-                        ? "Customers"
-                        : k === "income"
-                          ? "Typical annual income"
-                          : "Revenue per customer"}
-                      <input
-                        type="number"
-                        min={k === "count" ? 1 : 0}
-                        step={k === "count" ? 1 : "any"}
-                        max={k === "count" ? 1e9 : 1e15}
-                        value={k === "count" && !b.count ? "" : (b[k] ?? "")}
-                        onChange={(ev) =>
-                          set({
-                            [k]:
-                              ev.target.value === "" && k !== "count"
-                                ? null
-                                : Number(ev.target.value),
-                          })
-                        }
-                      />
-                    </label>
+          <div className="fs-stack" style={{ gap: 12 }}>
+            <label>
+              Customer population
+              <select
+                value={isRival ? "rival" : "focal"}
+                onChange={(ev) =>
+                  clearRows() &&
+                  patch({
+                    competitor: ev.target.value === "rival" ? "" : null,
+                    evidence: null,
+                  })
+                }
+              >
+                <option value="focal">Focal market</option>
+                <option value="rival">Current customers of a competitor</option>
+              </select>
+            </label>
+            {isRival && (
+              <div className="fs-card-flat">
+                <label>
+                  Rival name, current terms and evidence
+                  <input
+                    list={listId}
+                    maxLength={400}
+                    value={value.competitor ?? ""}
+                    onChange={(ev) => patch({ competitor: ev.target.value })}
+                    placeholder="e.g., Competitor name, plan price, and terms"
+                  />
+                </label>
+                <datalist id={listId}>
+                  {choices.map((c, i) => (
+                    <option key={i} value={c} />
                   ))}
-                </div>
-                <button
-                  className="removeBand"
-                  aria-label={"Remove observation " + (i + 1)}
-                  type="button"
-                  onClick={() =>
-                    save({ bands: e.bands.filter((_, j) => j !== i) })
-                  }
-                >
-                  Remove row
-                </button>
-              </fieldset>
-            );
-          })}
-          <button
-            className="secondary"
-            type="button"
-            disabled={!groups.length || e.bands.length >= 200}
-            onClick={() =>
-              save({
-                bands: [
-                  ...e.bands,
-                  emptyBand(unrepresented < 0 ? 0 : unrepresented),
-                ],
+                </datalist>
+                <p className="hint" style={{ marginBottom: 0 }}>
+                  Run a separate study for each rival. Profiles start with the
+                  rival and can choose to stay. Retention and reactivation
+                  require a focal audience.
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <label
+          className="fs-card-flat studyToggle"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            cursor: "pointer",
+            margin: 0,
+            borderColor: e ? "var(--violet-line)" : undefined,
+            background: e ? "var(--violet-wash)" : undefined,
+          }}
+        >
+          <input
+            type="checkbox"
+            checked={!!e}
+            style={{ width: 17, height: 17, flex: "none", margin: 0, accentColor: "var(--violet)" }}
+            onChange={(ev) =>
+              (ev.target.checked || clearRows()) &&
+              patch({
+                evidence: ev.target.checked
+                  ? {
+                      source: "",
+                      period: "",
+                      currency: "",
+                      bands: groups.map((_, i) => emptyBand(i)),
+                    }
+                  : null,
               })
             }
-          >
-            + Add observation
-          </button>
-          <p className="hint">
-            Leave unknown amounts blank. Income correlation requires three
-            represented bands with varying income. Revenue weights require
-            revenue for every band.
-          </p>
-          {!issue && (
-            <p className="studyPreview">{observedSummary(e).join(" · ")}</p>
-          )}
-        </>
-      )}
-      <div role="status" className="caution">
-        {issue}
+          />
+          <Building2 size={15} aria-hidden="true" />
+          <span style={{ fontWeight: 600, color: "var(--ink)" }}>
+            Use aggregate customer data
+          </span>
+        </label>
+
+        {e && (
+          <div className="fs-stack" style={{ gap: 12 }}>
+            <div className="fs-callout" data-tone="cobalt">
+              <span>
+                Enter one row per observed group and income or age band using a
+                common currency and period. No personal records. Typical income
+                and buying context go to the model; age and revenue stay in the
+                report. Group weights remain assumptions.
+              </span>
+            </div>
+
+            <div className="fs-grid fs-grid-3">
+              {(["source", "period", "currency"] as const).map((k) => (
+                <label key={k}>
+                  {k === "currency"
+                    ? "Currency code"
+                    : k === "period"
+                      ? "Revenue period"
+                      : "Data source"}
+                  <input
+                    maxLength={k === "currency" ? 3 : 400}
+                    placeholder={
+                      k === "currency"
+                        ? "USD"
+                        : k === "period"
+                          ? "2025 FY"
+                          : "CRM export or survey"
+                    }
+                    value={e[k]}
+                    onChange={(ev) =>
+                      save({
+                        [k]:
+                          k === "currency"
+                            ? ev.target.value.toUpperCase()
+                            : ev.target.value,
+                      })
+                    }
+                  />
+                </label>
+              ))}
+            </div>
+
+            <div className="fs-stack" style={{ gap: 10 }}>
+              {e.bands.map((b, i) => {
+                const set = (v: Partial<Band>) =>
+                  save({
+                    bands: e.bands.map((r, j) =>
+                      j === i ? { ...r, ...v } : r,
+                    ),
+                  });
+                return (
+                  <fieldset
+                    className="fs-card-flat studyBand"
+                    key={i}
+                    style={{ margin: 0, borderColor: "var(--line)" }}
+                  >
+                    <legend className="fs-sr-only">
+                      Observation {i + 1}
+                    </legend>
+                    <div
+                      className="fs-between fs-wrap"
+                      style={{ marginBottom: 10 }}
+                    >
+                      <StatusPill tone="neutral">Observation {i + 1}</StatusPill>
+                      <button
+                        className="fs-btn fs-btn-ghost fs-btn-sm removeBand"
+                        aria-label={"Remove observation " + (i + 1)}
+                        type="button"
+                        onClick={() =>
+                          save({ bands: e.bands.filter((_, j) => j !== i) })
+                        }
+                        style={{ color: "var(--rose-ink)" }}
+                      >
+                        <Trash2 size={14} /> Remove row
+                      </button>
+                    </div>
+                    <div className="fs-grid fs-grid-auto" style={{ gap: 10 }}>
+                      <label>
+                        Group
+                        <select
+                          value={b.group}
+                          onChange={(ev) =>
+                            set({ group: Number(ev.target.value) })
+                          }
+                        >
+                          {groups.map((g, j) => (
+                            <option key={j} value={j}>
+                              {g.name || "Group " + (j + 1)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        Age band (optional)
+                        <input
+                          maxLength={30}
+                          placeholder="e.g., 25–34"
+                          value={b.age_band}
+                          onChange={(ev) => set({ age_band: ev.target.value })}
+                        />
+                      </label>
+                      {(["count", "income", "revenue"] as const).map((k) => (
+                        <label key={k}>
+                          {k === "count"
+                            ? "Customers"
+                            : k === "income"
+                              ? "Typical annual income"
+                              : "Revenue per customer"}
+                          <input
+                            type="number"
+                            min={k === "count" ? 1 : 0}
+                            step={k === "count" ? 1 : "any"}
+                            max={k === "count" ? 1e9 : 1e15}
+                            value={
+                              k === "count" && !b.count ? "" : (b[k] ?? "")
+                            }
+                            onChange={(ev) =>
+                              set({
+                                [k]:
+                                  ev.target.value === "" && k !== "count"
+                                    ? null
+                                    : Number(ev.target.value),
+                              })
+                            }
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                );
+              })}
+            </div>
+
+            <div className="fs-between fs-wrap">
+              <button
+                className="secondary fs-btn-sm"
+                type="button"
+                disabled={!groups.length || e.bands.length >= 200}
+                onClick={() =>
+                  save({
+                    bands: [
+                      ...e.bands,
+                      emptyBand(unrepresented < 0 ? 0 : unrepresented),
+                    ],
+                  })
+                }
+              >
+                <Plus size={14} /> Add observation
+              </button>
+              <span className="hint" style={{ margin: 0 }}>
+                Income correlation needs 3+ bands with varying income.
+              </span>
+            </div>
+
+            {!issue && (
+              <div
+                className="fs-callout studyPreview"
+                data-tone="emerald"
+                style={{ flexWrap: "wrap", gap: 6 }}
+              >
+                {observedSummary(e).map((chunk, i) => (
+                  <StatusPill key={i} tone="positive">
+                    {chunk}
+                  </StatusPill>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {issue ? (
+          <div role="status" className="fs-callout" data-tone="amber">
+            <span>{issue}</span>
+          </div>
+        ) : (
+          <div role="status" style={{ display: "none" }} />
+        )}
       </div>
-    </div>
+    </LiftCard>
   );
 }
 type SavedEvidence = Omit<Evidence, "currency" | "bands"> & {
@@ -372,34 +480,73 @@ export function AudienceSummary({
 }) {
   const e = design.evidence;
   return (
-    <>
-      <p>
-        {design.industry}{" "}
-        {design.competitor && " · Rival customers of " + design.competitor}
-      </p>
+    <div className="fs-stack" style={{ gap: 10 }}>
+      {(design.industry || design.competitor) && (
+        <div className="fs-row fs-wrap" style={{ gap: 8 }}>
+          {design.industry && (
+            <span className="hint" style={{ margin: 0 }}>
+              {design.industry}
+            </span>
+          )}
+          {design.competitor && (
+            <StatusPill tone="amber">
+              Rival customers of {design.competitor}
+            </StatusPill>
+          )}
+        </div>
+      )}
       {e && (
-        <details>
-          <summary>
+        <details className="fs-card-flat" style={{ padding: "12px 14px" }}>
+          <summary style={{ cursor: "pointer", fontWeight: 600 }}>
             {e.source} · {e.period}
-            {e.currency && " · " + e.currency}
+            {e.currency ? " · " + e.currency : ""}
           </summary>
-          <p>{observedSummary(e).join(" / ")}</p>
-          {e.bands.map((b, i) => (
-            <p key={i}>
-              {b.group == null
-                ? [b.location || "Overall audience", b.count / 100 + "%"].join(
-                    " · ",
-                  )
-                : design.groups[b.group].name +
-                  " · " +
-                  b.count +
-                  " customers"}{" "}
-              · Age {b.age_band || "unknown"} · Annual income {b.income ?? "—"}{" "}
-              · Revenue per customer {b.revenue ?? "—"}
-            </p>
-          ))}
+          <div className="fs-stack" style={{ gap: 10, marginTop: 10 }}>
+            <div className="fs-row fs-wrap" style={{ gap: 6 }}>
+              {observedSummary(e).map((chunk, i) => (
+                <StatusPill key={i} tone="violet">
+                  {chunk}
+                </StatusPill>
+              ))}
+            </div>
+            <div className="fs-table-wrap">
+              <table className="fs-table">
+                <thead>
+                  <tr>
+                    <th>Cohort</th>
+                    <th>Age band</th>
+                    <th className="num">Share / Count</th>
+                    <th className="num">Annual income</th>
+                    <th className="num">Revenue / customer</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {e.bands.map((b, i) => (
+                    <tr key={i}>
+                      <td>
+                        <strong>
+                          {b.group == null
+                            ? b.location || "Overall audience"
+                            : design.groups[b.group]?.name ||
+                              "Group " + (b.group + 1)}
+                        </strong>
+                      </td>
+                      <td>{b.age_band || "Unknown"}</td>
+                      <td className="num">
+                        {b.group == null
+                          ? b.count / 100 + "%"
+                          : b.count.toLocaleString() + " customers"}
+                      </td>
+                      <td className="num">{b.income ?? "—"}</td>
+                      <td className="num">{b.revenue ?? "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </details>
       )}
-    </>
+    </div>
   );
 }

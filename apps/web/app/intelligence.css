@@ -1,194 +1,446 @@
+/* ==========================================================================
+   Foresight — Intelligence, Observatory, Research & Print Styles
+   ========================================================================== */
+
 .researchBox,
 .observatory {
   border: 1px solid var(--line);
-  border-radius: 9px;
-  padding: clamp(14px, 2vw, 24px);
-  margin: 16px 0;
-  background: white;
+  border-radius: var(--radius-lg);
+  padding: clamp(16px, 2vw, 24px);
+  margin: 18px 0;
+  background: var(--surface);
   overflow-wrap: anywhere;
+  box-shadow: var(--shadow-sm);
 }
+
 .researchBox > summary {
-  color: var(--accent);
-  font-weight: 625;
+  color: var(--accent-ink);
+  font-weight: 640;
+  font-size: 14.5px;
 }
+
 .researchBox label,
 .researchBox p,
 .researchBox details,
 .researchBox h3 {
   margin: 10px 0;
 }
+
 .sourceChecks {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 14px;
+  gap: 8px 14px;
 }
+
 .sourceChecks label {
   display: flex;
   align-items: center;
   gap: 7px;
   margin: 4px 0;
   font-size: 13px;
+  color: var(--ink-2);
 }
+
 .sourceChecks input {
   width: 16px;
   height: 16px;
   margin: 0;
   accent-color: var(--accent);
 }
+
 .researchBox a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
+
 .observatory {
   font-variant-numeric: tabular-nums;
-  box-shadow: 0 2px 6px #15274306;
 }
+
 .observatory h2 {
   margin-right: auto;
 }
+
 .observatory .reportHead {
   display: grid;
-  grid-template-columns: minmax(135px, 1.3fr) repeat(4, minmax(0, 1fr));
-  align-items: end;
+  grid-template-columns: minmax(150px, 1.35fr) repeat(4, minmax(0, 1fr));
+  align-items: stretch;
   gap: 12px;
-  margin: 20px 0;
+  margin: 18px 0;
 }
+
+.observatory .reportHead > div,
+.observatory .reportHead > label {
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
 .reportHead b {
   display: block;
-  font-size: clamp(16px, 1.6vw, 23px);
-  font-weight: 580;
-  letter-spacing: -0.035em;
+  font-size: clamp(16px, 1.5vw, 22px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--ink);
 }
+
 .reportHead small,
 .people aside small {
   color: var(--muted);
   font-size: 12px;
-  font-weight: 485;
+  font-weight: 500;
 }
+
 .observatory nav {
   display: flex;
-  gap: 20px;
+  gap: 6px;
   border-bottom: 1px solid var(--line);
-  margin-bottom: 20px;
+  margin-bottom: 18px;
   overflow-x: auto;
+  scrollbar-width: thin;
 }
+
 .observatory nav button {
-  padding: 10px 0;
-  border-bottom: 2px solid transparent;
+  padding: 10px 12px;
+  border-bottom: 2.5px solid transparent;
   color: var(--muted);
   font-size: 13px;
+  font-weight: 580;
+  white-space: nowrap;
 }
+
+.observatory nav button:hover {
+  color: var(--ink);
+}
+
 .observatory nav button[aria-pressed="true"] {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 650;
 }
+
 .observatory p,
 .observatory .resultTable {
   margin: 12px 0;
 }
+
 .personGrid {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   gap: 18px;
   align-items: start;
 }
+
 .personGrid aside {
-  background: #f4f7fc;
-  border-left: 3px solid #3059dc;
-  padding: 16px;
-  border-radius: 4px;
+  background: linear-gradient(155deg, #eff6ff 0%, #f5f3ff 100%);
+  border: 1px solid var(--accent-line);
+  border-left: 3px solid var(--accent);
+  padding: 16px 18px;
+  border-radius: var(--radius-md);
 }
+
 .personLane {
   display: grid;
-  grid-template-columns: 108px 1fr;
+  grid-template-columns: 112px minmax(0, 1fr);
   align-items: center;
-  padding: 9px 0;
+  padding: 10px 0;
   border-bottom: 1px solid var(--line);
 }
+
 .personLane span {
   text-transform: capitalize;
-  font-size: 12px;
+  font-size: 12.5px;
+  font-weight: 560;
+  color: var(--ink-2);
 }
+
 .personLane > div {
   display: flex;
   flex-wrap: wrap;
+  gap: 2px;
 }
+
 .personLane button {
   width: 26px;
   height: 26px;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
 }
-.personLane button:before {
+
+.personLane button::before {
   content: "";
   width: 13px;
   height: 13px;
   border-radius: 50%;
-  background: var(--dot, #a7b2c4);
+  background: var(--dot, var(--slate-bar));
+  transition: transform 0.14s var(--ease-out);
 }
+
+.personLane button:hover::before {
+  transform: scale(1.18);
+}
+
 .personLane button[data-choice="accept"],
 .personLane button[data-choice="buy"] {
-  --dot: #087c65;
+  --dot: #10b981;
 }
 .personLane button[data-choice="defer"] {
-  --dot: #e8a13d;
+  --dot: #f59e0b;
 }
 .personLane button[data-choice="decline"] {
-  --dot: #c84956;
+  --dot: #f43f5e;
 }
 .personLane button[data-choice="competitor"] {
-  --dot: #8560cc;
+  --dot: #7c3aed;
 }
 .personLane button[data-choice="uncertain"] {
-  --dot: #638197;
+  --dot: #0ea5e9;
 }
-.personLane button[data-moved="true"]:before {
-  outline: 1px solid var(--ink);
+
+.personLane button[data-moved="true"]::before {
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
+
 .personLane button[aria-pressed="true"],
 .personLane button:hover {
-  background: #dfe8ff;
+  background: var(--accent-wash);
 }
+
 .strategyLine {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) 78px;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   padding: 12px 0;
   border-bottom: 1px solid var(--line);
 }
+
 .strategyLine small {
   display: block;
+  color: var(--muted);
 }
+
 .strategyLine meter {
   margin: 0;
+  accent-color: var(--accent);
 }
+
 .strategyLine b {
   text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
 }
+
+/* Provider Settings Popover */
+.provider summary {
+  color: var(--accent-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 6px 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--accent-line);
+  background: var(--accent-wash);
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.provider summary::-webkit-details-marker {
+  display: none;
+}
+.provider summary:hover {
+  background: #dbeafe;
+}
+
+.provider .card {
+  position: absolute;
+  right: 0;
+  top: 56px;
+  z-index: 40;
+  width: min(372px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  padding: 20px;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  overflow-wrap: break-word;
+  word-break: normal;
+  max-height: min(76vh, 620px);
+  overflow-y: auto;
+}
+
+.provider p {
+  font-size: 13px;
+  margin: 10px 0;
+  color: var(--ink-2);
+}
+
+.provider button {
+  margin: 10px 8px 0 0;
+}
+
+/* Audience & Study Setup Bands */
+.decisionSetup .audienceSetup {
+  border: 0;
+  border-block: 1px solid var(--line);
+  border-radius: 0;
+  padding: 16px 0;
+}
+
+.audienceSetup h3 {
+  margin: 0 0 12px;
+}
+
+.researchBox .studyToggle {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  cursor: pointer;
+  margin: 16px 0 10px;
+}
+
+.studyToggle input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.studyBand {
+  min-width: 0;
+  margin: 16px 0;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+}
+
+.studyBand legend {
+  font-size: 12.5px;
+  font-weight: 660;
+  color: var(--accent-ink);
+  padding: 0 6px;
+}
+
+.studyBand .marketFields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  margin: 0;
+}
+
+.audienceSetup .marketFields,
+.decisionSetup .marketFields {
+  align-items: end;
+}
+
+.audienceSetup .marketFields label,
+.decisionSetup .marketFields label {
+  margin: 0;
+  min-width: 0;
+}
+
+.studyBand .removeBand {
+  display: block;
+  margin: 8px 0 0 auto;
+  font-size: 12.5px;
+  color: var(--muted);
+  padding: 6px 0;
+}
+
+.studyBand .removeBand:hover {
+  color: var(--rose-ink);
+  text-decoration: underline;
+}
+
+.studyPreview,
+.studyReview {
+  font-variant-numeric: tabular-nums;
+  padding: 14px 16px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.studyReview .hint {
+  flex: 1 1 220px;
+}
+
+.audienceSetup [role="status"]:not(:empty) {
+  margin-top: 12px;
+  font-size: 13.5px;
+}
+
+/* Print Targets */
 .printedMarket,
 .printedBrief {
   display: none;
 }
+
 @media (max-width: 850px) {
   .observatory .reportHead {
     grid-template-columns: 1fr 1fr;
   }
   .reportHead label {
-    grid-column: 1/-1;
+    grid-column: 1 / -1;
   }
   .personGrid {
     grid-template-columns: 1fr;
   }
   .observatory nav {
-    gap: 14px;
+    gap: 4px;
   }
 }
+
+@media (max-width: 600px) {
+  .studyReview button {
+    width: 100%;
+    justify-content: center;
+  }
+  .studyBand {
+    padding: 12px;
+  }
+  .strategyLine {
+    grid-template-columns: 1fr 70px;
+  }
+  .strategyLine meter {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 520px) {
+  .provider .card {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    top: 64px;
+    width: auto;
+    max-width: none;
+  }
+  .headActions {
+    gap: 8px;
+  }
+  .headActions > button:first-of-type:not(.workspace) {
+    font-size: 0;
+    gap: 0;
+  }
+  .brand {
+    font-size: 16px;
+  }
+}
+
 @media print {
   body.printMarket,
   body.printBrief {
-    background: white;
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #0f172a !important;
   }
   body.printMarket
     *:not(:has(.printedMarket), .printedMarket, .printedMarket *),
@@ -207,144 +459,13 @@
   body.printBrief .printedBrief {
     display: block;
     white-space: pre-wrap;
-    font:
-      11pt/1.6 "Inter Variable",
-      Arial,
-      sans-serif;
+    font: 11pt/1.6 var(--body);
+    color: #0f172a;
     overflow-wrap: anywhere;
   }
   .printedMarket article {
     break-inside: avoid;
     padding: 14px 0;
-    border-top: 1px solid #aaa;
-  }
-}
-
-.provider summary {
-  color: var(--accent);
-  font-size: 13px;
-  font-weight: 560;
-}
-.provider .card {
-  position: absolute;
-  right: 0;
-  top: 56px;
-  z-index: 8;
-  width: min(350px, calc(100vw - 24px));
-  max-width: calc(100vw - 24px);
-  padding: 20px;
-  box-shadow: 0 10px 36px #15274320;
-  overflow-wrap: break-word;
-  word-break: normal;
-}
-.provider p {
-  font-size: 13px;
-  margin: 12px 0;
-}
-.provider button {
-  margin: 10px 8px 0 0;
-}
-@media (max-width: 520px) {
-  .provider .card {
-    position: fixed;
-    left: 12px;
-    right: 12px;
-    top: 64px;
-    width: auto;
-    max-width: none;
-  }
-  .headActions {
-    gap: 10px;
-  }
-  .headActions > button:first-of-type:not(.workspace) {
-    font-size: 0;
-    gap: 0;
-  }
-  .brand {
-    font-size: 17px;
-  }
-}
-
-.decisionSetup .audienceSetup {
-  border: 0;
-  border-block: 1px solid var(--line);
-  border-radius: 0;
-  padding: 16px 0;
-}
-.audienceSetup h3 {
-  margin: 0 0 12px;
-}
-.researchBox .studyToggle {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  cursor: pointer;
-  margin: 18px 0 10px;
-}
-.studyToggle input[type="checkbox"] {
-  width: 17px;
-  height: 17px;
-  flex: none;
-  margin: 0;
-  accent-color: var(--accent);
-}
-.studyBand {
-  min-width: 0;
-  margin: 18px 0;
-  padding: 12px 16px;
-  border-radius: 8px;
-  background: #f7f9fc;
-  border: 1px solid var(--line);
-}
-.studyBand legend {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--accent);
-  padding: 0 6px;
-}
-.studyBand .marketFields {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
-  margin: 0;
-}
-.audienceSetup .marketFields,
-.decisionSetup .marketFields {
-  align-items: end;
-}
-.audienceSetup .marketFields label,
-.decisionSetup .marketFields label {
-  margin: 0;
-  min-width: 0;
-}
-.studyBand .removeBand {
-  display: block;
-  margin: 8px 0 0 auto;
-  font-size: 13px;
-  color: var(--muted);
-  padding: 8px 0;
-}
-.studyBand .removeBand:hover {
-  text-decoration: underline;
-}
-.studyPreview,
-.studyReview {
-  font-variant-numeric: tabular-nums;
-  padding: 14px 16px;
-  background: #f4f7fa;
-  border-radius: 8px;
-}
-.studyReview .hint {
-  flex: 1 1 220px;
-}
-.audienceSetup [role="status"]:not(:empty) {
-  margin-top: 12px;
-  font-size: 14px;
-}
-@media (max-width: 600px) {
-  .studyReview button {
-    width: 100%;
-    justify-content: center;
-  }
-  .studyBand {
-    padding: 10px;
+    border-top: 1px solid #94a3b8;
   }
 }

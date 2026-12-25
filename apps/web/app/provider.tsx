@@ -1,4 +1,14 @@
+"use client";
 import { useEffect, useState } from "react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  Cpu,
+  RefreshCw,
+  SlidersHorizontal,
+} from "lucide-react";
+import { StatusPill } from "./motion-ui";
+
 const guidance = {
   Bedrock:
     "AWS credentials for Amazon Nova and Titan. OpenRouter stays available as the backup provider.",
@@ -11,6 +21,7 @@ const guidance = {
   PostHog:
     "Numeric project ID and personal API key with query access. Select the us or eu region.",
 };
+
 type Config = {
   missing?: Partial<Record<keyof typeof guidance, string[]>>;
   provider: string;
@@ -20,10 +31,12 @@ type Config = {
   configured: boolean;
   parallel: number;
 };
+
 export default function Provider() {
   const [config, set] = useState<Config>(),
     [error, fail] = useState(false);
   const [revision, refresh] = useState(0);
+
   useEffect(() => {
     const controller = new AbortController();
     fetch("/api/inference", { cache: "no-store", signal: controller.signal })
@@ -39,40 +52,85 @@ export default function Provider() {
       });
     return () => controller.abort();
   }, [revision]);
+
   return (
     <details className="provider">
-      <summary>AI settings</summary>
-      <div
-        className="card"
-        style={{ maxHeight: "calc(100dvh - 90px)", overflowY: "auto" }}
-      >
+      <summary>
+        <SlidersHorizontal aria-hidden />
+        <span>AI settings</span>
+      </summary>
+      <div className="card fs-stack">
         {error ? (
-          "API unavailable"
+          <div className="fs-callout" data-tone="rose" role="status">
+            <AlertCircle size={16} aria-hidden />
+            <span>API unavailable. Check the inference server connection.</span>
+          </div>
         ) : !config ? (
-          "Reading settings…"
+          <div className="fs-row">
+            <Cpu size={16} aria-hidden />
+            <span className="hint">Reading settings…</span>
+          </div>
         ) : (
           <>
-            <h3>
-              {config.provider} ·{" "}
-              {config.configured ? "Configured" : "Setup needed"}
-            </h3>
-            <p>
-              Simulation · {config.market || "Unset"}
-              <br />
-              Analysis · {config.analysis || "Unset"}
-              <br />
-              Embeddings · {config.embedding || "wording"}
-              <br />
-              Concurrent calls · {config.parallel}
+            <div className="fs-between fs-wrap">
+              <div className="fs-row">
+                <Cpu size={16} aria-hidden />
+                <h3>{config.provider}</h3>
+              </div>
+              <StatusPill
+                tone={config.configured ? "positive" : "amber"}
+                dot
+                icon={
+                  config.configured ? (
+                    <CheckCircle2 aria-hidden />
+                  ) : (
+                    <AlertCircle aria-hidden />
+                  )
+                }
+              >
+                {config.configured ? "Configured" : "Setup needed"}
+              </StatusPill>
+            </div>
+            <div className="fs-card-flat fs-stack">
+              <div className="fs-between">
+                <span className="meta">Simulation</span>
+                <strong className="fs-truncate">
+                  {config.market || "Unset"}
+                </strong>
+              </div>
+              <div className="fs-between">
+                <span className="meta">Analysis</span>
+                <strong className="fs-truncate">
+                  {config.analysis || "Unset"}
+                </strong>
+              </div>
+              <div className="fs-between">
+                <span className="meta">Embeddings</span>
+                <strong className="fs-truncate">
+                  {config.embedding || "wording"}
+                </strong>
+              </div>
+              <div className="fs-between">
+                <span className="meta">Concurrent calls</span>
+                <strong className="fs-tabular">{config.parallel}</strong>
+              </div>
+            </div>
+            <p className="hint">
+              Only send information you can share with your AI provider.
             </p>
-            <p>Only send information you can share with your AI provider.</p>
             {!config.configured && (
-              <p>Check the provider configuration on the API server.</p>
+              <div className="fs-callout" data-tone="amber">
+                <AlertCircle size={16} aria-hidden />
+                <span>Check the provider configuration on the API server.</span>
+              </div>
             )}
             {config.missing && (
-              <section aria-label="Integration settings">
-                <h3>Server integrations</h3>
-                <p>
+              <section aria-label="Integration settings" className="fs-stack">
+                <div className="fs-between">
+                  <h3>Server integrations</h3>
+                  <StatusPill tone="sky">Config only</StatusPill>
+                </div>
+                <p className="hint">
                   Configuration only. Credentials and connectivity have not been
                   verified.
                 </p>
@@ -81,14 +139,19 @@ export default function Provider() {
                     const fields = config.missing?.[name];
                     return (
                       fields && (
-                        <details key={name} style={{ paddingBlock: 5 }}>
-                          <summary>
-                            {name} ·{" "}
-                            {fields.length ? "Setup needed" : "Configured"}
+                        <details key={name} className="fs-card-flat">
+                          <summary className="fs-between">
+                            <span>{name}</span>
+                            <StatusPill
+                              tone={fields.length ? "amber" : "positive"}
+                              dot
+                            >
+                              {fields.length ? "Setup needed" : "Configured"}
+                            </StatusPill>
                           </summary>
                           <p>{guidance[name]}</p>
                           {fields.length > 0 && (
-                            <p>
+                            <p className="hint">
                               Set or correct {fields.join(", ")} on the API
                               server, then restart it.
                             </p>
@@ -98,7 +161,7 @@ export default function Provider() {
                     );
                   },
                 )}
-                <p>
+                <p className="hint">
                   GA4 and PostHog are optional. You can also import aggregate
                   counts by CSV.
                 </p>
@@ -107,17 +170,20 @@ export default function Provider() {
           </>
         )}
         {(config || error) && (
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => {
-              set(undefined);
-              fail(false);
-              refresh((n) => n + 1);
-            }}
-          >
-            Refresh settings
-          </button>
+          <div className="fs-row">
+            <button
+              type="button"
+              className="secondary fs-btn-sm"
+              onClick={() => {
+                set(undefined);
+                fail(false);
+                refresh((n) => n + 1);
+              }}
+            >
+              <RefreshCw aria-hidden />
+              Refresh settings
+            </button>
+          </div>
         )}
       </div>
     </details>

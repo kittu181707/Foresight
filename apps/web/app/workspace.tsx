@@ -11,7 +11,7 @@ import {
   Renderer,
 } from "@openuidev/react-lang";
 import { z } from "zod/v4";
-import { Pin, Sparkles } from "lucide-react";
+import { Pin, Sparkles, Table2, LayoutGrid } from "lucide-react";
 import {
   catalog,
   names,
@@ -45,7 +45,7 @@ function Card({ name }: { name: Panel }) {
           aria-label={"Pin " + catalog[name][0]}
           aria-pressed={pin === name}
         >
-          <Pin />
+          <Pin aria-hidden />
         </button>
       </div>
       {rows.map((row, i) => {
@@ -72,7 +72,7 @@ function Card({ name }: { name: Panel }) {
             <small>{row.name}</small>
             {name === "CapacityCheck" && (
               <>
-                <b>
+                <b className="fs-tabular">
                   {m.required === null
                     ? "Unavailable"
                     : m.required.toLocaleString() + " sales"}
@@ -86,7 +86,7 @@ function Card({ name }: { name: Panel }) {
                   />
                 )}
                 <span
-                  className={m.status === "Exceeds capacity" ? "caution" : ""}
+                  className={m.status === "Exceeds capacity" ? "caution" : "good"}
                 >
                   {missing}
                   {offer.capacity !== null
@@ -94,14 +94,16 @@ function Card({ name }: { name: Panel }) {
                     : ""}
                 </span>
                 {Number(m.shortfall) > 0 && (
-                  <span>Shortfall {money(m.shortfall)}</span>
+                  <span className="fs-tabular">Shortfall {money(m.shortfall)}</span>
                 )}
               </>
             )}
             {name === "PriceFloor" && (
               <>
-                <b>{m.floor === null ? "Unavailable" : money(m.floor)}</b>
-                <span>
+                <b className="fs-tabular">
+                  {m.floor === null ? "Unavailable" : money(m.floor)}
+                </b>
+                <span className="fs-tabular">
                   {m.floor === null
                     ? missing
                     : "At " +
@@ -113,11 +115,11 @@ function Card({ name }: { name: Panel }) {
             )}
             {name === "CostBreakdown" && (
               <>
-                <b>{money(row.contribution.unit)} per unit</b>
-                <span>
+                <b className="fs-tabular">{money(row.contribution.unit)} per unit</b>
+                <span className="fs-tabular">
                   Price {money(offer.price)} · Cost {money(offer.cost)}
                 </span>
-                <span>
+                <span className="fs-tabular">
                   Contribution at {inputs.units.toLocaleString()} sales ·{" "}
                   {row.contribution.at_volume === null
                     ? row.contribution.status
@@ -132,7 +134,7 @@ function Card({ name }: { name: Panel }) {
                 {(["price", "cost", "capacity"] as const)
                   .filter((k) => !i || row.changes.includes(k))
                   .map((k) => (
-                    <span key={k}>
+                    <span key={k} className="fs-tabular">
                       {k} · {i > 0 && (inputs.baseline[k] ?? "Unknown") + " → "}
                       {offer[k] ?? "Unknown"}
                     </span>
@@ -328,19 +330,19 @@ export default function Workspace({
   return (
     <>
       <section className="composer">
-        <div className="between">
+        <div className="between fs-wrap">
           <strong>
-            <Sparkles /> Ask about this comparison
+            <Sparkles aria-hidden /> Ask about this comparison
           </strong>
-          <small>
+          <span className="fs-pill" data-tone="violet">
             OpenUI Lang · {version ? "Version " + version : "Working copy"}
-          </small>
+          </span>
         </div>
         <div className="askLine">
           <input
             aria-label="Comparison question"
             maxLength={500}
-            placeholder="What do you want to check?"
+            placeholder="What do you want to check? e.g. break-even capacity or price floor"
             value={question}
             readOnly={busy}
             onChange={(e) => ask(e.target.value)}
@@ -360,7 +362,7 @@ export default function Workspace({
             {busy ? "Composing…" : "Build view"}
           </button>
         </div>
-        <div className="between">
+        <div className="between fs-wrap">
           <select
             disabled={busy}
             aria-label="Choose panel manually"
@@ -383,10 +385,19 @@ export default function Workspace({
           {items.length > 0 && (
             <button
               type="button"
+              className="secondary fs-btn-sm"
               disabled={busy}
               onClick={() => setTable(!table)}
             >
-              {table ? "Show panels" : "Show full table"}
+              {table ? (
+                <>
+                  <LayoutGrid aria-hidden /> Show panels
+                </>
+              ) : (
+                <>
+                  <Table2 aria-hidden /> Show full table
+                </>
+              )}
             </button>
           )}
         </div>
@@ -400,11 +411,13 @@ export default function Workspace({
         children
       ) : (
         <>
-          <p className="hint">
-            Planning assumptions ·{" "}
-            {mode === "revenue" ? "Revenue" : "Contribution"} ·{" "}
-            {inputs.currency} · {inputs.units.toLocaleString()} baseline sales
-          </p>
+          <div className="fs-row fs-wrap">
+            <span className="hint fs-tabular">
+              Planning assumptions ·{" "}
+              {mode === "revenue" ? "Revenue" : "Contribution"} ·{" "}
+              {inputs.currency} · {inputs.units.toLocaleString()} baseline sales
+            </span>
+          </div>
           <Panels
             items={items}
             data={{

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { BarChart3, MessageSquare, Users } from "lucide-react";
+import { AlertTriangle, MessageSquare } from "lucide-react";
 import type {
   BaselineContext,
   DiagnosticReport,
@@ -8,32 +8,38 @@ import type {
 } from "./types";
 import { cleanThemeLabel, voiceText } from "./format";
 import { ChurnRing, NpsGauge } from "./charts";
+import {
+  LiftCard,
+  MiniMeter,
+  NumberTicker,
+  ShimmerBar,
+  StaggerGrid,
+  StaggerItem,
+  StatusPill,
+  type Tone,
+} from "../motion-ui";
 
 const STATUS_LABELS: Record<string, string> = {
-  critical_risk: "Critical Risk",
-  at_risk: "At Risk",
+  critical_risk: "Critical risk",
+  at_risk: "At risk",
   neutral: "Neutral",
   positive: "Positive",
-  strong_positive: "Strong Positive",
+  strong_positive: "Strong positive",
 };
-
-const STATUS_ORDER = ["critical_risk", "at_risk", "neutral", "positive", "strong_positive"];
-
-const STATUS_CLASS: Record<string, string> = {
-  critical_risk: "fStatusCritical",
-  at_risk: "fStatusAtRisk",
-  neutral: "fStatusNeutral",
-  positive: "fStatusPositive",
-  strong_positive: "fStatusStrong",
+const STATUS_ORDER = [
+  "critical_risk",
+  "at_risk",
+  "neutral",
+  "positive",
+  "strong_positive",
+];
+const STATUS_TONE: Record<string, Tone> = {
+  critical_risk: "rose",
+  at_risk: "amber",
+  neutral: "neutral",
+  positive: "cobalt",
+  strong_positive: "positive",
 };
-
-function sentimentColor(val: number): string {
-  return val > 0.2 ? "fTextEmerald" : val < -0.2 ? "fTextRose" : "fTextAmber";
-}
-
-function churnColor(val: number): string {
-  return val > 0.3 ? "fTextRose" : val > 0.15 ? "fTextAmber" : "fTextEmerald";
-}
 
 function correlationLabel(val: number): string {
   const abs = Math.abs(val);
@@ -56,305 +62,520 @@ export default function Tab5DeepAnalysis({
   children?: ReactNode;
 }) {
   if (!metrics || !diagnosticReport) {
-    return <div className="fTabEmpty">Loading deep analysis...</div>;
+    return (
+      <LiftCard padding="md">
+        <div className="fs-stack" style={{ gap: 12 }}>
+          <p className="fd-note">Loading deep analysis…</p>
+          <ShimmerBar height={26} />
+          <ShimmerBar height={160} />
+        </div>
+      </LiftCard>
+    );
   }
 
   const gm = metrics.global_metrics;
   const sm = metrics.segment_metrics || {};
-  const sortedClassifications = [...diagnosticReport.segment_classifications].sort(
+  const sortedClassifications = [
+    ...diagnosticReport.segment_classifications,
+  ].sort(
     (a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status),
   );
+  const highestRisk = sortedClassifications.find(
+    (s) => s.status === "critical_risk" || s.status === "at_risk",
+  );
+  const bannerTone: Tone =
+    gm.churn_risk_rate > 0.3 || gm.net_promoter_score < 0
+      ? "rose"
+      : gm.is_highly_polarized_bimodal || gm.churn_risk_rate > 0.15
+        ? "amber"
+        : "positive";
 
   return (
-    <div className="fTab fTabWide fFadeIn">
-      {/* Zone 1: Situation Assessment */}
-      <div className="fCard fDiagCard">
-        <div className="fDiagBar" aria-hidden="true" />
-        <div className="fDiagBody">
-          <h2 className="fDiagTitle">Executive Diagnostic</h2>
-          <p className="fDiagText">{diagnosticReport.situation_assessment}</p>
-
-          <div className="fFindings">
-            <p className="fBlockLabel">Key Findings</p>
-            <div className="fFindingsList">
-              {diagnosticReport.headline_findings.map((finding, idx) => (
-                <div key={idx} className="fFindingRow">
-                  <span className="fFindingIndex">{idx + 1}.</span>
-                  <span className="fFindingChip">{finding}</span>
-                </div>
-              ))}
-            </div>
+    <div className="fs-stack fFadeIn">
+      <div
+        className="fs-banner-verdict"
+        data-tone={bannerTone}
+        style={{ flexDirection: "column", gap: 16 }}
+      >
+        <div
+          className="fs-row"
+          style={{ alignItems: "flex-start", gap: 14, width: "100%" }}
+        >
+          <div
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: "var(--radius-md)",
+              display: "grid",
+              placeItems: "center",
+              background: "rgba(255,255,255,0.8)",
+              border: "1px solid var(--line)",
+              color:
+                bannerTone === "positive"
+                  ? "var(--emerald-ink)"
+                  : bannerTone === "rose"
+                    ? "var(--rose-ink)"
+                    : "var(--amber-ink)",
+              flexShrink: 0,
+            }}
+          >
+            <AlertTriangle size={20} aria-hidden="true" />
           </div>
-        </div>
-      </div>
-
-      {/* Zone 2: Quantitative Indicators */}
-      <div>
-        <h2 className="fHeadingIcon">
-          <BarChart3 size={20} className="fIconBlue" aria-hidden="true" />
-          Quantitative Indicators
-        </h2>
-
-        <div className="fIndicatorsGrid">
-          <div className="fCard fPlainCard fIndicatorCard fSpan2">
-            <div className="fNpsHead">
-              <div>
-                <h3 className="fEyebrow fEyebrowMuted">Net Promoter Score</h3>
-                <span
-                  className={`fBigNumber ${
-                    gm.net_promoter_score > 30
-                      ? "fTextEmerald"
-                      : gm.net_promoter_score > 0
-                        ? "fTextAmber"
-                        : "fTextRose"
-                  }`}
-                >
-                  {gm.net_promoter_score > 0 ? "+" : ""}
-                  {gm.net_promoter_score}
-                </span>
-              </div>
-              {baseline?.current_estimated_nps && baseline.current_estimated_nps !== "UNKNOWN" && (
-                <div className="fBaselineSide">
-                  <p className="fTinyLabel">Baseline</p>
-                  <p className="fBaselineVal">+{baseline.current_estimated_nps}</p>
-                </div>
-              )}
+          <div className="fs-grow">
+            <div className="fs-row fs-wrap" style={{ gap: 8, marginBottom: 6 }}>
+              <span className="fs-kicker" style={{ color: "var(--muted)" }}>
+                Executive diagnostic
+              </span>
+              <StatusPill tone={bannerTone}>
+                {gm.is_highly_polarized_bimodal ? "Polarized" : "Evaluated"}
+              </StatusPill>
+              <StatusPill tone="neutral">
+                {sortedClassifications.length} segments
+              </StatusPill>
             </div>
-
-            <NpsGauge nps={gm.net_promoter_score} />
-
-            <p className="fIndicatorCopy">
-              Measures overall customer advocacy. Scores above 30 indicate strong loyalty. Negative
-              scores signal widespread dissatisfaction.
+            <p
+              style={{
+                fontSize: 14.5,
+                lineHeight: 1.55,
+                color: "var(--ink)",
+                fontWeight: 560,
+              }}
+            >
+              {diagnosticReport.situation_assessment}
             </p>
-          </div>
-
-          <div className="fCard fPlainCard fIndicatorCard">
-            <h3 className="fEyebrow fEyebrowMuted fMb3">Churn Risk Rate</h3>
-            <div className="fChurnRow">
-              <ChurnRing value={gm.churn_risk_rate} />
-              <div>
-                <p className="fChurnHeadline">
-                  {(gm.churn_risk_rate * 100).toFixed(0)}% of existing users at risk
-                </p>
-                {baseline?.current_estimated_churn &&
-                  baseline.current_estimated_churn !== "UNKNOWN" && (
-                    <p className="fChurnBaseline">Baseline: {baseline.current_estimated_churn}</p>
-                  )}
-              </div>
-            </div>
-          </div>
-
-          <div className="fCard fPlainCard fIndicatorCard">
-            <h3 className="fEyebrow fEyebrowMuted fMb3">Market Polarization</h3>
-            <div className="fPolarHead">
-              <span
-                className={`fBigNumber ${
-                  gm.is_highly_polarized_bimodal ? "fTextRose" : "fTextEmerald"
-                }`}
-              >
-                {gm.polarization_index_std_dev}
-              </span>
-              <span
-                className={`fPillBadge ${
-                  gm.is_highly_polarized_bimodal ? "fPillRose" : "fPillEmerald"
-                }`}
-              >
-                {gm.is_highly_polarized_bimodal ? "Bimodal Split" : "Consensus"}
-              </span>
-            </div>
-            {gm.is_highly_polarized_bimodal && (
-              <div className="fPolarBar" aria-hidden="true">
-                <div
-                  className="fPolarPos"
-                  style={{ width: `${(gm.sentiment_distribution?.positive || 0) * 100}%` }}
-                />
-                <div className="fPolarMid" />
-                <div
-                  className="fPolarNeg"
-                  style={{ width: `${(gm.sentiment_distribution?.negative || 0) * 100}%` }}
-                />
+            {diagnosticReport.headline_findings.length > 0 && (
+              <div className="fs-row fs-wrap" style={{ gap: 6, marginTop: 10 }}>
+                {diagnosticReport.headline_findings.map((finding, idx) => (
+                  <StatusPill key={idx} tone="neutral">
+                    {idx + 1}. {finding}
+                  </StatusPill>
+                ))}
               </div>
             )}
-            <p className="fIndicatorCopy">
-              {gm.is_highly_polarized_bimodal
-                ? "Your market is deeply divided — strong lovers and strong haters with little middle ground."
-                : "Market response is relatively unified with moderate agreement across segments."}
-            </p>
           </div>
+        </div>
 
-          <div className="fCard fPlainCard fIndicatorCard">
-            <h3 className="fEyebrow fEyebrowMuted fMb3">Loyalty Paradox</h3>
+        <div
+          className="fs-kpi-strip"
+          style={{
+            width: "100%",
+            boxShadow: "none",
+            background: "rgba(255,255,255,0.85)",
+          }}
+        >
+          <div>
             <span
-              className={`fBigNumber ${
-                gm.loyalty_paradox_rate > 0.15
-                  ? "fTextRose"
-                  : gm.loyalty_paradox_rate > 0.05
-                    ? "fTextAmber"
-                    : "fTextEmerald"
-              }`}
+              className="fs-kpi-label"
+              style={{
+                textTransform: "uppercase",
+                fontSize: 11,
+                letterSpacing: "0.05em",
+              }}
             >
-              {(gm.loyalty_paradox_rate * 100).toFixed(0)}%
+              Net Promoter Score
             </span>
-            <p className="fIndicatorCopy">
-              of your most loyal customers reacted negatively to this change.
-            </p>
-          </div>
-
-          <div className="fCard fPlainCard fIndicatorCard">
-            <h3 className="fEyebrow fEyebrowMuted fMb3">Income vs. Sentiment</h3>
-            <div className="fPolarHead">
-              <span className={`fBigNumber ${sentimentColor(gm.income_sentiment_correlation)}`}>
-                {gm.income_sentiment_correlation > 0 ? "+" : ""}
-                {gm.income_sentiment_correlation}
-              </span>
-              <span className="fMiniBadge">
-                {correlationLabel(gm.income_sentiment_correlation)}{" "}
-                {gm.income_sentiment_correlation > 0 ? "positive" : "negative"}
-              </span>
+            <div className="fs-kpi-value" style={{ fontSize: 21 }}>
+              <NumberTicker value={gm.net_promoter_score} decimals={0} sign />
             </div>
-            <p className="fIndicatorCopy">
-              {gm.income_sentiment_correlation > 0.3
-                ? "Higher-income users respond more favorably. This change disproportionately alienates budget-conscious segments."
-                : gm.income_sentiment_correlation < -0.3
-                  ? "Lower-income users respond more favorably. Premium segments may see this as a downgrade."
-                  : "Income has minimal influence on sentiment. Reactions are driven by factors other than affordability."}
-            </p>
-          </div>
-
-          <div className="fCard fPlainCard fIndicatorCard">
-            <h3 className="fEyebrow fEyebrowMuted fMb3">Revenue-Weighted Sentiment</h3>
-            <span className={`fBigNumber ${sentimentColor(gm.revenue_weighted_sentiment)}`}>
-              {gm.revenue_weighted_sentiment > 0 ? "+" : ""}
-              {gm.revenue_weighted_sentiment}
+            <span className="fd-note fs-tabular">
+              {baseline?.current_estimated_nps &&
+              baseline.current_estimated_nps !== "UNKNOWN"
+                ? `from ${baseline.current_estimated_nps} baseline`
+                : "simulated advocacy"}
             </span>
-            <p className="fIndicatorCopy">
-              {gm.revenue_weighted_sentiment > 0
-                ? "Sentiment is positive when weighted by spending power — your highest-value customers are on board."
-                : gm.revenue_weighted_sentiment < -0.1
-                  ? "Even high-value customers are turning against this change — significant revenue risk."
-                  : "Revenue-weighted sentiment is flat — high-value and low-value customers are reacting similarly."}
-            </p>
+          </div>
+          <div>
+            <span
+              className="fs-kpi-label"
+              style={{
+                textTransform: "uppercase",
+                fontSize: 11,
+                letterSpacing: "0.05em",
+              }}
+            >
+              Churn risk rate
+            </span>
+            <div className="fs-kpi-value" style={{ fontSize: 21 }}>
+              <NumberTicker
+                value={gm.churn_risk_rate * 100}
+                decimals={0}
+                suffix="%"
+              />
+            </div>
+            <span className="fd-note">existing customers at risk</span>
+          </div>
+          <div>
+            <span
+              className="fs-kpi-label"
+              style={{
+                textTransform: "uppercase",
+                fontSize: 11,
+                letterSpacing: "0.05em",
+              }}
+            >
+              Market polarization
+            </span>
+            <div className="fs-kpi-value" style={{ fontSize: 21 }}>
+              <NumberTicker
+                value={gm.polarization_index_std_dev}
+                decimals={2}
+              />
+            </div>
+            <span className="fd-note">
+              {gm.is_highly_polarized_bimodal ? "bimodal split" : "consensus"}
+            </span>
+          </div>
+          <div>
+            <span
+              className="fs-kpi-label"
+              style={{
+                textTransform: "uppercase",
+                fontSize: 11,
+                letterSpacing: "0.05em",
+              }}
+            >
+              Loyalty paradox
+            </span>
+            <div className="fs-kpi-value" style={{ fontSize: 21 }}>
+              <NumberTicker
+                value={gm.loyalty_paradox_rate * 100}
+                decimals={0}
+                suffix="%"
+              />
+            </div>
+            <span className="fd-note">loyal users skeptical</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="fs-grid fs-grid-2">
+        <LiftCard padding="md">
+          <div className="fs-card-head">
+            <div>
+              <h3>Diagnostic signals</h3>
+              <p className="fd-note">
+                Quantitative indicators from weighted reactions
+              </p>
+            </div>
+            <StatusPill tone="cobalt">Live run</StatusPill>
           </div>
 
-          <div className="fCard fPlainCard fIndicatorCard">
-            <h3 className="fEyebrow fEyebrowMuted fMb3">Growth Signals</h3>
-            <div className="fGrowthRow">
-              <div>
-                <p className="fTinyLabel">Acquisition</p>
-                <span
-                  className={`fGrowthNumber ${
-                    gm.acquisition_potential > 0.05 ? "fTextEmerald" : "fTextDim"
-                  }`}
+          <div className="fs-stack" style={{ gap: 16 }}>
+            <div>
+              <div className="fs-between" style={{ marginBottom: 6 }}>
+                <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>
+                  Net Promoter Score
+                </strong>
+                <span className="fs-tabular" style={{ fontSize: 13 }}>
+                  <strong>
+                    {gm.net_promoter_score > 0 ? "+" : ""}
+                    {gm.net_promoter_score}
+                  </strong>
+                  {baseline?.current_estimated_nps &&
+                    baseline.current_estimated_nps !== "UNKNOWN" && (
+                      <span className="fd-note">
+                        {" "}
+                        (baseline: {baseline.current_estimated_nps})
+                      </span>
+                    )}
+                </span>
+              </div>
+              <NpsGauge nps={gm.net_promoter_score} />
+            </div>
+
+            <div className="fs-card-flat fs-row" style={{ gap: 16 }}>
+              <ChurnRing value={gm.churn_risk_rate} />
+              <div style={{ minWidth: 0 }}>
+                <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>
+                  Churn risk rate
+                </strong>
+                <p className="fd-note" style={{ marginTop: 2 }}>
+                  {(gm.churn_risk_rate * 100).toFixed(0)}% of existing users at
+                  risk
+                  {baseline?.current_estimated_churn &&
+                  baseline.current_estimated_churn !== "UNKNOWN"
+                    ? ` · Baseline: ${baseline.current_estimated_churn}`
+                    : ""}
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <div className="fs-between" style={{ marginBottom: 5 }}>
+                <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>
+                  Market polarization
+                </strong>
+                <StatusPill
+                  tone={gm.is_highly_polarized_bimodal ? "rose" : "positive"}
                 >
+                  {gm.polarization_index_std_dev} ·{" "}
+                  {gm.is_highly_polarized_bimodal ? "Bimodal" : "Consensus"}
+                </StatusPill>
+              </div>
+              <MiniMeter
+                value={gm.polarization_index_std_dev}
+                max={1}
+                tone={gm.is_highly_polarized_bimodal ? "rose" : "positive"}
+                height={8}
+                ariaLabel="Market polarization"
+              />
+            </div>
+
+            <div>
+              <div className="fs-between" style={{ marginBottom: 5 }}>
+                <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>
+                  Loyalty paradox
+                </strong>
+                <span className="fs-tabular" style={{ fontSize: 13 }}>
+                  <strong>{(gm.loyalty_paradox_rate * 100).toFixed(0)}%</strong>{" "}
+                  <span className="fd-note">loyal users negative</span>
+                </span>
+              </div>
+              <MiniMeter
+                value={gm.loyalty_paradox_rate * 100}
+                max={100}
+                tone={
+                  gm.loyalty_paradox_rate > 0.15
+                    ? "rose"
+                    : gm.loyalty_paradox_rate > 0.05
+                      ? "amber"
+                      : "positive"
+                }
+                height={8}
+                ariaLabel="Loyalty paradox"
+              />
+            </div>
+
+            <div className="fs-grid fs-grid-2" data-gap="sm">
+              <div className="fs-card-flat">
+                <span className="fs-kpi-label">Acquisition potential</span>
+                <div className="fs-kpi-value" style={{ fontSize: 20, marginTop: 4 }}>
                   {(gm.acquisition_potential * 100).toFixed(0)}%
-                </span>
+                </div>
               </div>
-              <div className="fVDivider" />
-              <div>
-                <p className="fTinyLabel">Win-Back</p>
-                <span
-                  className={`fGrowthNumber ${gm.win_back_rate > 0.05 ? "fTextEmerald" : "fTextDim"}`}
-                >
+              <div className="fs-card-flat">
+                <span className="fs-kpi-label">Win-back rate</span>
+                <div className="fs-kpi-value" style={{ fontSize: 20, marginTop: 4 }}>
                   {(gm.win_back_rate * 100).toFixed(0)}%
-                </span>
+                </div>
               </div>
             </div>
-            <p className="fIndicatorCopy">
-              {gm.acquisition_potential === 0 && gm.win_back_rate === 0
-                ? "This change attracts no new customers and wins back no lapsed users."
-                : `${(gm.acquisition_potential * 100).toFixed(0)}% of prospects would join, ${(gm.win_back_rate * 100).toFixed(0)}% of lapsed users would return.`}
-            </p>
-          </div>
-        </div>
-      </div>
 
-      {/* Zone 3: Segment Risk Matrix */}
-      <div>
-        <h2 className="fHeadingIcon">
-          <Users size={20} className="fIconBlue" aria-hidden="true" />
-          Segment Risk Matrix
-        </h2>
-
-        <div className="fRiskGrid">
-          {sortedClassifications.map((seg: SegmentClassification, idx: number) => {
-            const style = STATUS_CLASS[seg.status] || "fStatusNeutral";
-            const segMetrics = sm[seg.segment_name];
-            return (
-              <div key={idx} className={`fRiskCard ${style}`}>
-                <div className="fRiskHead">
-                  <h3 className="fRiskName">{seg.segment_name}</h3>
-                  <span className="fRiskBadge">{STATUS_LABELS[seg.status] || seg.status}</span>
+            <div
+              className="fs-grid fs-grid-2"
+              data-gap="sm"
+              style={{ marginTop: "auto" }}
+            >
+              <div className="fs-card-flat">
+                <span
+                  className="fs-kpi-label"
+                  style={{
+                    textTransform: "uppercase",
+                    fontSize: 10.5,
+                    letterSpacing: "0.05em",
+                  }}
+                >
+                  Income vs sentiment
+                </span>
+                <div className="fs-between" style={{ marginTop: 6 }}>
+                  <strong
+                    className="fs-tabular"
+                    style={{ fontSize: 18, color: "var(--ink)" }}
+                  >
+                    {gm.income_sentiment_correlation > 0 ? "+" : ""}
+                    {gm.income_sentiment_correlation}
+                  </strong>
+                  <StatusPill
+                    tone={
+                      gm.income_sentiment_correlation > 0.2
+                        ? "positive"
+                        : gm.income_sentiment_correlation < -0.2
+                          ? "rose"
+                          : "amber"
+                    }
+                  >
+                    {correlationLabel(gm.income_sentiment_correlation)}
+                  </StatusPill>
                 </div>
+              </div>
 
-                <p className="fRiskHeadline">{seg.headline}</p>
+              <div className="fs-card-flat">
+                <span
+                  className="fs-kpi-label"
+                  style={{
+                    textTransform: "uppercase",
+                    fontSize: 10.5,
+                    letterSpacing: "0.05em",
+                  }}
+                >
+                  Revenue-weighted sentiment
+                </span>
+                <div className="fs-between" style={{ marginTop: 6 }}>
+                  <strong
+                    className="fs-tabular"
+                    style={{ fontSize: 18, color: "var(--ink)" }}
+                  >
+                    {gm.revenue_weighted_sentiment > 0 ? "+" : ""}
+                    {gm.revenue_weighted_sentiment}
+                  </strong>
+                  <StatusPill
+                    tone={
+                      gm.revenue_weighted_sentiment > 0.1
+                        ? "positive"
+                        : gm.revenue_weighted_sentiment < -0.1
+                          ? "rose"
+                          : "amber"
+                    }
+                  >
+                    {gm.revenue_weighted_sentiment > 0.1
+                      ? "Positive"
+                      : gm.revenue_weighted_sentiment < -0.1
+                        ? "Negative"
+                        : "Flat"}
+                  </StatusPill>
+                </div>
+              </div>
+            </div>
+          </div>
+        </LiftCard>
 
-                {segMetrics && (
-                  <div className="fRiskMetrics">
-                    <div className="fRiskMetric">
-                      <span className="fRiskMetricLabel">Size</span>
-                      <span className="fRiskMetricVal">
-                        {(segMetrics.size_percentage * 100).toFixed(0)}%
-                      </span>
-                    </div>
-                    <div className="fRiskMetric">
-                      <span className="fRiskMetricLabel">Sentiment</span>
-                      <span className={`fRiskMetricVal ${sentimentColor(segMetrics.avg_sentiment)}`}>
-                        {segMetrics.avg_sentiment > 0 ? "+" : ""}
-                        {segMetrics.avg_sentiment.toFixed(2)}
-                      </span>
-                    </div>
-                    <div className="fRiskMetric">
-                      <span className="fRiskMetricLabel">Churn</span>
-                      <span className={`fRiskMetricVal ${churnColor(segMetrics.churn_rate)}`}>
-                        {(segMetrics.churn_rate * 100).toFixed(0)}%
-                      </span>
-                    </div>
-                    <div className="fRiskMetric">
-                      <span className="fRiskMetricLabel">WTP</span>
-                      <span className="fRiskMetricVal">
-                        {typeof segMetrics.median_willingness_to_pay === "number"
-                          ? `$${segMetrics.median_willingness_to_pay.toFixed(2)}`
-                          : segMetrics.median_willingness_to_pay}
-                      </span>
-                    </div>
-                  </div>
+        <LiftCard padding="md">
+          <div className="fs-card-head">
+            <div>
+              <h3>Segment classification</h3>
+              <p className="fd-note">
+                Where each archetype lands after weighting
+              </p>
+            </div>
+            <StatusPill tone="neutral">
+              {sortedClassifications.length} segments
+            </StatusPill>
+          </div>
+
+          <div className="fs-table-wrap">
+            <table className="fs-table">
+              <thead>
+                <tr>
+                  <th>Segment</th>
+                  <th className="num">Size</th>
+                  <th className="num">Sentiment</th>
+                  <th className="num">Churn</th>
+                  <th className="num">WTP</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sortedClassifications.map(
+                  (seg: SegmentClassification, idx: number) => {
+                    const segMetrics = sm[seg.segment_name];
+                    return (
+                      <tr key={idx}>
+                        <td>
+                          <strong style={{ color: "var(--ink)", display: "block" }}>
+                            {seg.segment_name}
+                          </strong>
+                          <span className="fd-note" style={{ fontSize: 11.5 }}>
+                            {seg.headline}
+                          </span>
+                        </td>
+                        <td className="num">
+                          {segMetrics
+                            ? `${(segMetrics.size_percentage * 100).toFixed(0)}%`
+                            : "—"}
+                        </td>
+                        <td className="num">
+                          {segMetrics
+                            ? `${segMetrics.avg_sentiment > 0 ? "+" : ""}${segMetrics.avg_sentiment.toFixed(2)}`
+                            : "—"}
+                        </td>
+                        <td className="num">
+                          {segMetrics
+                            ? `${(segMetrics.churn_rate * 100).toFixed(0)}%`
+                            : "—"}
+                        </td>
+                        <td className="num">
+                          {segMetrics
+                            ? typeof segMetrics.median_willingness_to_pay ===
+                              "number"
+                              ? `$${segMetrics.median_willingness_to_pay.toFixed(0)}`
+                              : segMetrics.median_willingness_to_pay
+                            : "—"}
+                        </td>
+                        <td>
+                          <StatusPill tone={STATUS_TONE[seg.status] || "neutral"}>
+                            {STATUS_LABELS[seg.status] || seg.status}
+                          </StatusPill>
+                        </td>
+                      </tr>
+                    );
+                  },
                 )}
-              </div>
-            );
-          })}
-        </div>
+              </tbody>
+            </table>
+          </div>
+
+          {highestRisk && (
+            <div
+              className="fs-callout"
+              data-tone="amber"
+              style={{ marginTop: "auto", paddingTop: 12 }}
+            >
+              <AlertTriangle
+                size={15}
+                aria-hidden="true"
+                style={{ flexShrink: 0, marginTop: 2 }}
+              />
+              <span>
+                <strong>{highestRisk.segment_name}</strong> carries the highest
+                risk classification: {highestRisk.headline}
+              </span>
+            </div>
+          )}
+        </LiftCard>
       </div>
 
-      {/* Zone 4: Clustered Voices */}
       {voices && Object.keys(voices).length > 0 && (
-        <div>
-          <h2 className="fHeadingIcon">
-            <MessageSquare size={20} className="fIconBlue" aria-hidden="true" />
-            Dominant Market Themes
-          </h2>
-          <p className="fThemesSub">
-            AI-clustered representative voices — each theme represents a distinct pattern of
-            reasoning identified across the simulated population.
-          </p>
-
-          <div className="fThemesGrid">
-            {Object.entries(voices).map(([theme, quote], idx) => (
-              <div key={idx} className="fThemeCard">
-                <div className="fThemeHead">
-                  <span className="fThemeDot" />
-                  <h3 className="fThemeName">{cleanThemeLabel(theme)}</h3>
-                </div>
-                <div className="fThemeQuote">
-                  <span className="fQuoteMark fThemeMark" aria-hidden="true">
-                    &quot;
-                  </span>
-                  <p className="fThemeQuoteText">{voiceText(quote)}</p>
-                </div>
-              </div>
-            ))}
+        <LiftCard padding="md">
+          <div className="fs-card-head">
+            <div>
+              <h3>Dominant market themes</h3>
+              <p className="fd-note">
+                Clustered representative voices across the simulated population
+              </p>
+            </div>
+            <StatusPill tone="violet">
+              {Object.keys(voices).length} themes
+            </StatusPill>
           </div>
-        </div>
+          <StaggerGrid cols={2} gap="sm">
+            {Object.entries(voices).map(([theme, quote], idx) => (
+              <StaggerItem key={idx} index={idx}>
+                <div className="fs-card-flat" style={{ height: "100%" }}>
+                  <div className="fs-row" style={{ gap: 8, marginBottom: 6 }}>
+                    <MessageSquare
+                      size={14}
+                      aria-hidden="true"
+                      style={{ color: "var(--violet)", flexShrink: 0 }}
+                    />
+                    <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>
+                      {cleanThemeLabel(theme)}
+                    </strong>
+                  </div>
+                  <p
+                    style={{
+                      fontSize: 13,
+                      lineHeight: 1.55,
+                      color: "var(--ink-2)",
+                      fontStyle: "italic",
+                    }}
+                  >
+                    “{voiceText(quote)}”
+                  </p>
+                </div>
+              </StaggerItem>
+            ))}
+          </StaggerGrid>
+        </LiftCard>
       )}
 
       {children}
