@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import JSON, Column, Integer, MetaData, String, Table, create_engine, select, update
 
-from . import analytics, discovery, jobs, lab, market, providers, reality
+from . import analytics, discovery, focus, jobs, lab, market, providers, reality
 from .comparison import Comparison, calculate
 from .imports import LABELS, MAX_FILE, MAX_TEXT, candidates, normalize, read_file, webpage
 
@@ -31,6 +31,7 @@ projects = Table(
 runs = jobs.job_table(metadata)
 checks = reality.table(metadata)
 labs = jobs.job_table(metadata, "market_labs")
+focus_runs = focus.runs_table(metadata)
 COOKIE = "foresight_workspace"
 Nonempty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=400)]
 
@@ -118,6 +119,7 @@ def create_app(database_url=None):
     reality.install(app, engine, checks, runs, project, now, identifier)
     lab.install(app, researcher, runs, checks, project, now)
     jobs.install(app, worker, project, now)
+    focus.install(app, engine, focus_runs, now, identifier)
 
     @app.middleware("http")
     async def workspace(request: Request, call_next):
@@ -159,6 +161,11 @@ def create_app(database_url=None):
     async def invalid(request, exc):
         if request.url.path.endswith("/discover"):
             return JSONResponse({"detail": "Check query, URL length, country and ticker."}, 422)
+        if "/focus" in request.url.path:
+            return JSONResponse(
+                {"detail": "Check the company name, scenario, persona count and required fields."},
+                422,
+            )
         if "/lab" in request.url.path:
             return JSONResponse(
                 {"detail": "Check sources, country, trial, competitor terms and price grid."}, 422

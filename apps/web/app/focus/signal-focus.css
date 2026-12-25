@@ -1,0 +1,3622 @@
+/* ==========================================================================
+   Signal theme for the Focus simulator.
+   Imported after focus.css. Converts the former dark "Oracus" surface into
+   the light Foresight analytics system and styles the report tabs,
+   history, validation and archetype editor in the same language.
+   ========================================================================== */
+
+body:has(.focusRoot) {
+  background: var(--bg);
+}
+
+.focusRoot {
+  --f-ok: #067647;
+  --f-ok-bg: #ecfdf3;
+  --f-ok-line: #abefc6;
+  --f-warn: #b54708;
+  --f-warn-bg: #fffaeb;
+  --f-warn-line: #fedf89;
+  --f-bad: #b42318;
+  --f-bad-bg: #fef3f2;
+  --f-bad-line: #fecdca;
+  --f-info: #1d3a9e;
+  --f-info-bg: #eef4ff;
+  --f-info-line: #c7d7fe;
+  --f-violet: #5925dc;
+  --f-violet-bg: #f4f3ff;
+  --f-violet-line: #d9d6fe;
+  --f-cyan: #0e7090;
+  --f-cyan-bg: #ecfdff;
+  --f-cyan-line: #cff9fe;
+  position: relative;
+  min-height: 100vh;
+  width: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "Inter Variable", "Inter", "Segoe UI", system-ui, sans-serif;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color-scheme: light;
+  font-variant-numeric: tabular-nums;
+  overflow-x: clip;
+}
+
+.focusRoot ::selection {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.focusRoot input,
+.focusRoot select,
+.focusRoot textarea {
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  font-size: 13.5px;
+  box-shadow: none;
+}
+.focusRoot input:hover,
+.focusRoot select:hover,
+.focusRoot textarea:hover {
+  border-color: #b8c0cc;
+}
+.focusRoot input:focus,
+.focusRoot select:focus,
+.focusRoot textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(47, 85, 212, 0.14);
+}
+.focusRoot input::placeholder,
+.focusRoot textarea::placeholder {
+  color: var(--faint);
+  opacity: 1;
+}
+.focusRoot option {
+  background: var(--surface);
+  color: var(--ink);
+}
+.focusRoot input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+}
+.focusRoot button:focus-visible,
+.focusRoot a:focus-visible,
+.focusRoot input:focus-visible,
+.focusRoot select:focus-visible,
+.focusRoot textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------- Focus top bar ---------- */
+
+.focusRoot .focusTop {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 24px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--line);
+}
+.focusRoot .focusBrand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  text-decoration: none;
+}
+.focusRoot .focusBrandMark {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--accent);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+}
+.focusRoot .focusBrandMark svg {
+  width: 15px;
+  height: 15px;
+}
+.focusRoot .focusBrandMark svg path {
+  fill: #fff;
+}
+.focusRoot .focusTopSep {
+  width: 1px;
+  height: 18px;
+  background: var(--line);
+  margin: 0 2px;
+}
+.focusRoot .focusTopCrumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--ink-2);
+  text-decoration: none;
+}
+.focusRoot .focusTopCrumb:hover {
+  color: var(--accent);
+}
+.focusRoot .focusTopBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 10.5px;
+  font-weight: 550;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.focusRoot .focusTopLink {
+  margin-left: auto;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+  text-decoration: none;
+  padding: 6px 9px;
+  border-radius: 7px;
+}
+.focusRoot .focusTopLink:hover {
+  color: var(--ink);
+  background: var(--surface-3);
+}
+.focusRoot .focusTopUser {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 650;
+  display: grid;
+  place-items: center;
+}
+
+.focusRoot .fScreen {
+  max-width: 1080px;
+  padding: 34px 24px 56px;
+}
+.focusRoot .fBoot {
+  color: var(--accent);
+}
+
+/* ---------- Screen 1: Landing ---------- */
+
+.focusRoot .fCenterCol {
+  padding-top: 58px;
+}
+.focusRoot .fLandingKicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 auto 14px;
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.focusRoot .fKickerMark {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+}
+.focusRoot .fKickerBadge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  font-weight: 550;
+}
+.focusRoot .fLandingTitle {
+  margin: 0;
+  font-size: clamp(30px, 4.6vw, 44px);
+  font-weight: 650;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  text-transform: none;
+  color: var(--ink);
+  max-width: 680px;
+}
+.focusRoot .fLandingSub {
+  margin-top: 14px;
+  max-width: 540px;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.focusRoot .fLandingCard {
+  margin-top: 28px;
+  width: 100%;
+  max-width: 580px;
+  padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  text-align: left;
+  box-shadow: 0 10px 28px rgba(16, 24, 40, 0.07);
+}
+.focusRoot .fLandingLabel {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.focusRoot .fFormRow {
+  flex-direction: row;
+  gap: 8px;
+}
+.focusRoot .fLandingInput {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+}
+.focusRoot .fLandingInput:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(47, 85, 212, 0.14);
+}
+.focusRoot .fBuildBtn {
+  padding: 10px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 7px;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
+}
+.focusRoot .fBuildBtn:hover {
+  color: #fff;
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+.focusRoot .fBuildBtn:disabled {
+  opacity: 1;
+  color: var(--faint);
+  background: var(--surface-3);
+  border-color: var(--line);
+  box-shadow: none;
+}
+.focusRoot .fStatusRow {
+  margin-top: 10px;
+  min-height: 18px;
+}
+.focusRoot .fStatusLoading {
+  font-size: 12px;
+  color: var(--accent);
+}
+.focusRoot .fStatusError {
+  font-size: 12px;
+  color: var(--f-bad);
+}
+.focusRoot .fStatusHint {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--faint);
+}
+.focusRoot .fLandingActions {
+  margin-top: 16px;
+}
+.focusRoot .fGhostBtn {
+  padding: 7px 12px;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--ink-2);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+.focusRoot .fGhostBtn:hover {
+  color: var(--ink);
+  background: var(--surface-2);
+  border-color: var(--line-strong);
+}
+.focusRoot .fHomeLink {
+  margin-top: 22px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.focusRoot .fHomeLink:hover {
+  color: var(--accent);
+}
+
+/* ---------- Screen 2: Loading ---------- */
+
+.focusRoot .fLoadingTitle {
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.focusRoot .fLoadingTip {
+  font-size: 13.5px;
+  font-weight: 400;
+  line-height: 1.65;
+  color: var(--muted);
+  max-width: 520px;
+}
+.focusRoot .fLoadingPhasePill {
+  padding: 5px 12px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent-ink);
+}
+.focusRoot .fLoadingHint {
+  font-size: 11.5px;
+  color: var(--faint);
+}
+.focusRoot .fPhaseDot {
+  width: 8px;
+  height: 8px;
+  background: var(--line-strong);
+}
+.focusRoot .fPhaseDotActive {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px rgba(47, 85, 212, 0.16);
+}
+.focusRoot .fPhaseDotPast {
+  background: var(--accent-line);
+}
+.focusRoot .fPhaseLine {
+  height: 2px;
+  background: var(--line);
+}
+.focusRoot .fPhaseLinePast {
+  background: var(--accent);
+}
+.focusRoot .fScanRing1,
+.focusRoot .fScanRing2,
+.focusRoot .fScanRing3 {
+  border-color: rgba(47, 85, 212, 0.22);
+}
+.focusRoot .fScanRing2 {
+  border-color: rgba(47, 85, 212, 0.34);
+}
+.focusRoot .fScanRing3 {
+  border-color: rgba(47, 85, 212, 0.48);
+}
+.focusRoot .fScanDot {
+  width: 10px;
+  height: 10px;
+  background: var(--accent);
+  box-shadow: 0 0 0 4px rgba(47, 85, 212, 0.14);
+}
+.focusRoot .fScanSweep {
+  background: conic-gradient(from 0deg, rgba(47, 85, 212, 0.34), transparent 32%);
+}
+.focusRoot .fScan {
+  width: 84px;
+  height: 84px;
+}
+.focusRoot .fPersonaStage {
+  width: 100px;
+  height: 100px;
+}
+.focusRoot .fPersonaDot {
+  width: 9px;
+  height: 9px;
+  background: var(--accent);
+}
+.focusRoot .fMetricBar {
+  background: linear-gradient(180deg, #6f8ce6, var(--accent));
+}
+.focusRoot .fStrategySvg {
+  color: var(--accent);
+}
+
+/* ---------- Setup ---------- */
+
+.focusRoot .fSetup {
+  max-width: 960px;
+  gap: 22px;
+  padding-top: 28px;
+  padding-bottom: 56px;
+}
+.focusRoot .fSetupCard {
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+.focusRoot .fSetupTopLine {
+  display: none;
+}
+.focusRoot .fSetupCardBody {
+  padding: 24px;
+}
+.focusRoot .fBadgeRow {
+  margin-bottom: 12px;
+}
+.focusRoot .fExtractedBadge {
+  padding: 3px 9px;
+  background: var(--f-ok-bg);
+  border: 1px solid var(--f-ok-line);
+  color: var(--f-ok);
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  box-shadow: none;
+}
+.focusRoot .fExtractedBadge svg {
+  width: 12px;
+  height: 12px;
+  filter: none;
+}
+.focusRoot .fCompanyTitle {
+  font-size: 26px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  background: none;
+  -webkit-text-fill-color: currentColor;
+}
+.focusRoot .fCompanyDesc {
+  margin-top: 10px;
+  margin-bottom: 20px;
+  font-size: 13.5px;
+  font-weight: 400;
+  line-height: 1.65;
+  color: var(--ink-2);
+}
+.focusRoot .fGlassGrid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 20px;
+}
+.focusRoot .fGlassCard {
+  padding: 12px 14px;
+  border-radius: 9px;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+.focusRoot .fGlassIndigo {
+  background: #f6f7ff;
+  border: 1px solid #dfe5fc;
+}
+.focusRoot .fGlassIndigo:hover {
+  background: #eef1ff;
+}
+.focusRoot .fGlassIndigo .fGlassLabel {
+  color: #3538cd;
+}
+.focusRoot .fGlassIndigo .fGlassText {
+  color: var(--ink);
+}
+.focusRoot .fGlassEmerald {
+  background: #f3fbf7;
+  border: 1px solid #cfeadb;
+}
+.focusRoot .fGlassEmerald:hover {
+  background: #eaf8f1;
+}
+.focusRoot .fGlassEmerald .fGlassLabel {
+  color: var(--f-ok);
+}
+.focusRoot .fGlassEmerald .fGlassText {
+  color: var(--ink);
+}
+.focusRoot .fGlassRose {
+  background: #fff7f6;
+  border: 1px solid #f6d9d6;
+}
+.focusRoot .fGlassRose:hover {
+  background: #fff0ee;
+}
+.focusRoot .fGlassRose .fGlassLabel {
+  color: var(--f-bad);
+}
+.focusRoot .fGlassRose .fGlassText {
+  color: var(--ink);
+}
+.focusRoot .fGlassLabel {
+  margin-bottom: 5px;
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.07em;
+}
+.focusRoot .fGlassText {
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.focusRoot .fSetupHr {
+  margin-bottom: 20px;
+  background: var(--line-2);
+}
+.focusRoot .fDemoHeading {
+  margin-bottom: 12px;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--ink);
+  gap: 7px;
+}
+.focusRoot .fDemoIcon {
+  color: var(--accent);
+}
+.focusRoot .fDemoGrid {
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 18px;
+  padding: 14px 16px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
+}
+.focusRoot .fDemoLabel {
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+.focusRoot .fDemoText {
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+
+.focusRoot .fScenarioCard {
+  padding: 24px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+.focusRoot .fScenarioGlow {
+  display: none;
+}
+.focusRoot .fScenarioHead {
+  margin-bottom: 14px;
+}
+.focusRoot .fScenarioTitle {
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.focusRoot .fScenarioSub {
+  margin-top: 5px;
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.focusRoot .fScenarioInput {
+  min-height: 124px;
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  box-shadow: none;
+}
+.focusRoot .fScenarioInput:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(47, 85, 212, 0.14);
+}
+.focusRoot .fPivotPending {
+  margin-bottom: 16px;
+  padding: 11px 13px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+}
+.focusRoot .fPivotPendingTitle {
+  color: var(--accent-ink);
+}
+.focusRoot .fPivotPendingText {
+  color: var(--muted);
+  font-weight: 400;
+}
+.focusRoot .fPivotPendingText strong {
+  color: var(--ink);
+}
+.focusRoot .fCustomBox {
+  margin-bottom: 18px;
+  padding: 14px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.focusRoot .fCustomTitle {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.focusRoot .fCustomTitle svg {
+  color: var(--accent);
+}
+.focusRoot .fCustomSub {
+  margin-top: 3px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.focusRoot .fCustomEditor {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  gap: 12px;
+}
+.focusRoot .fWeightPillOk {
+  color: var(--f-ok);
+  background: var(--f-ok-bg);
+  border: 1px solid var(--f-ok-line);
+}
+.focusRoot .fWeightPillWarn {
+  color: var(--f-warn);
+  background: var(--f-warn-bg);
+  border: 1px solid var(--f-warn-line);
+}
+.focusRoot .fWeightHint {
+  color: var(--faint);
+  font-size: 11.5px;
+}
+.focusRoot .fCustomArchList {
+  gap: 10px;
+}
+.focusRoot .fArchEditCard {
+  padding: 12px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  gap: 10px;
+}
+.focusRoot .fArchEditHead {
+  gap: 8px;
+}
+.focusRoot .fArchIndex {
+  width: 22px;
+  font-size: 10.5px;
+  font-weight: 650;
+  color: var(--accent);
+}
+.focusRoot .fArchGrid {
+  grid-template-columns: 1fr;
+}
+.focusRoot .fArchGrid4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.focusRoot .fFieldLabel {
+  font-size: 11px;
+  font-weight: 550;
+  letter-spacing: 0;
+  color: var(--ink-2);
+}
+.focusRoot .fInput {
+  padding: 8px 10px;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+}
+.focusRoot .fArchInput {
+  padding: 7px 9px;
+}
+.focusRoot .fSelect {
+  padding-right: 28px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23667085' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+}
+.focusRoot .fCustomFoot {
+  gap: 8px;
+}
+.focusRoot .fCustomNote {
+  font-size: 11.5px;
+  color: var(--faint);
+}
+.focusRoot .fInlineError {
+  color: var(--f-bad);
+  font-weight: 500;
+}
+.focusRoot .fInlineSuccess {
+  color: var(--f-ok);
+  font-weight: 550;
+}
+.focusRoot .fErrorBanner {
+  margin-bottom: 18px;
+  padding: 14px;
+  border-radius: 8px;
+  border-left: 3px solid #d92d20;
+  background: var(--f-bad-bg);
+  gap: 12px;
+}
+.focusRoot .fErrorTitle {
+  font-size: 13px;
+  color: var(--f-bad);
+}
+.focusRoot .fErrorText {
+  font-size: 12.5px;
+  color: #7a271a;
+}
+.focusRoot .fErrorHint {
+  font-size: 11.5px;
+  color: #912018;
+  opacity: 0.82;
+}
+.focusRoot .fSizeBox {
+  padding: 18px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.focusRoot .fSizeLabel {
+  margin-bottom: 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.focusRoot .fSizeRow {
+  gap: 16px;
+}
+.focusRoot .fSizeLeft {
+  gap: 10px;
+}
+.focusRoot .fSizeOptions {
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--surface-3);
+  border: 1px solid var(--line-2);
+  box-shadow: none;
+  gap: 2px;
+}
+.focusRoot .fSizeBtn {
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--muted);
+}
+.focusRoot .fSizeBtn:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.6);
+}
+.focusRoot .fSizeBtnActive,
+.focusRoot .fSizeBtnActive:hover {
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow:
+    0 1px 2px rgba(16, 24, 40, 0.08),
+    0 0 0 1px rgba(16, 24, 40, 0.03);
+}
+.focusRoot .fSizeDesc {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.focusRoot .fRunWrap {
+  gap: 6px;
+}
+.focusRoot .fRunBtn {
+  padding: 11px 22px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
+}
+.focusRoot .fRunBtn:hover {
+  color: #fff;
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  transform: none;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
+}
+.focusRoot .fRunBtn:disabled {
+  opacity: 1;
+  color: var(--faint);
+  background: var(--surface-3);
+  border-color: var(--line);
+  box-shadow: none;
+}
+.focusRoot .fRunBlocked {
+  color: var(--f-warn);
+  font-size: 11.5px;
+}
+.focusRoot .fSetupFooter {
+  padding-top: 4px;
+}
+
+/* ---------- Shared buttons ---------- */
+
+.focusRoot .fPrimaryBtn {
+  padding: 9px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
+}
+.focusRoot .fPrimaryBtn:hover {
+  color: #fff;
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+.focusRoot .fPrimaryBtn:disabled {
+  opacity: 1;
+  color: var(--faint);
+  background: var(--surface-3);
+  border-color: var(--line);
+  box-shadow: none;
+}
+.focusRoot .fSecondaryBtn {
+  padding: 8px 12px;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--ink-2);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+.focusRoot .fSecondaryBtn:hover {
+  color: var(--ink);
+  background: var(--surface-2);
+  border-color: var(--line-strong);
+}
+.focusRoot .fSmallBtn {
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--ink-2);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+.focusRoot .fSmallBtn:hover {
+  color: var(--ink);
+  background: var(--surface-2);
+  border-color: var(--line-strong);
+}
+.focusRoot .fSmallBtn:disabled {
+  opacity: 0.6;
+}
+.focusRoot .fSmallBtnPrimary,
+.focusRoot .fSmallBtnAccent {
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  box-shadow: none;
+}
+.focusRoot .fSmallBtnPrimary:hover,
+.focusRoot .fSmallBtnAccent:hover {
+  color: var(--accent-ink);
+  background: #e2eaff;
+  border-color: #b3c6f7;
+}
+.focusRoot .fSmallBtnDanger {
+  color: var(--f-bad);
+  background: var(--f-bad-bg);
+  border-color: var(--f-bad-line);
+  box-shadow: none;
+}
+.focusRoot .fSmallBtnDanger:hover {
+  color: #912018;
+  background: #fee4e2;
+  border-color: var(--f-bad-line);
+}
+.focusRoot .fSmallSmall,
+.focusRoot .fSmall.fSecondaryBtn,
+.focusRoot .fSmall.fPrimaryBtn,
+.focusRoot .fSmall.fSmallBtn {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+.focusRoot .fSmallPrimary {
+  padding: 6px 11px;
+  font-size: 12px;
+}
+.focusRoot .fPrimaryBtn.fSmallPrimary {
+  padding: 7px 12px;
+  font-size: 12.5px;
+}
+.focusRoot .fIconBtn {
+  width: 32px;
+  height: 32px;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.focusRoot .fIconBtn:hover {
+  color: var(--ink);
+  background: var(--surface-2);
+  border-color: var(--line-strong);
+}
+.focusRoot .fIconBtnDanger {
+  color: var(--f-bad);
+}
+.focusRoot .fIconBtnDanger:hover {
+  color: #912018;
+  background: var(--f-bad-bg);
+  border-color: var(--f-bad-line);
+}
+.focusRoot .fLinkBtn {
+  padding: 4px 2px;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--accent);
+  border-radius: 4px;
+}
+.focusRoot .fLinkBtn:hover {
+  color: var(--accent-hover);
+  background: transparent;
+}
+.focusRoot .fToolBtn {
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--ink-2);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+.focusRoot .fToolBtn:hover {
+  color: var(--ink);
+  background: var(--surface-2);
+  border-color: var(--line-strong);
+}
+.focusRoot .fToolBtnAccent {
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  box-shadow: none;
+}
+.focusRoot .fToolBtnAccent:hover {
+  color: var(--accent-ink);
+  background: #e2eaff;
+  border-color: #b3c6f7;
+}
+
+/* ---------- Dashboard shell ---------- */
+
+.focusRoot .fDashboard {
+  max-width: 1040px;
+  padding: 26px 24px 64px;
+  gap: 16px;
+}
+.focusRoot .fDashHeader {
+  align-items: center;
+  gap: 12px 20px;
+}
+.focusRoot .fDashKicker {
+  margin-bottom: 5px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+}
+.focusRoot .fDashTitle {
+  font-size: clamp(24px, 3.4vw, 32px);
+  font-weight: 650;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  background: none;
+  -webkit-text-fill-color: currentColor;
+}
+.focusRoot .fPersonaBadge {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  color: var(--accent-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+.focusRoot .fPersonaBadgeIcon {
+  font-size: 12px;
+}
+.focusRoot .fToolbar {
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  gap: 8px 12px;
+}
+.focusRoot .fToolbarLeft,
+.focusRoot .fToolbarRight {
+  gap: 6px;
+}
+.focusRoot .fSaveState {
+  gap: 5px;
+  font-size: 11.5px;
+}
+.focusRoot .fSaveSaving {
+  color: var(--f-warn);
+}
+.focusRoot .fSaveSaved {
+  color: var(--f-ok);
+}
+.focusRoot .fSaveError {
+  color: var(--f-bad);
+}
+.focusRoot .fSaveIdle {
+  color: var(--muted);
+}
+.focusRoot .fToolbarMeta {
+  color: var(--faint);
+  font-size: 11px;
+}
+.focusRoot .fLineage {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.focusRoot .fLineage svg {
+  color: var(--accent);
+}
+.focusRoot .fLineage strong {
+  color: var(--ink-2);
+  font-weight: 550;
+}
+.focusRoot .fNotice {
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 12.5px;
+}
+.focusRoot .fNoticeInfo {
+  color: var(--f-info);
+  background: var(--f-info-bg);
+  border-color: var(--f-info-line);
+}
+.focusRoot .fNoticeWarn {
+  color: var(--f-warn);
+  background: var(--f-warn-bg);
+  border-color: var(--f-warn-line);
+}
+.focusRoot .fNoticeError {
+  color: var(--f-bad);
+  background: var(--f-bad-bg);
+  border-color: var(--f-bad-line);
+}
+.focusRoot .fWarnList {
+  color: var(--f-warn);
+  font-size: 12px;
+}
+.focusRoot .fTabBar {
+  padding: 4px;
+  border-radius: 9px;
+  background: var(--surface-3);
+  border: 1px solid var(--line-2);
+  backdrop-filter: none;
+}
+.focusRoot .fTabBarInner {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 2px;
+  scrollbar-width: none;
+}
+.focusRoot .fTabBarInner::-webkit-scrollbar {
+  display: none;
+}
+.focusRoot .fTabBtn {
+  flex: 0 0 auto;
+  padding: 7px 12px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+}
+.focusRoot .fTabBtn:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.55);
+}
+.focusRoot .fTabBtnActive,
+.focusRoot .fTabBtnActive:hover {
+  color: var(--ink);
+  background: var(--surface);
+  border-color: transparent;
+  box-shadow:
+    0 1px 2px rgba(16, 24, 40, 0.08),
+    0 0 0 1px rgba(16, 24, 40, 0.03);
+}
+.focusRoot .fTabPanel {
+  margin-top: 2px;
+}
+.focusRoot .fTab {
+  gap: 18px;
+}
+.focusRoot .fTabEmpty {
+  padding: 28px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* ---------- Generic cards, text, utilities ---------- */
+
+.focusRoot .fCard {
+  padding: 20px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  overflow: hidden;
+}
+.focusRoot .fPlainCard {
+  background: var(--surface);
+  border-color: var(--line);
+}
+.focusRoot .fTintIndigo {
+  background: #f6f7ff;
+  border-color: #dfe5fc;
+}
+.focusRoot .fTintEmerald {
+  background: #f3fbf7;
+  border-color: #cfeadb;
+}
+.focusRoot .fTintRose {
+  background: #fff6f5;
+  border-color: #f6d9d6;
+}
+.focusRoot .fTintCyan {
+  background: #f2fbfd;
+  border-color: #cdeef5;
+}
+.focusRoot .fTintViolet {
+  background: #f8f5ff;
+  border-color: #e4dbfb;
+}
+.focusRoot .fTintAmber {
+  background: #fffbf1;
+  border-color: #f6e4bd;
+}
+.focusRoot .fTintBlue {
+  background: #f4f7ff;
+  border-color: #d7e2fc;
+}
+.focusRoot .fSectionTitle {
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.focusRoot .fSectionText {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.focusRoot .fSectionText strong {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.focusRoot .fBlockLabel {
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.07em;
+  color: var(--muted);
+}
+.focusRoot .fBodyText {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.focusRoot .fSoftText {
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.focusRoot .fMutedBody {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.focusRoot .fEyebrow {
+  margin-bottom: 8px;
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.07em;
+  color: var(--muted);
+}
+.focusRoot .fEyebrowIndigo {
+  color: #3538cd;
+}
+.focusRoot .fEyebrowEmerald {
+  color: var(--f-ok);
+}
+.focusRoot .fEyebrowCyan {
+  color: var(--f-cyan);
+}
+.focusRoot .fEyebrowRose {
+  color: var(--f-bad);
+}
+.focusRoot .fEyebrowViolet {
+  color: var(--f-violet);
+}
+.focusRoot .fEyebrowAmber {
+  color: var(--f-warn);
+}
+.focusRoot .fEyebrowBlue {
+  color: var(--f-info);
+}
+.focusRoot .fEyebrowMuted {
+  color: var(--muted);
+}
+.focusRoot .fEyebrowDim {
+  color: var(--muted);
+}
+.focusRoot .fGlowRose,
+.focusRoot .fGlowEmerald,
+.focusRoot .fGlowCyan,
+.focusRoot .fGlowViolet {
+  text-shadow: none;
+}
+.focusRoot .fHeadingIcon {
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.focusRoot .fIconBlue {
+  width: 18px;
+  height: 18px;
+  color: var(--accent);
+}
+.focusRoot .fIconAmber {
+  width: 18px;
+  height: 18px;
+  color: var(--warn);
+}
+.focusRoot .fAmberIcon {
+  width: 15px;
+  height: 15px;
+  color: var(--warn);
+}
+.focusRoot .fAmberDimIcon {
+  width: 15px;
+  height: 15px;
+  color: var(--warn);
+}
+.focusRoot .fTextEmerald {
+  color: var(--f-ok) !important;
+}
+.focusRoot .fTextRose {
+  color: var(--f-bad) !important;
+}
+.focusRoot .fTextAmber {
+  color: var(--f-warn) !important;
+}
+.focusRoot .fTextDim {
+  color: var(--faint) !important;
+}
+.focusRoot .fRule {
+  background: var(--line-2);
+}
+.focusRoot .fDot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex: 0 0 auto;
+}
+.focusRoot .fDotLg {
+  width: 9px;
+  height: 9px;
+}
+.focusRoot .fDotXs {
+  width: 6px;
+  height: 6px;
+}
+.focusRoot .fTagPill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  border: 1px solid var(--line);
+  font-size: 10.5px;
+  font-weight: 550;
+  color: var(--ink-2);
+  line-height: 1.45;
+}
+.focusRoot .fMiniBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  border: 1px solid var(--line);
+  font-size: 10.5px;
+  font-weight: 550;
+  color: var(--ink-2);
+  line-height: 1.45;
+  white-space: nowrap;
+}
+.focusRoot .fPillBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.focusRoot .fPillRose {
+  color: var(--f-bad);
+  background: var(--f-bad-bg);
+  border-color: var(--f-bad-line);
+}
+.focusRoot .fPillEmerald {
+  color: var(--f-ok);
+  background: var(--f-ok-bg);
+  border-color: var(--f-ok-line);
+}
+.focusRoot .fTinyLabel {
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.focusRoot .fMiniBadgeActuals {
+  color: var(--f-ok);
+  background: var(--f-ok-bg);
+  border-color: var(--f-ok-line);
+}
+
+/* SVG chart chrome (inline colours from dark theme) */
+
+.focusRoot [stroke="#1A1A2E"],
+.focusRoot [stroke="#2A2A3E"],
+.focusRoot [stroke="#2D1215"],
+.focusRoot [stroke="#022C22"] {
+  stroke: #e9ecf1;
+}
+.focusRoot .fRingSvg circle,
+.focusRoot .fChurnRing svg circle,
+.focusRoot .fDonutSvg circle,
+.focusRoot .fDonutSvg path {
+  filter: none !important;
+}
+.focusRoot .fRingLabel {
+  color: var(--ink) !important;
+}
+
+/* ---------- Tab 1: Company Intel ---------- */
+
+.focusRoot .fHeroCard {
+  padding: 24px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #f5f8ff, #ffffff 72%);
+  border: 1px solid var(--accent-line);
+}
+.focusRoot .fHeroGlow {
+  display: none;
+}
+.focusRoot .fHeroTitle {
+  margin-bottom: 8px;
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+}
+.focusRoot .fHeroText {
+  font-size: 13.5px;
+  font-weight: 400;
+  line-height: 1.65;
+  color: var(--ink-2);
+  max-width: 780px;
+}
+.focusRoot .fIntelGrid {
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.focusRoot .fIntelCard,
+.focusRoot .fPainCard {
+  padding: 18px;
+}
+.focusRoot .fCollapseSpan {
+  grid-column: 1 / -1;
+}
+.focusRoot .fPainList {
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 24px;
+}
+.focusRoot .fPainItem {
+  gap: 9px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.focusRoot .fPainIcon {
+  width: 17px;
+  height: 17px;
+  color: var(--accent);
+  filter: none;
+}
+.focusRoot .fIntelText {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.focusRoot .fChipWrap {
+  gap: 6px;
+}
+.focusRoot .fChip {
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.4;
+}
+.focusRoot .fChipBlue {
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  box-shadow: none;
+}
+.focusRoot .fChipRose {
+  color: var(--f-bad);
+  background: var(--f-bad-bg);
+  border: 1px solid var(--f-bad-line);
+  box-shadow: none;
+}
+
+/* ---------- Tab 2: Market Landscape ---------- */
+
+.focusRoot .fMarketTop {
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.focusRoot .fMarketMetric {
+  padding: 18px;
+}
+.focusRoot .fMarketBlob {
+  display: none;
+}
+.focusRoot .fMarketMetricRow {
+  gap: 14px;
+  margin-bottom: 10px;
+}
+.focusRoot .fRingBox {
+  width: 68px;
+  height: 68px;
+}
+.focusRoot .fRingLabel {
+  font-size: 14px;
+  font-weight: 650;
+}
+.focusRoot .fMarketValueRose {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--f-bad);
+}
+.focusRoot .fMarketValueEmerald {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--f-ok);
+}
+.focusRoot .fMeaning {
+  margin-top: 2px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.55;
+}
+.focusRoot .fMeaningRose {
+  color: #7a271a;
+  background: var(--f-bad-bg);
+  border: 1px solid var(--f-bad-line);
+}
+.focusRoot .fMeaningRose strong {
+  color: #912018;
+}
+.focusRoot .fMeaningEmerald {
+  color: #085d3a;
+  background: var(--f-ok-bg);
+  border: 1px solid var(--f-ok-line);
+}
+.focusRoot .fMeaningEmerald strong {
+  color: var(--f-ok);
+}
+.focusRoot .fTicker {
+  gap: 12px;
+  padding: 16px 18px;
+}
+.focusRoot .fTickerIcon {
+  color: var(--warn);
+  animation: none;
+}
+.focusRoot .fTickerIcon svg {
+  width: 18px;
+  height: 18px;
+}
+.focusRoot .fTickerText {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.focusRoot .fMarketBottom {
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 0;
+}
+.focusRoot .fMarketDeepCard {
+  padding: 18px;
+}
+.focusRoot .fMarketColumn {
+  gap: 12px;
+}
+.focusRoot .fSegList {
+  gap: 8px;
+}
+.focusRoot .fSegItem {
+  gap: 9px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.focusRoot .fSegBullet {
+  width: 5px;
+  height: 5px;
+  margin-top: 7px;
+  background: var(--accent);
+  box-shadow: none;
+}
+
+/* ---------- Tab 3: Focus Group ---------- */
+
+.focusRoot .fArchetypeCard {
+  padding: 20px;
+}
+.focusRoot .fSectionIntro {
+  margin-bottom: 14px;
+}
+.focusRoot .fArchetypeLayout {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 24px;
+  align-items: center;
+  margin-top: 16px;
+}
+.focusRoot .fDonutColumn {
+  display: flex;
+  justify-content: center;
+  position: relative;
+}
+.focusRoot .fDonutWrap {
+  position: relative;
+  width: 190px;
+  height: 190px;
+}
+.focusRoot .fDonutSvg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.focusRoot .fDonutCenter {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.focusRoot .fDonutTotal {
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: var(--ink);
+}
+.focusRoot .fDonutLabel {
+  margin-top: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.focusRoot .fDonutTip {
+  position: absolute;
+  left: 50%;
+  bottom: -12px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 8px rgba(16, 24, 40, 0.08);
+  font-size: 11px;
+  white-space: nowrap;
+  z-index: 2;
+}
+.focusRoot .fDonutTipName {
+  color: var(--ink-2);
+  font-weight: 550;
+}
+.focusRoot .fDonutTipVal {
+  color: var(--ink);
+  font-weight: 650;
+}
+.focusRoot .fLegendGrid {
+  display: grid;
+  gap: 2px;
+}
+.focusRoot .fLegendItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line-2);
+  font-size: 12.5px;
+}
+.focusRoot .fLegendItem:last-child {
+  border-bottom: 0;
+}
+.focusRoot .fLegendName {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+  font-weight: 500;
+}
+.focusRoot .fLegendWeight {
+  color: var(--ink);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.focusRoot .fDossierHead {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 12px;
+}
+.focusRoot .fDossierGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+}
+.focusRoot .fDossier {
+  border-radius: 10px;
+  overflow: hidden;
+  background-color: var(--surface) !important;
+  border-color: var(--line) !important;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04) !important;
+}
+.focusRoot .fDossierBody {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.focusRoot .fDossierTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.focusRoot .fDossierName {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.focusRoot .fDossierId {
+  font-size: 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--faint);
+}
+.focusRoot .fDossierMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+}
+.focusRoot .fDossierMetaItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.focusRoot .fDossierMetaItem svg {
+  color: var(--accent) !important;
+}
+.focusRoot .fDossierTags {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.focusRoot .fDossierTagRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.focusRoot .fDossierTagLabel {
+  width: 46px;
+  flex: 0 0 auto;
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.focusRoot .fDossierFriction {
+  margin-top: 2px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line-2);
+}
+.focusRoot .fFrictionLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 3px;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--f-warn);
+}
+.focusRoot .fFrictionText {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.focusRoot .fMorePersonas {
+  margin-top: 14px;
+  text-align: center;
+}
+.focusRoot .fMorePill {
+  display: inline-block;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+/* ---------- Tab 4: Simulation Results ---------- */
+
+.focusRoot .fResultsTab {
+  gap: 16px;
+}
+.focusRoot .fPulseCard {
+  padding: 18px;
+}
+.focusRoot .fPulseHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.focusRoot .fPulseBar {
+  display: flex;
+  height: 12px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--line-2);
+  gap: 2px;
+}
+.focusRoot .fPulseSeg {
+  height: 100%;
+  min-width: 3px;
+  position: relative;
+}
+.focusRoot .fPulseSegHover {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.focusRoot .fPulse-positive {
+  background: #12b76a;
+}
+.focusRoot .fPulse-mixed {
+  background: #f79009;
+}
+.focusRoot .fPulse-neutral {
+  background: #98a2b3;
+}
+.focusRoot .fPulse-negative {
+  background: #f04438;
+}
+.focusRoot .fPulseDot-positive {
+  background: #12b76a;
+}
+.focusRoot .fPulseDot-mixed {
+  background: #f79009;
+}
+.focusRoot .fPulseDot-neutral {
+  background: #98a2b3;
+}
+.focusRoot .fPulseDot-negative {
+  background: #f04438;
+}
+.focusRoot .fPulseLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 11px;
+}
+.focusRoot .fPulseLegendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.focusRoot .fBehaviorGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.focusRoot .fBehaviorCard {
+  padding: 16px;
+}
+.focusRoot .fCardBlob {
+  display: none;
+}
+.focusRoot .fBehaviorLabel {
+  margin-bottom: 8px;
+}
+.focusRoot .fBehaviorCount {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.focusRoot .fBehaviorNumber {
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+.focusRoot .fBehaviorNumberEmerald {
+  color: var(--f-ok);
+}
+.focusRoot .fBehaviorNumberBlue {
+  color: var(--f-info);
+}
+.focusRoot .fBehaviorNumberRose {
+  color: var(--f-bad);
+}
+.focusRoot .fBehaviorUnit {
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--muted);
+}
+.focusRoot .fBehaviorText {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.focusRoot .fFeedbackHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.focusRoot .fFilterBar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--surface-3);
+  border: 1px solid var(--line-2);
+}
+.focusRoot .fFilterBtn {
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  white-space: nowrap;
+}
+.focusRoot .fFilterBtn:hover {
+  color: var(--ink);
+}
+.focusRoot .fFilterActive,
+.focusRoot .fFilterActive:hover {
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow:
+    0 1px 2px rgba(16, 24, 40, 0.08),
+    0 0 0 1px rgba(16, 24, 40, 0.03);
+}
+.focusRoot .fCoverflow {
+  position: relative;
+  height: 336px;
+  overflow: hidden;
+}
+.focusRoot .fReactionCard {
+  position: absolute;
+  top: 0;
+  width: min(430px, 74%);
+  height: 320px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 15px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-top-width: 3px;
+  border-radius: 11px;
+  box-shadow: 0 4px 14px rgba(16, 24, 40, 0.08);
+  transition:
+    left 0.32s ease,
+    transform 0.32s ease,
+    opacity 0.32s ease;
+  cursor: default;
+}
+.focusRoot .fReactionBorder-positive {
+  border-top-color: #12b76a;
+}
+.focusRoot .fReactionBorder-mixed {
+  border-top-color: #f79009;
+}
+.focusRoot .fReactionBorder-neutral {
+  border-top-color: #98a2b3;
+}
+.focusRoot .fReactionBorder-negative {
+  border-top-color: #f04438;
+}
+.focusRoot .fReactionTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.focusRoot .fReactionName {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.focusRoot .fReactionArchetype {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.focusRoot .fReactionDot {
+  margin-top: 3px;
+}
+.focusRoot .fReactionChips {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.focusRoot .fMetricChip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
+}
+.focusRoot .fMetricChipLabel {
+  font-size: 8.5px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.focusRoot .fMetricChipVal {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.focusRoot .fQuoteBox {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 9px 11px 9px 24px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
+}
+.focusRoot .fQuoteMark {
+  position: absolute;
+  left: 8px;
+  top: 5px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 24px;
+  line-height: 1;
+  color: var(--accent-line);
+}
+.focusRoot .fQuoteText {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.focusRoot .fConcernBox {
+  padding-top: 7px;
+  border-top: 1px solid var(--line-2);
+}
+.focusRoot .fConcernLabel {
+  margin-bottom: 2px;
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--f-warn);
+}
+.focusRoot .fConcernText {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.focusRoot .fCoverflowArrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  box-shadow: 0 2px 8px rgba(16, 24, 40, 0.1);
+  z-index: 40;
+  padding: 0;
+}
+.focusRoot .fCoverflowPrev {
+  left: 4px;
+}
+.focusRoot .fCoverflowNext {
+  right: 4px;
+}
+.focusRoot .fCoverflowArrow:hover {
+  color: var(--accent);
+  border-color: var(--accent-line);
+}
+.focusRoot .fArrowHidden {
+  opacity: 0;
+  pointer-events: none;
+}
+.focusRoot .fCoverflowEmpty {
+  padding: 60px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+.focusRoot .fDotsRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.focusRoot .fPageDot {
+  width: 7px;
+  height: 7px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--line-strong);
+  transition:
+    width 0.2s ease,
+    background-color 0.2s ease;
+}
+.focusRoot .fPageDot:hover {
+  background: var(--faint);
+}
+.focusRoot .fPageDotActive,
+.focusRoot .fPageDotActive:hover {
+  width: 18px;
+  background: var(--accent);
+}
+
+/* ---------- Tab 5: Deep Analysis ---------- */
+
+.focusRoot .fDiagCard {
+  display: flex;
+  padding: 0;
+  overflow: hidden;
+}
+.focusRoot .fDiagBar {
+  width: 4px;
+  flex: 0 0 auto;
+  background: var(--accent);
+}
+.focusRoot .fDiagBody {
+  padding: 18px 20px;
+  min-width: 0;
+}
+.focusRoot .fDiagTitle {
+  margin-bottom: 6px;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.focusRoot .fDiagText {
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--ink-2);
+}
+.focusRoot .fFindings {
+  margin-top: 14px;
+}
+.focusRoot .fFindingsList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 7px;
+}
+.focusRoot .fFindingRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 12.5px;
+}
+.focusRoot .fFindingIndex {
+  color: var(--accent);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.focusRoot .fFindingChip {
+  flex: 1;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
+  color: var(--ink-2);
+  line-height: 1.5;
+}
+.focusRoot .fTab > div > .fHeadingIcon {
+  margin-bottom: 11px;
+}
+.focusRoot .fIndicatorsGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.focusRoot .fIndicatorCard {
+  padding: 16px;
+}
+.focusRoot .fIndicatorsGrid > .fSpan2 {
+  grid-column: span 2;
+}
+.focusRoot .fNpsHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.focusRoot .fBigNumber {
+  display: block;
+  font-size: 30px;
+  font-weight: 650;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+.focusRoot .fBaselineSide {
+  text-align: right;
+}
+.focusRoot .fBaselineVal {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--ink);
+}
+.focusRoot .fIndicatorCopy {
+  margin-top: 8px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.focusRoot .fNpsGauge {
+  margin: 18px 0 6px;
+}
+.focusRoot .fNpsTrack {
+  position: relative;
+  height: 7px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #fecdca, #fde9c8 45%, #e9ecf1 50%, #d7e9ff 55%, #abefc6);
+}
+.focusRoot .fNpsCenterLine {
+  position: absolute;
+  left: 50%;
+  top: -4px;
+  width: 1px;
+  height: 15px;
+  background: var(--line-strong);
+}
+.focusRoot .fNpsThumb {
+  position: absolute;
+  top: -4px;
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  background: var(--accent);
+  border: 2px solid #fff;
+  box-shadow: 0 1px 4px rgba(16, 24, 40, 0.25);
+}
+.focusRoot .fNpsScale {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.focusRoot .fNpsNeg {
+  color: var(--f-bad);
+}
+.focusRoot .fNpsPos {
+  color: var(--f-ok);
+}
+.focusRoot .fChurnRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+.focusRoot .fChurnRing {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  flex: 0 0 auto;
+}
+.focusRoot .fChurnRingValue {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 650;
+}
+.focusRoot .fChurnHeadline {
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.45;
+  color: var(--ink);
+}
+.focusRoot .fChurnBaseline {
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.focusRoot .fPolarHead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.focusRoot .fPolarBar {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  margin: 10px 0 2px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--line-2);
+}
+.focusRoot .fPolarPos {
+  background: #12b76a;
+}
+.focusRoot .fPolarMid {
+  flex: 1;
+  background: #e9ecf1;
+}
+.focusRoot .fPolarNeg {
+  background: #f04438;
+}
+.focusRoot .fGrowthRow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 6px 0 2px;
+}
+.focusRoot .fGrowthNumber {
+  display: block;
+  font-size: 23px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.focusRoot .fVDivider {
+  width: 1px;
+  height: 32px;
+  background: var(--line);
+}
+.focusRoot .fRiskGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 12px;
+}
+.focusRoot .fRiskCard {
+  padding: 13px 14px 14px 15px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--line-strong);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+.focusRoot .fRiskHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+.focusRoot .fRiskName {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.focusRoot .fRiskBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-3);
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.focusRoot .fRiskHeadline {
+  margin-bottom: 9px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.focusRoot .fRiskMetrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line-2);
+}
+.focusRoot .fRiskMetric {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.focusRoot .fRiskMetricLabel {
+  font-size: 8.5px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.focusRoot .fRiskMetricVal {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.focusRoot .fStatusCritical .fRiskBadge {
+  color: var(--f-bad);
+  background: var(--f-bad-bg);
+  border-color: var(--f-bad-line);
+}
+.focusRoot .fRiskCard.fStatusCritical {
+  border-left-color: #d92d20;
+}
+.focusRoot .fStatusAtRisk .fRiskBadge {
+  color: var(--f-warn);
+  background: var(--f-warn-bg);
+  border-color: var(--f-warn-line);
+}
+.focusRoot .fRiskCard.fStatusAtRisk {
+  border-left-color: #f79009;
+}
+.focusRoot .fStatusNeutral .fRiskBadge {
+  color: var(--ink-2);
+  background: var(--surface-3);
+  border-color: var(--line);
+}
+.focusRoot .fStatusPositive .fRiskBadge {
+  color: var(--f-info);
+  background: var(--f-info-bg);
+  border-color: var(--f-info-line);
+}
+.focusRoot .fRiskCard.fStatusPositive {
+  border-left-color: var(--accent);
+}
+.focusRoot .fStatusStrong .fRiskBadge {
+  color: var(--f-ok);
+  background: var(--f-ok-bg);
+  border-color: var(--f-ok-line);
+}
+.focusRoot .fRiskCard.fStatusStrong {
+  border-left-color: #12b76a;
+}
+.focusRoot .fThemesSub {
+  margin: -5px 0 11px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.focusRoot .fThemesGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+.focusRoot .fThemeCard {
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+.focusRoot .fThemeHead {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 7px;
+}
+.focusRoot .fThemeDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  flex: 0 0 auto;
+}
+.focusRoot .fThemeName {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.focusRoot .fThemeQuote {
+  position: relative;
+  padding-left: 17px;
+}
+.focusRoot .fThemeMark {
+  left: 0;
+  top: -2px;
+  font-size: 22px;
+}
+.focusRoot .fThemeQuoteText {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+
+/* ---------- Outcome validation + actuals ---------- */
+
+.focusRoot .fValidationCard {
+  padding: 20px;
+}
+.focusRoot .fValidationHead {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.focusRoot .fValidationHead h2 {
+  font-size: 16px;
+}
+.focusRoot .fActuals {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.focusRoot .fOutcomeSummary {
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.focusRoot .fOutcomeSummaryHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 11px;
+}
+.focusRoot .fOutcomeRecorded {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--f-ok);
+}
+.focusRoot .fOutcomeTag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  color: var(--accent-ink);
+  font-size: 10.5px;
+  font-weight: 550;
+}
+.focusRoot .fOutcomeGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.focusRoot .fOutcomeCell {
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+}
+.focusRoot .fOutcomeCellLabel {
+  margin-bottom: 4px;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.focusRoot .fOutcomeCellValue {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+.focusRoot .fOutcomeSim {
+  color: var(--muted);
+}
+.focusRoot .fOutcomeArrow {
+  color: var(--faint);
+  font-weight: 400;
+}
+.focusRoot .fOutcomeObs {
+  color: var(--accent);
+}
+.focusRoot .fOutcomeCellNote {
+  margin-top: 5px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.focusRoot .fOutcomeCellNote strong {
+  font-weight: 650;
+}
+.focusRoot .fOutcomeCaveat {
+  margin-top: 10px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--faint);
+}
+.focusRoot .fOutcomeNotes {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-2);
+}
+.focusRoot .fOutcomeNotesText {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.focusRoot .fActualsForm {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.focusRoot .fActualsHint {
+  font-size: 12px;
+  color: var(--muted);
+}
+.focusRoot .fActualsFields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.focusRoot .fActualsActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.focusRoot .fField {
+  gap: 5px;
+}
+
+/* ---------- Tab 6: Strategic Playbook ---------- */
+
+.focusRoot .fPlaybook {
+  gap: 18px;
+}
+.focusRoot .fBreadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--faint);
+}
+.focusRoot .fBreadcrumbStrong {
+  color: var(--ink-2);
+  font-weight: 550;
+}
+.focusRoot .fBreadcrumbVerdict {
+  font-weight: 650;
+}
+.focusRoot .fVerdictProceedText {
+  color: var(--f-ok);
+}
+.focusRoot .fVerdictPivotText {
+  color: var(--f-warn);
+}
+.focusRoot .fVerdictAbandonText {
+  color: var(--f-bad);
+}
+.focusRoot .fVerdictCard {
+  position: relative;
+  padding: 20px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+.focusRoot .fVerdictCard.fVerdictProceed {
+  background: #f3fbf7;
+  border-color: var(--f-ok-line);
+}
+.focusRoot .fVerdictCard.fVerdictPivot {
+  background: #fffbf1;
+  border-color: var(--f-warn-line);
+}
+.focusRoot .fVerdictCard.fVerdictAbandon {
+  background: #fff6f5;
+  border-color: var(--f-bad-line);
+}
+.focusRoot .fVerdictGlow {
+  display: none;
+}
+.focusRoot .fVerdictHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+.focusRoot .fVerdictBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.focusRoot .fVerdictProceed .fVerdictBadge {
+  background: #067647;
+}
+.focusRoot .fVerdictPivot .fVerdictBadge {
+  background: #b54708;
+}
+.focusRoot .fVerdictAbandon .fVerdictBadge {
+  background: #b42318;
+}
+.focusRoot .fVerdictLabel {
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.focusRoot .fAdvisorMessage {
+  margin-bottom: 12px;
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 1.6;
+  color: var(--ink);
+}
+.focusRoot .fRationaleBox {
+  padding: 12px 13px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(16, 24, 40, 0.06);
+}
+.focusRoot .fRationaleText {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.focusRoot .fDeltaCard {
+  padding: 0;
+  overflow: hidden;
+}
+.focusRoot .fDeltaRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+}
+.focusRoot .fDeltaRowBordered {
+  border-bottom: 1px solid var(--line-2);
+}
+.focusRoot .fDeltaMetric {
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--ink);
+}
+.focusRoot .fDeltaCompare {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  font-size: 12px;
+}
+.focusRoot .fDeltaBaseline {
+  color: var(--muted);
+}
+.focusRoot .fDeltaArrow {
+  color: var(--faint);
+  flex: 0 0 auto;
+}
+.focusRoot .fDeltaOutcome {
+  color: var(--ink);
+  font-weight: 600;
+}
+.focusRoot .fDeltaRight {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  justify-self: end;
+}
+.focusRoot .fDeltaValue {
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.focusRoot .fSeverityPill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.focusRoot .fSevLow {
+  color: var(--f-ok);
+  background: var(--f-ok-bg);
+  border-color: var(--f-ok-line);
+}
+.focusRoot .fSevMedium {
+  color: var(--f-info);
+  background: var(--f-info-bg);
+  border-color: var(--f-info-line);
+}
+.focusRoot .fSevHigh {
+  color: var(--f-warn);
+  background: var(--f-warn-bg);
+  border-color: var(--f-warn-line);
+}
+.focusRoot .fSevCritical {
+  color: var(--f-bad);
+  background: var(--f-bad-bg);
+  border-color: var(--f-bad-line);
+}
+.focusRoot .fSevLowText {
+  color: var(--f-ok);
+}
+.focusRoot .fSevMediumText {
+  color: var(--f-info);
+}
+.focusRoot .fSevHighText {
+  color: var(--f-warn);
+}
+.focusRoot .fSevCriticalText {
+  color: var(--f-bad);
+}
+.focusRoot .fNetAssessment {
+  padding: 12px 16px;
+  background: var(--surface-2);
+  border-top: 1px solid var(--line-2);
+}
+.focusRoot .fPlaybookHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 11px;
+}
+.focusRoot .fPlaybookCount {
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.focusRoot .fPlaybookCarousel {
+  position: relative;
+}
+.focusRoot .fPlaybookCard {
+  padding: 18px;
+}
+.focusRoot .fPlaybookCardHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 11px;
+}
+.focusRoot .fPlaybookSegName {
+  font-size: 15.5px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.focusRoot .fApproachBox {
+  margin-bottom: 10px;
+  padding: 11px 13px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+}
+.focusRoot .fApproachLabel {
+  margin-bottom: 3px;
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.focusRoot .fApproachBox .fApproachLabel {
+  color: var(--accent-ink);
+}
+.focusRoot .fApproachText {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #22336b;
+}
+.focusRoot .fProfitBox {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--f-warn-bg);
+  border: 1px solid var(--f-warn-line);
+}
+.focusRoot .fProfitLabel {
+  margin-bottom: 2px;
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--f-warn);
+}
+.focusRoot .fProfitText {
+  font-size: 12px;
+  line-height: 1.55;
+  color: #7a3b0a;
+}
+.focusRoot .fAdviceCols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 20px;
+}
+.focusRoot .fAdviceLabel {
+  margin-bottom: 3px;
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.focusRoot .fAdviceText {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.focusRoot .fCarouselArrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  box-shadow: 0 2px 8px rgba(16, 24, 40, 0.1);
+  z-index: 3;
+  padding: 0;
+}
+.focusRoot .fCarouselPrev {
+  left: -12px;
+}
+.focusRoot .fCarouselNext {
+  right: -12px;
+}
+.focusRoot .fCarouselArrow:hover {
+  color: var(--accent);
+  border-color: var(--accent-line);
+}
+.focusRoot .fCarouselArrowHidden {
+  opacity: 0;
+  pointer-events: none;
+}
+.focusRoot .fChevron {
+  width: 16px;
+  height: 16px;
+}
+.focusRoot .fPivotCard {
+  position: relative;
+  padding: 18px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--accent-line);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+.focusRoot .fPivotTopLine {
+  display: none;
+}
+.focusRoot .fPivotHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+.focusRoot .fPivotCopy {
+  margin-bottom: 11px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.focusRoot .fRevisedBox {
+  margin-bottom: 13px;
+  padding: 11px 12px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
+}
+.focusRoot .fRevisedText {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.focusRoot .fPivotBtn {
+  margin-top: 2px;
+}
+.focusRoot .fPivotHint {
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--faint);
+}
+.focusRoot .fTradeoffs {
+  padding-top: 2px;
+}
+.focusRoot .fTradeoffList {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.focusRoot .fTradeoffRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: var(--f-warn-bg);
+  border: 1px solid var(--f-warn-line);
+}
+.focusRoot .fProfitNotes {
+  margin-top: 12px;
+  padding: 11px 13px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
+}
+
+/* ---------- History modal + comparison ---------- */
+
+.focusRoot .fModalBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 44px 16px;
+  overflow-y: auto;
+  background: rgba(15, 23, 42, 0.4);
+  backdrop-filter: blur(3px);
+}
+.focusRoot .fModal {
+  width: min(880px, 100%);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 24px 60px rgba(16, 24, 40, 0.22);
+  overflow: hidden;
+}
+.focusRoot .fModalHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line-2);
+}
+.focusRoot .fModalTitle {
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.focusRoot .fModalSub {
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.focusRoot .fModalHeadActions {
+  display: flex;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.focusRoot .fModalBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: min(62vh, 560px);
+  overflow-y: auto;
+  padding: 14px 20px;
+}
+.focusRoot .fModalFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 11px 20px;
+  border-top: 1px solid var(--line-2);
+  background: var(--surface-2);
+}
+.focusRoot .fModalError {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: var(--f-bad-bg);
+  border: 1px solid var(--f-bad-line);
+  color: var(--f-bad);
+  font-size: 12px;
+}
+.focusRoot .fHistoryList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.focusRoot .fRunRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.focusRoot .fRunRow:hover {
+  border-color: var(--accent-line);
+  box-shadow: 0 2px 8px rgba(16, 24, 40, 0.05);
+}
+.focusRoot .fRunSelected {
+  border-color: var(--accent-line);
+  background: #f7f9ff;
+}
+.focusRoot .fRunCheck {
+  padding-top: 2px;
+  flex: 0 0 auto;
+}
+.focusRoot .fRunCheck input {
+  display: inline-block;
+}
+.focusRoot .fRunInfo {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.focusRoot .fRunTitleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 7px;
+}
+.focusRoot .fRunCompany {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.focusRoot .fRunScenario {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.focusRoot .fRunMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  font-size: 11px;
+  color: var(--faint);
+}
+.focusRoot .fRunMetaItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.focusRoot .fRunParentMeta {
+  color: var(--accent);
+}
+.focusRoot .fRunActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  flex: 0 0 auto;
+}
+.focusRoot .fMiniVerdict {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.focusRoot .fVerdictProceedPill {
+  color: var(--f-ok);
+  background: var(--f-ok-bg);
+  border-color: var(--f-ok-line);
+}
+.focusRoot .fVerdictPivotPill {
+  color: var(--f-warn);
+  background: var(--f-warn-bg);
+  border-color: var(--f-warn-line);
+}
+.focusRoot .fVerdictAbandonPill {
+  color: var(--f-bad);
+  background: var(--f-bad-bg);
+  border-color: var(--f-bad-line);
+}
+.focusRoot .fEmptyState {
+  padding: 32px 16px;
+  text-align: center;
+}
+.focusRoot .fEmptyTitle {
+  margin-bottom: 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.focusRoot .fEmptyText {
+  max-width: 400px;
+  margin: 0 auto 12px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.focusRoot .fEmptyActions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.focusRoot .fCompareLoading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 34px 16px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.focusRoot .fCompare {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.focusRoot .fCompareTop {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.focusRoot .fCompareTitle {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.focusRoot .fCompareCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+}
+.focusRoot .fCompareCard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.focusRoot .fCompareCardHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+.focusRoot .fCompareCompany {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.focusRoot .fCompareDate {
+  margin-top: 2px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.focusRoot .fCompareScenario {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.focusRoot .fCompareParent {
+  font-size: 11px;
+  color: var(--accent);
+}
+.focusRoot .fCompareTableWrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.focusRoot .fCompareTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.focusRoot .fCompareTable th,
+.focusRoot .fCompareTable td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line-2);
+  text-align: left;
+  vertical-align: top;
+}
+.focusRoot .fCompareTable tr:last-child th,
+.focusRoot .fCompareTable tr:last-child td {
+  border-bottom: 0;
+}
+.focusRoot .fCompareTable thead th {
+  background: var(--surface-2);
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.focusRoot .fCompareTable tbody th {
+  width: 30%;
+  background: var(--surface-2);
+  font-weight: 550;
+  color: var(--ink-2);
+}
+.focusRoot .fCompareValue {
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.focusRoot .fCompareText {
+  color: var(--ink-2);
+}
+.focusRoot .fCompareFootnote {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--faint);
+}
+.focusRoot .fCompareBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.focusRoot .fCompareBarText {
+  font-size: 12px;
+  color: var(--muted);
+}
+.focusRoot .fVerdictInline {
+  font-weight: 600;
+}
+
+/* ---------- Responsive ---------- */
+
+@media (max-width: 860px) {
+  .focusRoot .fSetup {
+    max-width: 720px;
+  }
+  .focusRoot .fIndicatorsGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .focusRoot .fIndicatorsGrid > .fSpan2 {
+    grid-column: span 2;
+  }
+  .focusRoot .fArchGrid4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .focusRoot .focusTop {
+    padding: 0 14px;
+    gap: 7px;
+  }
+  .focusRoot .focusTopBadge {
+    display: none;
+  }
+  .focusRoot .focusTopLink {
+    font-size: 12px;
+    padding: 5px;
+  }
+  .focusRoot .fScreen {
+    padding: 22px 14px 44px;
+  }
+  .focusRoot .fCenterCol {
+    padding-top: 34px;
+  }
+  .focusRoot .fDashboard {
+    padding: 18px 14px 48px;
+  }
+  .focusRoot .fSetupCardBody {
+    padding: 16px;
+  }
+  .focusRoot .fScenarioCard {
+    padding: 16px;
+  }
+  .focusRoot .fGlassGrid {
+    grid-template-columns: 1fr;
+  }
+  .focusRoot .fDemoGrid {
+    grid-template-columns: 1fr;
+  }
+  .focusRoot .fIntelGrid {
+    grid-template-columns: 1fr;
+  }
+  .focusRoot .fPainList {
+    grid-template-columns: 1fr;
+  }
+  .focusRoot .fMarketTop,
+  .focusRoot .fMarketBottom {
+    grid-template-columns: 1fr;
+  }
+  .focusRoot .fBehaviorGrid {
+    grid-template-columns: 1fr;
+  }
+  .focusRoot .fArchetypeLayout {
+    grid-template-columns: 1fr;
+    gap: 18px;
+    justify-items: center;
+  }
+  .focusRoot .fArchetypeLayout > div:last-child {
+    width: 100%;
+  }
+  .focusRoot .fDossierGrid {
+    grid-template-columns: 1fr;
+  }
+  .focusRoot .fReactionCard {
+    width: min(430px, 88%);
+  }
+  .focusRoot .fCoverflowArrow {
+    width: 30px;
+    height: 30px;
+  }
+  .focusRoot .fCoverflowPrev {
+    left: 0;
+  }
+  .focusRoot .fCoverflowNext {
+    right: 0;
+  }
+  .focusRoot .fIndicatorsGrid {
+    grid-template-columns: 1fr;
+  }
+  .focusRoot .fIndicatorsGrid > .fSpan2 {
+    grid-column: auto;
+  }
+  .focusRoot .fDeltaRow {
+    grid-template-columns: 1fr;
+    gap: 6px;
+    padding: 11px 13px;
+  }
+  .focusRoot .fDeltaRight {
+    justify-self: start;
+  }
+  .focusRoot .fAdviceCols {
+    grid-template-columns: 1fr;
+  }
+  .focusRoot .fOutcomeGrid {
+    grid-template-columns: 1fr;
+  }
+  .focusRoot .fActualsFields {
+    grid-template-columns: 1fr;
+  }
+  .focusRoot .fPlaybookHead {
+    flex-wrap: wrap;
+  }
+  .focusRoot .fCarouselPrev {
+    left: -6px;
+  }
+  .focusRoot .fCarouselNext {
+    right: -6px;
+  }
+  .focusRoot .fModalBackdrop {
+    padding: 16px 10px;
+  }
+  .focusRoot .fModalHead,
+  .focusRoot .fModalBody,
+  .focusRoot .fModalFoot {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .focusRoot .fRunRow {
+    flex-wrap: wrap;
+  }
+  .focusRoot .fRunActions {
+    width: 100%;
+    justify-content: flex-start;
+    padding-left: 25px;
+  }
+  .focusRoot .fCompareTable tbody th {
+    width: 38%;
+  }
+}
+
+@media (max-width: 560px) {
+  .focusRoot .fFormRow {
+    flex-direction: column;
+  }
+  .focusRoot .fBuildBtn {
+    width: 100%;
+  }
+  .focusRoot .fTabBtn {
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+  .focusRoot .fArchGrid4 {
+    grid-template-columns: 1fr 1fr;
+  }
+  .focusRoot .fReactionCard {
+    width: 92%;
+    height: 338px;
+    padding: 12px;
+  }
+  .focusRoot .fCoverflow {
+    height: 354px;
+  }
+  .focusRoot .fReactionChips {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .focusRoot .fRiskMetrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .focusRoot .fHeadingIcon {
+    font-size: 15px;
+  }
+  .focusRoot .fModalHead {
+    flex-direction: column;
+  }
+  .focusRoot .fModalHeadActions {
+    align-self: flex-end;
+  }
+  .focusRoot .fCompareTop {
+    flex-wrap: wrap;
+  }
+  .focusRoot .fCompareCards {
+    grid-template-columns: 1fr;
+  }
+  .focusRoot .fPageDot {
+    width: 6px;
+    height: 6px;
+  }
+}
+
+@media print {
+  .focusRoot .focusTop,
+  .focusRoot .fModalBackdrop {
+    display: none;
+  }
+}
