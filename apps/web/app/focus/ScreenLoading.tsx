@@ -25,25 +25,25 @@ const PHASE_DATA: Record<
 > = {
   "Phase 1/4": {
     title: "Building Your Focus Group",
-    tip: "The focus simulator is generating your AI focus group — diverse personas modeled on real-world demographic data, not random profiles. Each archetype is weighted to reflect the actual composition of this company's customer base.",
+    tip: "Building a synthetic audience from the company profile and estimated segment weights.",
     icon: "scan",
     pct: 25,
   },
   "Phase 2/4": {
     title: "Simulating Individual Reactions",
-    tip: "Each persona independently evaluates your scenario based on their income, habits, and pain points — just like a real focus group participant. No two reactions are alike because no two customers are alike.",
+    tip: "Each profile considers your offer against its budget, habits and preferences.",
     icon: "personas",
     pct: 50,
   },
   "Phase 3/4": {
     title: "Crunching Market Intelligence",
-    tip: "We compute 14 market indicators including NPS, churn risk, loyalty paradox rate, and income-sentiment correlation. Simultaneously, we fetch your company's real-world baseline to ground our predictions in reality.",
+    tip: "Calculating indicators from the reactions and checking for baseline estimates.",
     icon: "metrics",
     pct: 75,
   },
   "Phase 4/4": {
     title: "Generating Strategic Playbook",
-    tip: "Our strategic advisor compares simulated outcomes against your company's current metrics to deliver profit-optimized, segment-specific recommendations — the kind of analysis that typically costs thousands from a consulting firm.",
+    tip: "Turning the results into a recommendation and actions for each segment.",
     icon: "strategy",
     pct: 95,
   },

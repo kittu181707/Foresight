@@ -1,6 +1,6 @@
 import { Info, Zap } from "lucide-react";
 import type { BaselineContext, DemographicMap } from "./types";
-import { extractNumber } from "./format";
+
 import { BaselineRing } from "./charts";
 import {
   LiftCard,
@@ -28,22 +28,30 @@ export default function Tab2MarketLandscape({
     );
   }
 
-  const churnNum = extractNumber(baseline.current_estimated_churn, 5);
-  const npsNum = extractNumber(baseline.current_estimated_nps, 40);
-  const npsRingPct = Math.max(0, Math.min(100, (npsNum + 100) / 2));
+  // Skip unknown values, ranges and dates instead of showing an invented gauge.
+  const metric = (raw: string | null | undefined, min: number) => {
+    if (!raw) return null;
+    const values = raw.match(/[+-]?\d+(?:\.\d+)?/g);
+    if (values?.length !== 1 || /unknown|unavailable|not reported/i.test(raw)) return null;
+    const value = Number(values[0]);
+    return value >= min && value <= 100 ? value : null;
+  };
+  const churnNum = metric(baseline.current_estimated_churn, 0);
+  const npsNum = metric(baseline.current_estimated_nps, -100);
+
 
   return (
     <div className="fs-stack fFadeIn">
       <div className="fs-grid fs-grid-2">
         <LiftCard accent="rose" padding="md">
           <div className="fs-row" style={{ gap: 18, alignItems: "center" }}>
-            <BaselineRing
+            {churnNum !== null && <BaselineRing
               pct={churnNum}
               color="#e11d48"
               track="#ffe4e6"
               label={`${churnNum}%`}
               textColor="var(--ink)"
-            />
+            />}
             <div style={{ minWidth: 0 }}>
               <span className="fs-kicker" style={{ color: "var(--rose-ink)" }}>
                 Estimated annual churn
@@ -75,13 +83,13 @@ export default function Tab2MarketLandscape({
 
         <LiftCard accent="emerald" padding="md">
           <div className="fs-row" style={{ gap: 18, alignItems: "center" }}>
-            <BaselineRing
-              pct={npsRingPct}
+            {npsNum !== null && <BaselineRing
+              pct={(npsNum + 100) / 2}
               color="#059669"
               track="#d1fae5"
               label={`${npsNum > 0 ? "+" : ""}${npsNum}`}
               textColor="var(--ink)"
-            />
+            />}
             <div style={{ minWidth: 0 }}>
               <span
                 className="fs-kicker"

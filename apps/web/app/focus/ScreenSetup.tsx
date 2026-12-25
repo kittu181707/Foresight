@@ -20,8 +20,8 @@ import ScreenLoading from "./ScreenLoading";
 
 const SIZE_DESCRIPTIONS: Record<number, string> = {
   10: "Generates 10 AI profiles. Best for rapid testing and checking if your prompt is clear.",
-  50: "Generates 50 unique AI profiles. Provides a balanced, statistically significant market analysis.",
-  100: "Generates 100 AI profiles. Deepest segmentation, ideal for uncovering niche edge-cases.",
+  50: "Explore reactions across 50 synthetic profiles. These are simulated responses, not a customer sample.",
+  100: "Explore more segment variation with 100 synthetic profiles.",
 };
 
 export default function ScreenSetup() {
