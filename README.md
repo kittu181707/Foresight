@@ -7,7 +7,7 @@
 
   A research workspace for comparing offers with matched synthetic audiences, inspecting the evidence behind reactions, and planning a real customer test.
 
-  [Live workspace](https://foresight-smoky.vercel.app) · [How it works](docs/workflow.md) · [Architecture](docs/architecture.md)
+  [Live workspace](https://foresight-smoky.vercel.app) · [Watch the demo](https://youtu.be/YmWapjY5IxE) · [How it works](docs/workflow.md) · [Architecture](docs/architecture.md)
 
   **Slay Hacks** · **Adaption** · **OpenUI Lang** · **FastAPI** · **Next.js**
 </div>
@@ -34,7 +34,7 @@ Synthetic choices are hypotheses. They do not establish real demand, conversion 
 
 ## Live application and walkthrough
 
-**[Open Foresight](https://foresight-smoky.vercel.app)**
+**[Open Foresight](https://foresight-smoky.vercel.app)** · **[Watch the project demo](https://youtu.be/YmWapjY5IxE)**
 
 <div align="center">
   <a href="https://foresight-smoky.vercel.app">
