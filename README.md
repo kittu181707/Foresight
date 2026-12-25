@@ -62,6 +62,14 @@ The hosted API may take a little time to wake after inactivity. Projects are ass
 
 ---
 
+## Example decision
+
+Consider a hypothetical Spotify feature that generates a commute-length playlist for an extra monthly fee while keeping ads. In an example 50-profile run, 29 reactions were negative, 17 neutral and 4 mixed. The simulated playbook recommended abandoning that offer. A separate free variant also returned Abandon.
+
+The two runs used separately generated audiences, so their difference cannot isolate the effect of price. A useful next step would be to test matched terms with real listeners. This example illustrates the workflow and makes no claim about Spotify customers.
+
+---
+
 ## System architecture
 
 ```mermaid
@@ -101,14 +109,6 @@ flowchart TD
 - **Make uncertainty actionable.** Missing data, ties or inconsistent trials can withhold a recommendation. A simulated lead is a reason to test with people.
 - **Keep the original prediction.** Revisions and validation checks preserve earlier studies so the team can inspect what changed.
 
----
-
-## Example decision
-
-Consider a hypothetical Spotify feature that generates a commute-length playlist for an extra monthly fee while keeping ads. In an example 50-profile run, 29 reactions were negative, 17 neutral and 4 mixed. The simulated playbook recommended abandoning that offer. A separate free variant also returned Abandon.
-
-The two runs used separately generated audiences, so their difference cannot isolate the effect of price. A useful next step would be to test matched terms with real listeners. This example illustrates the workflow and makes no claim about Spotify customers.
-
 ## Technology stack
 
 | Layer | Technology |
@@ -125,6 +125,14 @@ The two runs used separately generated audiences, so their difference cannot iso
 ## Why Adaption?
 
 The hosted workflow uses Adaption for model responses across profile generation, matched choices and analysis. Foresight separates provider responses from the calculations, so the worker can track requests and the interface can expose incomplete results. Adaption chat does not provide an embeddings endpoint here, so objection grouping uses wording overlap on that path. Other configured providers can supply embeddings.
+
+## Repository guide
+
+| Path | Contents |
+| --- | --- |
+| [apps/web](apps/web) | Workspace, reports, comparison views and OpenUI rendering |
+| [apps/api](apps/api) | Research, model jobs, analytics, persistence and validation |
+| [docs](docs) | Architecture, workflow, provider configuration and benchmarking |
 
 ## Run locally
 
@@ -148,15 +156,7 @@ npm run dev -- --hostname 127.0.0.1 --port 3173
 
 Open [http://127.0.0.1:3173](http://127.0.0.1:3173). Set `FORESIGHT_API` if the API runs at a different address. A new workspace starts empty.
 
-### Repository guide
-
-| Path | Contents |
-| --- | --- |
-| [apps/web](apps/web) | Workspace, reports, comparison views and OpenUI rendering |
-| [apps/api](apps/api) | Research, model jobs, analytics, persistence and validation |
-| [docs](docs) | Architecture, workflow, provider configuration and benchmarking |
-
-### Checks
+## Checks
 
 ```sh
 cd apps/api
