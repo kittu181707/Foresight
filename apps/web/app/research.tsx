@@ -44,8 +44,8 @@ export type Research = {
     source: number;
     quote: string;
     purchase_cycle: string | null;
-    decision_factors: string;
-    barriers: string;
+    decision_factors: string | null;
+    barriers: string | null;
   } | null;
   items: {
     id: number;
@@ -290,8 +290,8 @@ export function Findings({ data }: { data: Research }) {
           </strong>
           <p>{data.industry.quote}</p>
           <p>Industry hypotheses · {data.industry.purchase_cycle?.trim() || "unknown"}</p>
-          <p>{data.industry.decision_factors}</p>
-          <p>Barriers · {data.industry.barriers}</p>
+          <p>Decision factors · {data.industry.decision_factors?.trim() || "unknown"}</p>
+          <p>Barriers · {data.industry.barriers?.trim() || "unknown"}</p>
         </article>
       )}
       {data.customer_mix && (

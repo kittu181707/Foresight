@@ -131,6 +131,101 @@ def test_intelligence_keeps_unknown_purchase_cycle():
     assert blank.industry.purchase_cycle is None
 
 
+def industry_payload(**overrides):
+    quote = "Shopify Inc. is a Canadian multinational e-commerce company."
+    industry = {
+        "sector": "E-commerce",
+        "source": 1,
+        "quote": quote,
+        "purchase_cycle": "Merchants review plans as stores grow.",
+        "decision_factors": "Merchants compare platform fees and checkout tools.",
+        "barriers": "Switching storefronts has migration cost.",
+    }
+    industry.update(overrides)
+    return {
+        "claims": [{"topic": "Product", "source": 1, "quote": quote}],
+        "customer_locations": [],
+        "industry": industry,
+    }
+
+
+def test_intelligence_keeps_unknown_decision_factors_and_barriers():
+    for field in ("decision_factors", "barriers"):
+        empty = discovery.Intelligence.model_validate(industry_payload(**{field: ""}))
+        assert empty.industry is not None
+        assert getattr(empty.industry, field) is None
+        omitted_industry = {
+            key: value for key, value in industry_payload()["industry"].items() if key != field
+        }
+        omitted = discovery.Intelligence.model_validate(
+            {**industry_payload(), "industry": omitted_industry}
+        )
+        assert omitted.industry is not None
+        assert getattr(omitted.industry, field) is None
+        blank = discovery.Intelligence.model_validate(industry_payload(**{field: "   "}))
+        assert blank.industry is not None
+        assert getattr(blank.industry, field) is None
+    both = discovery.Intelligence.model_validate(
+        industry_payload(decision_factors="", barriers="", purchase_cycle="")
+    )
+    assert both.industry is not None
+    assert both.industry.decision_factors is None
+    assert both.industry.barriers is None
+    assert both.industry.purchase_cycle is None
+    assert both.claims
+
+
+def test_intelligence_keeps_claims_when_optional_fields_are_empty():
+    quote = "Shopify Inc. is a Canadian multinational e-commerce company."
+    missing_claims = discovery.Intelligence.model_validate(
+        {"customer_locations": [], "industry": None}
+    )
+    assert missing_claims.claims == []
+    dropped = discovery.Intelligence.model_validate(
+        {
+            "claims": [
+                {"topic": "Product", "source": 1, "quote": ""},
+                {"topic": "Product", "source": 1, "quote": quote},
+            ],
+            "customer_locations": ["", "Canada", "   "],
+            "industry": None,
+        }
+    )
+    assert [claim.quote for claim in dropped.claims] == [quote]
+    assert dropped.customer_locations == ["Canada"]
+    incomplete = discovery.Intelligence.model_validate(industry_payload(sector="", quote=quote))
+    assert incomplete.industry is None
+    assert incomplete.claims
+    blank_industry = discovery.Intelligence.model_validate(
+        {"claims": [{"topic": "Product", "source": 1, "quote": quote}], "industry": ""}
+    )
+    assert blank_industry.industry is None
+    strict = industry_payload()
+    kept = discovery.Intelligence.model_validate(strict)
+    assert kept.industry is not None
+    assert kept.industry.sector == "E-commerce"
+    assert kept.industry.quote == quote
+
+
+def test_population_keeps_groups_when_a_brief_is_empty():
+    result = discovery.Population.model_validate(
+        {
+            "segments": [
+                {"name": "Empty brief", "brief": "", "source": 1, "weight": 40},
+                {
+                    "name": "Independent store owners",
+                    "brief": "Merchants comparing checkout tools against their current storefront habit.",
+                    "source": 1,
+                    "weight": 60,
+                },
+            ]
+        }
+    )
+    assert [group.name for group in result.segments] == ["Independent store owners"]
+    omitted = discovery.Population.model_validate({})
+    assert omitted.segments == []
+
+
 def test_cited_offer_uses_business_model_when_no_product_claim():
     offer = discovery.cited_offer(
         {
@@ -621,3 +716,132 @@ def test_discover_keeps_audience_when_purchase_cycle_is_empty(tmp_path, monkeypa
         offer = response.json()["facts"]["offer"]["value"]
         assert offer == discovery.clip_offer(SHOPIFY_WIKI)
         assert "Shell" not in offer
+
+
+def test_discover_keeps_audience_when_decision_factors_and_barriers_are_empty(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(
+        discovery,
+        "identity",
+        lambda _: {
+            "kind": "Company overview · verify identity",
+            "title": "Shopify",
+            "url": "https://en.wikipedia.org/wiki/Shopify",
+            "excerpt": SHOPIFY_WIKI,
+            "captured": "today",
+            "published": None,
+            "prices": [],
+            "alternates": [],
+        },
+    )
+    monkeypatch.setattr(
+        discovery.signals,
+        "sources",
+        lambda _: (
+            [
+                {
+                    "id": 1,
+                    "kind": "Public page",
+                    "excerpt": SHOPIFY_PAGE,
+                    "url": "https://www.shopify.com/",
+                    "captured": "today",
+                    "published": None,
+                    "prices": [],
+                }
+            ],
+            [],
+        ),
+    )
+    monkeypatch.setattr(discovery.signals, "benchmark_sources", lambda _: ([], []))
+    calls = {"n": 0}
+
+    def complete(*_):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return {
+                "message": {
+                    "content": json.dumps(
+                        {
+                            "claims": [
+                                {"topic": "Product", "source": 2, "quote": SHOPIFY_WIKI},
+                                {"topic": "Pricing", "source": 2, "quote": ""},
+                            ],
+                            "customer_locations": ["", "Canada"],
+                            "industry": {
+                                "sector": "E-commerce",
+                                "source": 2,
+                                "quote": SHOPIFY_WIKI,
+                                "purchase_cycle": "",
+                                "decision_factors": "",
+                                "barriers": "   ",
+                            },
+                        }
+                    )
+                }
+            }
+        return {
+            "message": {
+                "content": json.dumps(
+                    {
+                        "segments": [
+                            {
+                                "name": "Incomplete group",
+                                "brief": "",
+                                "source": 1,
+                                "weight": 20,
+                            },
+                            {
+                                "name": SHOPIFY_GROUP,
+                                "brief": SHOPIFY_BRIEF,
+                                "source": 1,
+                                "weight": 80,
+                            },
+                        ]
+                    }
+                )
+            }
+        }
+
+    monkeypatch.setattr(market, "complete", complete)
+    with discover_client(tmp_path, monkeypatch) as client:
+        path = (
+            "/api/projects/"
+            + client.post(
+                "/api/projects",
+                json={"question": "Research Shopify", "objective": "Review the public offer"},
+            ).json()["id"]
+        )
+        response = client.post(
+            path + "/discover",
+            json={
+                "revision": 1,
+                "query": "Shopify",
+                "country": "",
+                "url": "https://www.shopify.com/",
+                "company": True,
+                "news": True,
+                "store": False,
+                "brave": False,
+                "demographics": False,
+            },
+        )
+        assert response.is_success, response.text
+        research = response.json()["sources"][-1]["research"]
+        assert research["industry"]["purchase_cycle"] is None
+        assert research["industry"]["decision_factors"] is None
+        assert research["industry"]["barriers"] is None
+        assert research["claims"]
+        assert research["customer_mix"] is None
+        assert research["segments"][0]["name"] == SHOPIFY_GROUP
+        assert sum(group["weight"] for group in research["segments"]) == 100
+        assert not any(
+            "Company or population analysis unavailable" in gap for gap in research["gaps"]
+        )
+        assert "No complete audience proposal. Define groups manually." not in research["gaps"]
+        offer = response.json()["facts"]["offer"]["value"]
+        assert offer == discovery.clip_offer(SHOPIFY_WIKI)
+        assert "Shell" not in offer
+        dumped = json.dumps(research["industry"])
+        assert "Merchants compare" not in dumped
+        assert "migration cost" not in dumped
