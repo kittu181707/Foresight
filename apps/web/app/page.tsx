@@ -1,10 +1,14 @@
 "use client";
 import { useState, useEffect, useRef, type FormEvent } from "react";
 import Link from "next/link";
+import { AnimatePresence, m } from "motion/react";
 import {
   ArrowRight,
   BarChart3,
+  Check,
+  CheckCircle2,
   ChevronRight,
+  Clock,
   FileSearch,
   FileText,
   Files,
@@ -12,29 +16,41 @@ import {
   Globe,
   LoaderCircle,
   LockKeyhole,
+  Plus,
+  Rocket,
   RotateCw,
   Search,
   Sparkles,
   SquarePen,
   Target,
+  Trash2,
   Users,
   X,
   Zap,
 } from "lucide-react";
 import { type Project, type Summary, request, date } from "./model";
+import {
+  deleteRun as deleteFocusRun,
+  listRuns as listFocusRuns,
+} from "./focus/api";
+import type { RunSummary as FocusRunSummary } from "./focus/types";
 import Provider from "./provider";
 import Studio from "./studio";
 import { Findings } from "./research";
 import {
   AnimatedDonut,
   BaselineLeverBar,
+  DeltaBadge,
   DriftGridBackdrop,
+  MOTION_EASE,
   MotionShell,
   NumberTicker,
   SlidingPills,
   SparkMeter,
+  SPRING_TAB,
   StackedSentimentBar,
   StatusPill,
+  type Tone,
 } from "./motion-ui";
 
 type LaunchGroup = { name: string; brief: string; weight: number };
@@ -374,16 +390,17 @@ const PREVIEW_ARCHETYPES = [
 
 function HeroPreview({
   list,
-  open,
+  focusCount,
+  openSaved,
 }: {
   list: Summary[];
-  open: (id: string) => void;
+  focusCount: number;
+  openSaved: () => void;
 }) {
   const [slide, setSlide] = useState("overview");
   const [activeMood, setActiveMood] = useState<string | null>(null);
   const confirmedCount = list.filter((r) => Boolean(r.confirmed)).length;
-  const draftCount = list.length - confirmedCount;
-  const latest = list[0];
+  const totalSaved = list.length + focusCount;
 
   return (
     <div className="fs-preview-frame">
@@ -392,27 +409,24 @@ function HeroPreview({
           <div className="fs-row">
             <span
               className="fs-icon-tile"
-              data-tone={list.length ? "cobalt" : "violet"}
+              data-tone={totalSaved ? "cobalt" : "violet"}
               aria-hidden
             >
               <BarChart3 size={18} />
             </span>
             <div>
               <strong className="fs-truncate">
-                {list.length ? "Workspace snapshot" : "Interactive report preview"}
+                {totalSaved ? "Workspace snapshot" : "Interactive report preview"}
               </strong>
               <div className="meta fs-tabular">
-                {list.length
-                  ? `${list.length} saved · ${confirmedCount} confirmed · ${draftCount} draft`
+                {totalSaved
+                  ? `${totalSaved} saved · ${confirmedCount} confirmed · ${focusCount} focus`
                   : "Illustrative schematic · 120 profiles · 4 segments"}
               </div>
             </div>
           </div>
-          <StatusPill
-            tone={list.length ? "positive" : "positive"}
-            dot
-          >
-            {list.length ? "Live workspace" : "Conditional go"}
+          <StatusPill tone="positive" dot>
+            {totalSaved ? "Live workspace" : "Conditional go"}
           </StatusPill>
         </div>
 
@@ -431,26 +445,34 @@ function HeroPreview({
 
         {slide === "overview" ? (
           <div className="fs-stack" style={{ gap: 12 }}>
-            {list.length > 0 && (
-              <div className="fs-tint-cobalt fs-between fs-wrap" style={{ padding: "10px 14px", borderRadius: 12 }}>
+            {totalSaved > 0 && (
+              <div
+                className="fs-tint-cobalt fs-between fs-wrap"
+                style={{ padding: "10px 14px", borderRadius: 12 }}
+              >
                 <div>
                   <strong>Latest activity</strong>
                   <div className="meta fs-tabular">
-                    Updated {date(latest.updated)}
+                    {list[0]
+                      ? `Updated ${date(list[0].updated)}`
+                      : `${focusCount} saved Focus run${focusCount === 1 ? "" : "s"}`}
                   </div>
                 </div>
                 <button
                   type="button"
                   className="secondary fs-btn-sm"
-                  onClick={() => open(latest.id)}
+                  onClick={openSaved}
                 >
-                  Resume <ArrowRight aria-hidden />
+                  Open Saved Projects <ArrowRight aria-hidden />
                 </button>
               </div>
             )}
 
             <div className="fs-grid fs-grid-3" data-gap="sm">
-              <div className="fs-tint-emerald" style={{ padding: "12px 12px 10px", borderRadius: 12 }}>
+              <div
+                className="fs-tint-emerald"
+                style={{ padding: "12px 12px 10px", borderRadius: 12 }}
+              >
                 <div className="fs-kpi-label">Positive</div>
                 <div className="fs-kpi-row">
                   <div className="fs-kpi-value">
@@ -465,7 +487,10 @@ function HeroPreview({
                 </div>
                 <div className="fs-kpi-sub">50 of 120</div>
               </div>
-              <div className="fs-tint-amber" style={{ padding: "12px 12px 10px", borderRadius: 12 }}>
+              <div
+                className="fs-tint-amber"
+                style={{ padding: "12px 12px 10px", borderRadius: 12 }}
+              >
                 <div className="fs-kpi-label">Steady</div>
                 <div className="fs-kpi-row">
                   <div className="fs-kpi-value">
@@ -480,7 +505,10 @@ function HeroPreview({
                 </div>
                 <div className="fs-kpi-sub">42 of 120</div>
               </div>
-              <div className="fs-tint-rose" style={{ padding: "12px 12px 10px", borderRadius: 12 }}>
+              <div
+                className="fs-tint-rose"
+                style={{ padding: "12px 12px 10px", borderRadius: 12 }}
+              >
                 <div className="fs-kpi-label">At risk</div>
                 <div className="fs-kpi-row">
                   <div className="fs-kpi-value">
@@ -547,10 +575,10 @@ function HeroPreview({
             />
             <div className="fs-donut-legend">
               {[
-                { id: "pos", label: "Positive", val: 50, pct: "42%", tone: "positive" as const },
-                { id: "mix", label: "Mixed", val: 25, pct: "21%", tone: "amber" as const },
-                { id: "neu", label: "Neutral", val: 17, pct: "14%", tone: "sky" as const },
-                { id: "neg", label: "At risk", val: 28, pct: "23%", tone: "rose" as const },
+                { id: "pos", label: "Positive", val: 50, pct: "42%", color: "#10b981" },
+                { id: "mix", label: "Mixed", val: 25, pct: "21%", color: "#f59e0b" },
+                { id: "neu", label: "Neutral", val: 17, pct: "14%", color: "#0ea5e9" },
+                { id: "neg", label: "At risk", val: 28, pct: "23%", color: "#f43f5e" },
               ].map((item) => (
                 <button
                   key={item.id}
@@ -562,18 +590,7 @@ function HeroPreview({
                 >
                   <span
                     className="fs-pill-dot"
-                    style={{
-                      background:
-                        item.tone === "positive"
-                          ? "#10b981"
-                          : item.tone === "amber"
-                            ? "#f59e0b"
-                            : item.tone === "sky"
-                              ? "#0ea5e9"
-                              : "#f43f5e",
-                      width: 10,
-                      height: 10,
-                    }}
+                    style={{ background: item.color, width: 10, height: 10 }}
                   />
                   <span>{item.label}</span>
                   <strong>{item.val}</strong>
@@ -627,9 +644,449 @@ function HeroPreview({
   );
 }
 
-function Home({
+function verdictTone(verdict: string | null | undefined): Tone {
+  if (verdict === "Proceed") return "positive";
+  if (verdict === "Abandon") return "rose";
+  return "amber";
+}
+
+function SavedProjectsView({
+  projects,
+  focusRuns,
+  busy,
+  onOpenProject,
+  onDeleteFocusRun,
+  onGoLaunch,
+}: {
+  projects: Summary[];
+  focusRuns: FocusRunSummary[];
+  busy: boolean;
+  onOpenProject: (id: string) => void;
+  onDeleteFocusRun: (id: string) => void;
+  onGoLaunch: () => void;
+}) {
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("all");
+  const needle = search.trim().toLocaleLowerCase();
+
+  const confirmedProjects = projects.filter((r) => Boolean(r.confirmed)).length;
+  const draftProjects = projects.length - confirmedProjects;
+  const withActuals = focusRuns.filter((r) => Boolean(r.has_actuals)).length;
+  const totalSaved = projects.length + focusRuns.length;
+
+  const filteredProjects = projects.filter((row) => {
+    if (filter === "focus") return false;
+    if (filter === "confirmed" && !row.confirmed) return false;
+    if (filter === "draft" && row.confirmed) return false;
+    if (!needle) return true;
+    return [row.question, row.objective].some((text) =>
+      text.toLocaleLowerCase().includes(needle),
+    );
+  });
+
+  const filteredFocus = focusRuns.filter((row) => {
+    if (filter === "projects" || filter === "confirmed" || filter === "draft")
+      return false;
+    if (!needle) return true;
+    return [row.company_name, row.scenario, row.verdict ?? ""].some((text) =>
+      text.toLocaleLowerCase().includes(needle),
+    );
+  });
+
+  const visibleCount = filteredProjects.length + filteredFocus.length;
+
+  return (
+    <div className="fs-hero-wrap fs-stack" style={{ gap: 22 }}>
+      <section className="fs-projects-hero fs-stack" style={{ gap: 18 }}>
+        <div className="fs-between fs-wrap" style={{ gap: 16 }}>
+          <div className="fs-row">
+            <span className="fs-icon-tile" data-tone="cobalt" aria-hidden>
+              <Folder size={20} />
+            </span>
+            <div>
+              <h1 className="fs-page-title">Saved Projects</h1>
+              <p className="fs-page-sub">
+                Unified library of workspace studies and Focus simulator runs in
+                this browser.
+              </p>
+            </div>
+          </div>
+          <div className="fs-row fs-wrap">
+            <button
+              type="button"
+              className="secondary fs-btn-sm"
+              onClick={onGoLaunch}
+            >
+              <Plus aria-hidden /> New simulation
+            </button>
+            <Link href="/focus" className="primary fs-btn-sm">
+              <Sparkles size={14} aria-hidden /> Focus Simulator
+            </Link>
+          </div>
+        </div>
+
+        <div className="fs-grid fs-grid-4" data-gap="md">
+          <div
+            className="fs-tint-cobalt"
+            style={{ padding: "14px 16px", borderRadius: 14 }}
+          >
+            <div className="fs-kpi-label">Total saved</div>
+            <div className="fs-kpi-value" style={{ marginTop: 4 }}>
+              <NumberTicker value={totalSaved} animateOnMount />
+            </div>
+            <div className="fs-kpi-sub">Projects &amp; Focus runs</div>
+          </div>
+          <div
+            className="fs-tint-emerald"
+            style={{ padding: "14px 16px", borderRadius: 14 }}
+          >
+            <div className="fs-kpi-label">Confirmed projects</div>
+            <div className="fs-kpi-value" style={{ marginTop: 4 }}>
+              <NumberTicker value={confirmedProjects} animateOnMount />
+            </div>
+            <div className="fs-kpi-sub">{draftProjects} draft</div>
+          </div>
+          <div
+            className="fs-tint-violet"
+            style={{ padding: "14px 16px", borderRadius: 14 }}
+          >
+            <div className="fs-kpi-label">Focus simulations</div>
+            <div className="fs-kpi-value" style={{ marginTop: 4 }}>
+              <NumberTicker value={focusRuns.length} animateOnMount />
+            </div>
+            <div className="fs-kpi-sub">Interactive 6-tab reports</div>
+          </div>
+          <div
+            className="fs-tint-amber"
+            style={{ padding: "14px 16px", borderRadius: 14 }}
+          >
+            <div className="fs-kpi-label">With actuals recorded</div>
+            <div className="fs-kpi-value" style={{ marginTop: 4 }}>
+              <NumberTicker value={withActuals} animateOnMount />
+            </div>
+            <div className="fs-kpi-sub">Validated against reality</div>
+          </div>
+        </div>
+      </section>
+
+      {totalSaved === 0 ? (
+        <div className="fs-empty-state">
+          <span
+            className="fs-icon-tile"
+            data-tone="violet"
+            style={{ width: 52, height: 52, borderRadius: 16 }}
+            aria-hidden
+          >
+            <Rocket size={24} />
+          </span>
+          <h2>No saved studies yet</h2>
+          <p className="hint" style={{ maxWidth: 440 }}>
+            Launch a company study or run the interactive Focus simulator to
+            save reports, compare outcomes and track actuals here.
+          </p>
+          <div className="fs-row fs-wrap" style={{ justifyContent: "center" }}>
+            <button type="button" className="primary" onClick={onGoLaunch}>
+              <Rocket aria-hidden /> Launch a company study
+            </button>
+            <Link href="/focus" className="secondary">
+              <Sparkles aria-hidden /> Open Focus Simulator
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="fs-between fs-wrap" style={{ gap: 12 }}>
+            <div className="filters" style={{ margin: 0, flex: "1 1 280px" }}>
+              <label>
+                <Search aria-hidden />
+                <input
+                  type="search"
+                  aria-label="Search projects"
+                  placeholder="Search questions, companies or scenarios"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </label>
+            </div>
+            <SlidingPills
+              layoutId="saved-tab-filter"
+              size="sm"
+              ariaLabel="Filter saved items"
+              value={filter}
+              onChange={setFilter}
+              items={[
+                { id: "all", label: "All", count: totalSaved },
+                { id: "projects", label: "Projects", count: projects.length },
+                { id: "focus", label: "Focus runs", count: focusRuns.length },
+                { id: "confirmed", label: "Confirmed", count: confirmedProjects },
+                { id: "draft", label: "Draft", count: draftProjects },
+              ]}
+            />
+          </div>
+
+          {visibleCount === 0 ? (
+            <div className="fs-empty-state">
+              <h3>No matching saved items</h3>
+              <p className="hint">Try a different keyword or reset filters.</p>
+              <button
+                type="button"
+                className="secondary fs-btn-sm"
+                onClick={() => {
+                  setSearch("");
+                  setFilter("all");
+                }}
+              >
+                Clear filters
+              </button>
+            </div>
+          ) : (
+            <div className="fs-projects-grid">
+              {filteredProjects.map((row) => (
+                <article
+                  key={"p-" + row.id}
+                  className="fs-project-card fs-card-accent"
+                  data-accent={row.confirmed ? "emerald" : "cobalt"}
+                >
+                  <button
+                    type="button"
+                    className="fs-project-card-btn"
+                    disabled={busy}
+                    style={{
+                      display: "flex",
+                      flex: "1 1 auto",
+                      flexDirection: "column",
+                      alignItems: "stretch",
+                      width: "100%",
+                      height: "100%",
+                      gap: 0,
+                      border: 0,
+                      padding: 0,
+                      background: "transparent",
+                      textAlign: "left",
+                      color: "inherit",
+                      fontWeight: "inherit",
+                    }}
+                    onClick={() => onOpenProject(row.id)}
+                  >
+                    <div className="fs-between fs-wrap" style={{ gap: 8 }}>
+                      <div className="fs-row">
+                        <span
+                          className="fs-icon-tile"
+                          data-tone={row.confirmed ? "emerald" : "cobalt"}
+                          aria-hidden
+                        >
+                          <Files size={17} />
+                        </span>
+                        <StatusPill
+                          tone={row.confirmed ? "positive" : "neutral"}
+                          dot
+                        >
+                          {row.confirmed ? "Confirmed" : "Draft"}
+                        </StatusPill>
+                      </div>
+                      <StatusPill tone="sky">Workspace</StatusPill>
+                    </div>
+
+                    <div style={{ marginTop: 12, marginBottom: 14 }}>
+                      <strong
+                        style={{
+                          fontSize: 15.5,
+                          whiteSpace: "normal",
+                          lineHeight: 1.35,
+                          display: "block",
+                          color: "var(--ink)",
+                        }}
+                      >
+                        {row.question}
+                      </strong>
+                      <span
+                        className="hint"
+                        style={{
+                          marginTop: 4,
+                          whiteSpace: "normal",
+                          overflow: "hidden",
+                          display: "-webkit-box",
+                          WebkitLineClamp: 2,
+                          WebkitBoxOrient: "vertical",
+                        }}
+                      >
+                        {row.objective}
+                      </span>
+                    </div>
+
+                    <div
+                      className="fs-between"
+                      style={{
+                        marginTop: "auto",
+                        paddingTop: 14,
+                        borderTop: "1px solid var(--line)",
+                        width: "100%",
+                      }}
+                    >
+                      <time
+                        dateTime={row.updated}
+                        className="meta fs-row fs-tabular"
+                        style={{ marginTop: 0, gap: 5 }}
+                      >
+                        <Clock size={12} aria-hidden />
+                        {date(row.updated)}
+                      </time>
+                      <span
+                        className="fs-row"
+                        style={{
+                          color: "var(--accent)",
+                          fontWeight: 620,
+                          fontSize: 13,
+                          gap: 3,
+                        }}
+                      >
+                        Open <ChevronRight size={15} aria-hidden />
+                      </span>
+                    </div>
+                  </button>
+                </article>
+              ))}
+
+              {filteredFocus.map((row) => {
+                const gm = row.global_metrics || {};
+                const nps =
+                  typeof gm.net_promoter_score === "number"
+                    ? gm.net_promoter_score
+                    : null;
+                const churn =
+                  typeof gm.churn_risk_rate === "number"
+                    ? gm.churn_risk_rate
+                    : null;
+                return (
+                  <article
+                    key={"f-" + row.id}
+                    className="fs-project-card fs-card-accent"
+                    data-accent={
+                      row.verdict === "Proceed"
+                        ? "emerald"
+                        : row.verdict === "Abandon"
+                          ? "rose"
+                          : "violet"
+                    }
+                  >
+                    <div className="fs-between fs-wrap" style={{ gap: 8 }}>
+                      <div className="fs-row">
+                        <span
+                          className="fs-icon-tile"
+                          data-tone="violet"
+                          aria-hidden
+                        >
+                          <Sparkles size={17} />
+                        </span>
+                        {row.verdict ? (
+                          <StatusPill tone={verdictTone(row.verdict)} dot>
+                            {row.verdict}
+                          </StatusPill>
+                        ) : (
+                          <StatusPill tone="violet">Focus run</StatusPill>
+                        )}
+                      </div>
+                      {row.has_actuals ? (
+                        <StatusPill
+                          tone="positive"
+                          icon={<Check size={11} aria-hidden />}
+                        >
+                          Actuals recorded
+                        </StatusPill>
+                      ) : (
+                        <StatusPill tone="neutral" className="fs-tabular">
+                          {row.persona_count} profiles
+                        </StatusPill>
+                      )}
+                    </div>
+
+                    <div style={{ marginTop: 12 }}>
+                      <strong
+                        style={{
+                          fontSize: 15.5,
+                          lineHeight: 1.35,
+                          display: "block",
+                        }}
+                      >
+                        {row.company_name || "Untitled simulation"}
+                      </strong>
+                      <p
+                        className="hint"
+                        style={{
+                          marginTop: 4,
+                          overflow: "hidden",
+                          display: "-webkit-box",
+                          WebkitLineClamp: 2,
+                          WebkitBoxOrient: "vertical",
+                        }}
+                      >
+                        {row.scenario}
+                      </p>
+                    </div>
+
+                    <div className="fs-row fs-wrap" style={{ marginTop: 10, gap: 6 }}>
+                      {nps !== null && (
+                        <DeltaBadge
+                          label={`NPS ${nps > 0 ? "+" : ""}${Math.round(nps)}`}
+                          tone={nps > 0 ? "positive" : nps < 0 ? "rose" : "amber"}
+                        />
+                      )}
+                      {churn !== null && (
+                        <StatusPill tone="neutral" className="fs-tabular">
+                          Churn {(churn * 100).toFixed(0)}%
+                        </StatusPill>
+                      )}
+                    </div>
+
+                    <div
+                      className="fs-between fs-wrap"
+                      style={{
+                        marginTop: "auto",
+                        paddingTop: 14,
+                        borderTop: "1px solid var(--line)",
+                        gap: 8,
+                      }}
+                    >
+                      <time
+                        dateTime={row.created}
+                        className="meta fs-row fs-tabular"
+                        style={{ gap: 5 }}
+                      >
+                        <Clock size={12} aria-hidden />
+                        {date(row.created)}
+                      </time>
+                      <div className="fs-row" style={{ gap: 6 }}>
+                        <button
+                          type="button"
+                          className="fs-btn fs-btn-danger fs-btn-sm"
+                          aria-label={`Delete Focus run for ${row.company_name || "simulation"}`}
+                          onClick={() => onDeleteFocusRun(row.id)}
+                        >
+                          <Trash2 size={13} aria-hidden />
+                        </button>
+                        <Link
+                          href={`/focus?run=${encodeURIComponent(row.id)}`}
+                          className="secondary fs-btn-sm"
+                        >
+                          Open <ArrowRight size={13} aria-hidden />
+                        </Link>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function LaunchView({
   list,
-  open,
+  focusCount,
+  openSaved,
   create,
   busy,
   resume,
@@ -637,7 +1094,8 @@ function Home({
   review,
 }: {
   list: Summary[];
-  open: (id: string) => void;
+  focusCount: number;
+  openSaved: () => void;
   create: (
     q: string,
     o: string,
@@ -758,19 +1216,6 @@ function Home({
       );
   }
 
-  const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("all");
-  const needle = search.trim().toLocaleLowerCase();
-  const results = list.filter(
-    (row) =>
-      (status === "all" ||
-        Boolean(row.confirmed) === (status === "confirmed")) &&
-      [row.question, row.objective].some((text) =>
-        text.toLocaleLowerCase().includes(needle),
-      ),
-  );
-  const confirmedTotal = list.filter((r) => Boolean(r.confirmed)).length;
-  const draftTotal = list.length - confirmedTotal;
   const research = draft?.sources.at(-1)?.research;
   const audienceReady = groupsReady && !!offer.trim();
   const priceReady =
@@ -781,25 +1226,24 @@ function Home({
       Number(units) >= 1);
 
   return (
-    <div className="fs-stack">
-      <DriftGridBackdrop>
-        <div className="fs-hero-wrap">
-          <div className="fs-hero-grid">
-            <div>
-              <span className="fs-eyebrow">
-                <Sparkles size={14} aria-hidden /> Foresight · Evidence-backed
-              </span>
-              <h1 className="fs-hero-title">
-                Test the market{" "}
-                <span className="fs-gradient-text">before you launch.</span>
-              </h1>
-              <p className="fs-hero-sub">
-                Type a company, read the cited profile, and simulate one decision
-                with weighted synthetic segments.
-              </p>
+    <DriftGridBackdrop>
+      <div className="fs-hero-wrap">
+        <div className="fs-hero-grid">
+          <div>
+            <span className="fs-eyebrow">
+              <Sparkles size={14} aria-hidden /> Foresight · Evidence-backed
+            </span>
+            <h1 className="fs-hero-title">
+              Test the market{" "}
+              <span className="fs-gradient-text">before you launch.</span>
+            </h1>
+            <p className="fs-hero-sub">
+              Type a company, read the cited profile, and simulate one decision
+              with weighted synthetic segments.
+            </p>
 
+            <div className="fs-hero-form-card launchCard fs-stack">
               <form
-                className="fs-hero-form-card launchCard"
                 onSubmit={(event) => {
                   if (draft && question.trim()) submit(event);
                   else event.preventDefault();
@@ -903,24 +1347,31 @@ function Home({
                         Include live web search when the provider supports it
                       </label>
                     </details>
-                    <div className="fs-between fs-wrap" style={{ gap: 8 }}>
-                      <div className="fs-row fs-wrap" style={{ gap: 6 }}>
-                        <StatusPill tone="cobalt" icon={<Zap size={12} aria-hidden />}>
-                          ~20s profile
-                        </StatusPill>
-                        <StatusPill tone="violet" icon={<Users size={12} aria-hidden />}>
-                          10 / 50 / 100 profiles
-                        </StatusPill>
-                        <StatusPill tone="positive" icon={<FileText size={12} aria-hidden />}>
-                          6-tab report
-                        </StatusPill>
-                        <StatusPill tone="sky" icon={<BarChart3 size={12} aria-hidden />}>
-                          PDF export
-                        </StatusPill>
-                      </div>
-                      <Link href="/focus" className="secondary fs-btn-sm">
-                        <Sparkles size={14} aria-hidden /> Focus simulator
-                      </Link>
+                    <div className="fs-row fs-wrap" style={{ gap: 6, marginTop: 12 }}>
+                      <StatusPill
+                        tone="cobalt"
+                        icon={<Zap size={12} aria-hidden />}
+                      >
+                        ~20s profile
+                      </StatusPill>
+                      <StatusPill
+                        tone="violet"
+                        icon={<Users size={12} aria-hidden />}
+                      >
+                        10 / 50 / 100 profiles
+                      </StatusPill>
+                      <StatusPill
+                        tone="positive"
+                        icon={<FileText size={12} aria-hidden />}
+                      >
+                        6-tab report
+                      </StatusPill>
+                      <StatusPill
+                        tone="sky"
+                        icon={<BarChart3 size={12} aria-hidden />}
+                      >
+                        PDF export
+                      </StatusPill>
                     </div>
                   </>
                 ) : (
@@ -1306,250 +1757,166 @@ function Home({
                   </>
                 )}
               </form>
-            </div>
 
-            <HeroPreview list={list} open={open} />
-          </div>
-
-          {!draft && (
-            <div className="fs-steps-grid">
-              <div className="fs-step-card fs-card-accent" data-accent="cobalt">
-                <div className="fs-row">
-                  <span className="fs-icon-tile" data-tone="cobalt" aria-hidden>
-                    <FileSearch size={18} />
-                  </span>
-                  <h3>1 · Company</h3>
-                </div>
-                <p className="hint">
-                  Extract a cited profile and weighted audience segments.
-                </p>
-                <div className="fs-row fs-wrap" style={{ marginTop: "auto", paddingTop: 10 }}>
-                  <StatusPill tone="cobalt">News</StatusPill>
-                  <StatusPill tone="sky">Official page</StatusPill>
-                  <StatusPill tone="neutral">Filings</StatusPill>
-                </div>
-              </div>
-              <div className="fs-step-card fs-card-accent" data-accent="violet">
-                <div className="fs-row">
-                  <span className="fs-icon-tile" data-tone="violet" aria-hidden>
-                    <Users size={18} />
-                  </span>
-                  <h3>2 · Decision</h3>
-                </div>
-                <p className="hint">
-                  Test one pricing or tier change — or upload a brief or file.
-                </p>
-                <div style={{ marginTop: "auto", paddingTop: 10 }}>
-                  <StackedSentimentBar
-                    height={8}
-                    segments={[
-                      { id: "p", label: "Positive", value: 44, tone: "positive" },
-                      { id: "m", label: "Mixed", value: 24, tone: "amber" },
-                      { id: "n", label: "Neutral", value: 14, tone: "neutral" },
-                      { id: "r", label: "At risk", value: 18, tone: "rose" },
-                    ]}
-                  />
-                </div>
-              </div>
-              <div className="fs-step-card fs-card-accent" data-accent="emerald">
-                <div className="fs-row">
-                  <span className="fs-icon-tile" data-tone="emerald" aria-hidden>
-                    <BarChart3 size={18} />
-                  </span>
-                  <h3>3 · Report</h3>
-                </div>
-                <p className="hint">
-                  Read six report tabs, compare runs and validate actuals.
-                </p>
-                <div className="fs-between" style={{ marginTop: "auto", paddingTop: 10 }}>
-                  <div className="fs-row">
-                    <StatusPill tone="positive">Playbook</StatusPill>
-                    <StatusPill tone="amber">Compare</StatusPill>
+              <details className="launchCompactAdvanced">
+                <summary>Start from a brief, URL or file</summary>
+                <form
+                  className="new"
+                  onSubmit={(event) => submit(event, true)}
+                  id="new"
+                >
+                  <div className="fs-row" style={{ marginBottom: 4 }}>
+                    <SquarePen size={16} aria-hidden />
+                    <strong>Sourced decision</strong>
                   </div>
-                  <SparkMeter
-                    values={[18, 28, 25, 36, 44]}
-                    tone="positive"
-                    width={64}
-                    height={22}
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      </DriftGridBackdrop>
-
-      <div className="fs-hero-wrap launchBelow" id="projects">
-        <section className="launchProjects card fs-card-accent" data-accent="sky">
-          <div className="fs-between fs-wrap">
-            <div className="fs-row">
-              <span className="fs-icon-tile" data-tone="sky" aria-hidden>
-                <Folder size={18} />
-              </span>
-              <div className="libraryTitle">
-                <h2>Saved studies</h2>
-                <span className="count">{list.length}</span>
-              </div>
-            </div>
-            <div className="fs-row fs-wrap">
-              {list.length > 0 && (
-                <SlidingPills
-                  layoutId="project-status-filter"
-                  size="sm"
-                  ariaLabel="Filter project status"
-                  value={status}
-                  onChange={setStatus}
-                  items={[
-                    { id: "all", label: "All", count: list.length },
-                    {
-                      id: "confirmed",
-                      label: "Confirmed",
-                      count: confirmedTotal,
-                    },
-                    { id: "draft", label: "Draft", count: draftTotal },
-                  ]}
-                />
-              )}
-              <Link href="/focus" className="secondary fs-btn-sm">
-                <Sparkles size={14} aria-hidden /> Launch Focus simulator
-              </Link>
-            </div>
-          </div>
-          {list.length > 0 ? (
-            <>
-              <div className="filters">
-                <label>
-                  <Search aria-hidden />
-                  <input
-                    type="search"
-                    aria-label="Search projects"
-                    placeholder="Search questions or objectives"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                  />
-                </label>
-              </div>
-              <div className="directoryRows">
-                {results.map((row) => (
-                  <button
-                    key={row.id}
-                    disabled={busy}
-                    className="project"
-                    onClick={() => open(row.id)}
-                  >
-                    <Files size={18} aria-hidden />
-                    <div>
-                      <strong>{row.question}</strong>
-                      <span>{row.objective}</span>
-                      <time dateTime={row.updated}>{date(row.updated)}</time>
-                    </div>
-                    <StatusPill
-                      tone={row.confirmed ? "positive" : "neutral"}
-                      dot
-                    >
-                      {row.confirmed ? "Confirmed" : "Draft"}
-                    </StatusPill>
-                    <ChevronRight aria-hidden />
-                  </button>
-                ))}
-                {!results.length && (
-                  <div className="empty">
-                    No matching projects.
+                  <label>
+                    Company or product to research (optional)
+                    <input
+                      disabled={busy || !!draft}
+                      value={company}
+                      maxLength={400}
+                      onChange={(e) => setCompany(e.target.value)}
+                      placeholder="Public company or product name"
+                    />
+                  </label>
+                  <label>
+                    What are you deciding?
+                    <input
+                      required
+                      maxLength={400}
+                      placeholder="Describe the choice you’re weighing"
+                      value={question}
+                      onChange={(e) => setQ(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    What does success look like?
+                    <input
+                      required
+                      maxLength={400}
+                      placeholder="Describe a measurable outcome"
+                      value={objective}
+                      onChange={(e) => setO(e.target.value)}
+                    />
+                  </label>
+                  <div className="createAction">
+                    <span>Next you’ll review the offer and its sources.</span>
                     <button
-                      className="secondary fs-btn-sm"
-                      onClick={() => {
-                        setSearch("");
-                        setStatus("all");
-                      }}
+                      className="primary"
+                      disabled={busy || !question.trim() || !objective.trim()}
                     >
-                      Clear filters
+                      Create project <ArrowRight aria-hidden />
                     </button>
                   </div>
-                )}
-              </div>
-            </>
-          ) : (
-            <div className="fs-tint-sky" style={{ padding: "16px 20px", borderRadius: 12 }}>
-              <div className="fs-between fs-wrap">
-                <p className="hint" style={{ margin: 0 }}>
-                  Completed company studies will appear here in this browser
-                  workspace.
-                </p>
-                <div className="fs-row fs-wrap">
-                  <StatusPill tone="sky">Private cookie storage</StatusPill>
-                  <StatusPill tone="violet">Auto-saved runs</StatusPill>
-                </div>
-              </div>
+                </form>
+              </details>
             </div>
-          )}
-        </section>
+          </div>
 
-        <details className="launchAdvanced card fs-card-accent" data-accent="violet">
-          <summary>Start from a brief, URL or file</summary>
-          <form
-            className="new"
-            onSubmit={(event) => submit(event, true)}
-            id="new"
-          >
-            <h2>
-              <SquarePen size={18} aria-hidden /> Sourced decision
-            </h2>
-            <label>
-              Company or product to research (optional)
-              <input
-                disabled={busy || !!draft}
-                value={company}
-                maxLength={400}
-                onChange={(e) => setCompany(e.target.value)}
-                placeholder="Public company or product name"
-              />
-            </label>
-            <label>
-              What are you deciding?
-              <input
-                required
-                maxLength={400}
-                placeholder="Describe the choice you’re weighing"
-                value={question}
-                onChange={(e) => setQ(e.target.value)}
-              />
-            </label>
-            <label>
-              What does success look like?
-              <input
-                required
-                maxLength={400}
-                placeholder="Describe a measurable outcome"
-                value={objective}
-                onChange={(e) => setO(e.target.value)}
-              />
-            </label>
-            <div className="createAction">
-              <span>Next you’ll review the offer and its sources.</span>
-              <button
-                className="primary"
-                disabled={busy || !question.trim() || !objective.trim()}
+          <HeroPreview
+            list={list}
+            focusCount={focusCount}
+            openSaved={openSaved}
+          />
+        </div>
+
+        {!draft && (
+          <div className="fs-steps-grid">
+            <div className="fs-step-card fs-card-accent" data-accent="cobalt">
+              <div className="fs-row">
+                <span className="fs-icon-tile" data-tone="cobalt" aria-hidden>
+                  <FileSearch size={18} />
+                </span>
+                <h3>1 · Company</h3>
+              </div>
+              <p className="hint">
+                Extract a cited profile and weighted audience segments.
+              </p>
+              <div
+                className="fs-row fs-wrap"
+                style={{ marginTop: "auto", paddingTop: 10 }}
               >
-                Create project <ArrowRight aria-hidden />
-              </button>
+                <StatusPill tone="cobalt">News</StatusPill>
+                <StatusPill tone="sky">Official page</StatusPill>
+                <StatusPill tone="neutral">Filings</StatusPill>
+              </div>
             </div>
-          </form>
-        </details>
+            <div className="fs-step-card fs-card-accent" data-accent="violet">
+              <div className="fs-row">
+                <span className="fs-icon-tile" data-tone="violet" aria-hidden>
+                  <Users size={18} />
+                </span>
+                <h3>2 · Decision</h3>
+              </div>
+              <p className="hint">
+                Test one pricing or tier change — or upload a brief or file.
+              </p>
+              <div style={{ marginTop: "auto", paddingTop: 10 }}>
+                <StackedSentimentBar
+                  height={8}
+                  segments={[
+                    { id: "p", label: "Positive", value: 44, tone: "positive" },
+                    { id: "m", label: "Mixed", value: 24, tone: "amber" },
+                    { id: "n", label: "Neutral", value: 14, tone: "neutral" },
+                    { id: "r", label: "At risk", value: 18, tone: "rose" },
+                  ]}
+                />
+              </div>
+            </div>
+            <div className="fs-step-card fs-card-accent" data-accent="emerald">
+              <div className="fs-row">
+                <span className="fs-icon-tile" data-tone="emerald" aria-hidden>
+                  <BarChart3 size={18} />
+                </span>
+                <h3>3 · Report</h3>
+              </div>
+              <p className="hint">
+                Read six report tabs, compare runs and validate actuals.
+              </p>
+              <div
+                className="fs-between"
+                style={{ marginTop: "auto", paddingTop: 10 }}
+              >
+                <div className="fs-row">
+                  <StatusPill tone="positive">Playbook</StatusPill>
+                  <StatusPill tone="amber">Compare</StatusPill>
+                </div>
+                <SparkMeter
+                  values={[18, 28, 25, 36, 44]}
+                  tone="positive"
+                  width={64}
+                  height={22}
+                />
+              </div>
+            </div>
+          </div>
+        )}
       </div>
-    </div>
+    </DriftGridBackdrop>
   );
 }
 
 export default function Page() {
   const [list, setList] = useState<Summary[]>([]),
+    [focusRuns, setFocusRuns] = useState<FocusRunSummary[]>([]),
     [project, setProject] = useState<Project | null>(null),
-    [resume, setResume] = useState<Project | null>(null);
+    [resume, setResume] = useState<Project | null>(null),
+    [activeTab, setActiveTab] = useState<"launch" | "saved">("launch");
   const [busy, setBusy] = useState("Opening workspace"),
     [error, setError] = useState(""),
     [privacy, setPrivacy] = useState(false);
   const init = useRef(false);
   const [loaded, setLoaded] = useState(false),
     [dirty, setDirty] = useState(false);
+
+  async function refreshAll() {
+    const [projRows, runRows] = await Promise.all([
+      request<Summary[]>(""),
+      listFocusRuns().catch(() => [] as FocusRunSummary[]),
+    ]);
+    setList(projRows);
+    setFocusRuns(runRows);
+  }
 
   async function run(label: string, fn: () => Promise<void>) {
     setBusy(label);
@@ -1562,22 +1929,37 @@ export default function Page() {
       setBusy("");
     }
   }
-  function show(p: Project | null) {
+
+  function show(p: Project | null, nextTab: "launch" | "saved" = "launch") {
     setProject(p);
     setDirty(false);
     setLoaded(true);
-    history.replaceState(null, "", p ? "?project=" + p.id : "/");
+    setActiveTab(nextTab);
+    history.replaceState(
+      null,
+      "",
+      p ? "?project=" + p.id : nextTab === "saved" ? "/?tab=saved" : "/",
+    );
     window.scrollTo(0, 0);
   }
-  function home() {
+
+  function switchTab(next: "launch" | "saved") {
     if (busy && loaded) return;
     if (dirty && !confirm("Discard unsaved changes?")) return;
-    void run("Opening projects", async () => {
-      setList(await request<Summary[]>(""));
-      setResume(null);
-      show(null);
-    });
+    void run(
+      next === "saved" ? "Loading saved projects" : "Opening launch screen",
+      async () => {
+        await refreshAll();
+        setResume(null);
+        show(null, next);
+      },
+    );
   }
+
+  function home() {
+    switchTab("saved");
+  }
+
   function open(id: string) {
     void run("Loading evidence", async () => {
       const doc = await request<Project>("/" + encodeURIComponent(id));
@@ -1589,23 +1971,43 @@ export default function Page() {
       ) {
         setResume(doc);
         setProject(null);
-        setList(await request<Summary[]>(""));
+        await refreshAll();
         setLoaded(true);
+        setActiveTab("launch");
         history.replaceState(null, "", "?project=" + doc.id);
         window.scrollTo(0, 0);
         return;
       }
       setResume(null);
-      show(doc);
+      show(doc, "launch");
     });
   }
+
+  function removeFocusRun(id: string) {
+    if (!confirm("Permanently delete this Focus simulator run?")) return;
+    void run("Deleting Focus run", async () => {
+      await deleteFocusRun(id);
+      setFocusRuns((old) => old.filter((r) => r.id !== id));
+    });
+  }
+
   useEffect(() => {
     if (init.current) return;
     init.current = true;
-    const id = new URLSearchParams(location.search).get("project");
-    if (id) open(id);
-    else home();
+    const params = new URLSearchParams(location.search);
+    const id = params.get("project");
+    const tabParam = params.get("tab") === "saved" ? "saved" : "launch";
+    if (id) {
+      void refreshAll().catch(() => {});
+      open(id);
+    } else {
+      void run("Opening workspace", async () => {
+        await refreshAll();
+        show(null, tabParam);
+      });
+    }
   }, []);
+
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => {
@@ -1616,14 +2018,16 @@ export default function Page() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
+  const totalSaved = list.length + focusRuns.length;
+
   return (
     <MotionShell>
       <header className="fs-topbar">
         <div className="head">
-          <div className="fs-row">
+          <div className="fs-row" style={{ gap: 16 }}>
             <button
               className="brand"
-              onClick={home}
+              onClick={() => switchTab("launch")}
               aria-label="Foresight home"
             >
               <span className="fs-brand-mark" aria-hidden>
@@ -1636,34 +2040,57 @@ export default function Page() {
               </span>
               Foresight
             </button>
-            <div className="fs-breadcrumbs">
-              <span className="sep">/</span>
-              {project ? (
-                <>
-                  <span>Projects</span>
-                  <span className="sep">›</span>
-                  <strong className="fs-truncate">{project.question}</strong>
-                </>
-              ) : (
-                <>
-                  <span>Workspace</span>
-                  <StatusPill tone="cobalt">Decision desk</StatusPill>
-                </>
-              )}
-            </div>
+
+            <nav className="fs-nav-tabs" aria-label="Primary navigation">
+              <button
+                type="button"
+                className="fs-nav-tab"
+                data-active={(!project && activeTab === "launch") || undefined}
+                aria-current={!project && activeTab === "launch" ? "page" : undefined}
+                onClick={() => switchTab("launch")}
+              >
+                {!project && activeTab === "launch" && (
+                  <m.span
+                    layoutId="fs-primary-nav"
+                    className="fs-nav-tab-bg"
+                    transition={SPRING_TAB}
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="fs-nav-tab-label">
+                  <Rocket size={14} aria-hidden />
+                  <span>Launch</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="fs-nav-tab"
+                data-active={(!project && activeTab === "saved") || undefined}
+                aria-current={!project && activeTab === "saved" ? "page" : undefined}
+                onClick={() => switchTab("saved")}
+              >
+                {!project && activeTab === "saved" && (
+                  <m.span
+                    layoutId="fs-primary-nav"
+                    className="fs-nav-tab-bg"
+                    transition={SPRING_TAB}
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="fs-nav-tab-label">
+                  <Folder size={14} aria-hidden />
+                  <span>Saved Projects</span>
+                  <span className="fs-nav-count fs-tabular">{totalSaved}</span>
+                </span>
+              </button>
+              <Link href="/focus" className="fs-nav-tab">
+                <Sparkles size={14} aria-hidden />
+                <span>Focus Simulator</span>
+              </Link>
+            </nav>
           </div>
 
           <div className="headActions">
-            <Link href="/focus" className="workspace">
-              <Sparkles aria-hidden />
-              <span>Focus simulator</span>
-            </Link>
-            {!project && list.length > 0 && (
-              <a href="#projects" className="workspace">
-                <Folder aria-hidden />
-                <span>Saved {list.length}</span>
-              </a>
-            )}
             <Provider />
             <button
               className="workspace"
@@ -1709,7 +2136,7 @@ export default function Page() {
           </div>
         )}
         {!loaded && !busy && (
-          <button onClick={home} className="secondary">
+          <button onClick={() => switchTab("launch")} className="secondary">
             <RotateCw aria-hidden /> Open projects
           </button>
         )}
@@ -1728,133 +2155,155 @@ export default function Page() {
               busy={!!busy}
               onBack={home}
               deleted={async () => {
-                setList(await request<Summary[]>(""));
-                show(null);
+                await refreshAll();
+                show(null, "launch");
               }}
             />
           ) : (
-            <Home
-              list={list}
-              busy={!!busy}
-              resume={resume}
-              clearResume={() => setResume(null)}
-              review={(doc) => {
-                setResume(null);
-                show(doc);
-              }}
-              open={open}
-              create={(
-                question,
-                objective,
-                company,
-                web,
-                scope,
-                launch,
-                existing,
-                preview,
-              ) =>
-                run(
-                  existing
-                    ? "Preparing study"
-                    : company
-                      ? "Researching company"
-                      : "Creating project",
-                  async () => {
-                    let doc = existing
-                      ? await request<Project>("/" + existing.id, "PUT", {
-                          revision: existing.revision,
-                          question,
-                          objective,
-                          facts: existing.facts,
-                          confirm: false,
-                        })
-                      : await request<Project>("", "POST", {
-                          question,
-                          objective,
-                        });
-                    if (company) {
-                      try {
-                        if (!existing) {
-                          const revision = doc.revision;
-                          try {
-                            doc = await request<Project>(
-                              "/" + doc.id + "/discover",
-                              "POST",
-                              {
-                                query: company,
-                                company: true,
-                                url: scope.url,
-                                country: scope.country,
-                                revision,
-                                news: true,
-                                web,
-                                store: false,
-                                brave: false,
-                                demographics: !!scope.country,
-                              },
-                            );
-                          } catch (error) {
-                            const recovered = await waitForResearch(
-                              doc.id,
-                              revision,
-                            );
-                            if (!recovered) throw error;
-                            doc = recovered;
-                          }
-                        }
-                        if (preview) {
-                          preview(doc);
-                          setList((old) => [
-                            doc,
-                            ...old.filter((x) => x.id !== doc.id),
-                          ]);
-                          return;
-                        }
-                        if (launch) {
-                          setBusy("Preparing matched trials");
-                          if (launch.offer) {
-                            doc = await request<Project>(
-                              "/" + doc.id,
-                              "PUT",
-                              {
-                                revision: doc.revision,
-                                question: doc.question,
-                                objective: doc.objective,
-                                facts: {
-                                  ...doc.facts,
-                                  offer:
-                                    doc.facts.offer?.value === launch.offer
-                                      ? doc.facts.offer
-                                      : { value: launch.offer },
-                                },
+            <AnimatePresence mode="wait" initial={false}>
+              <m.div
+                key={activeTab}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.2, ease: MOTION_EASE }}
+              >
+                {activeTab === "saved" ? (
+                  <SavedProjectsView
+                    projects={list}
+                    focusRuns={focusRuns}
+                    busy={!!busy}
+                    onOpenProject={open}
+                    onDeleteFocusRun={removeFocusRun}
+                    onGoLaunch={() => switchTab("launch")}
+                  />
+                ) : (
+                  <LaunchView
+                    list={list}
+                    focusCount={focusRuns.length}
+                    openSaved={() => switchTab("saved")}
+                    busy={!!busy}
+                    resume={resume}
+                    clearResume={() => setResume(null)}
+                    review={(doc) => {
+                      setResume(null);
+                      show(doc, "launch");
+                    }}
+                    create={(
+                      question,
+                      objective,
+                      company,
+                      web,
+                      scope,
+                      launch,
+                      existing,
+                      preview,
+                    ) =>
+                      run(
+                        existing
+                          ? "Preparing study"
+                          : company
+                            ? "Researching company"
+                            : "Creating project",
+                        async () => {
+                          let doc = existing
+                            ? await request<Project>("/" + existing.id, "PUT", {
+                                revision: existing.revision,
+                                question,
+                                objective,
+                                facts: existing.facts,
                                 confirm: false,
-                              },
+                              })
+                            : await request<Project>("", "POST", {
+                                question,
+                                objective,
+                              });
+                          if (company) {
+                            try {
+                              if (!existing) {
+                                const revision = doc.revision;
+                                try {
+                                  doc = await request<Project>(
+                                    "/" + doc.id + "/discover",
+                                    "POST",
+                                    {
+                                      query: company,
+                                      company: true,
+                                      url: scope.url,
+                                      country: scope.country,
+                                      revision,
+                                      news: true,
+                                      web,
+                                      store: false,
+                                      brave: false,
+                                      demographics: !!scope.country,
+                                    },
+                                  );
+                                } catch (error) {
+                                  const recovered = await waitForResearch(
+                                    doc.id,
+                                    revision,
+                                  );
+                                  if (!recovered) throw error;
+                                  doc = recovered;
+                                }
+                              }
+                              if (preview) {
+                                preview(doc);
+                                setList((old) => [
+                                  doc,
+                                  ...old.filter((x) => x.id !== doc.id),
+                                ]);
+                                return;
+                              }
+                              if (launch) {
+                                setBusy("Preparing matched trials");
+                                if (launch.offer) {
+                                  doc = await request<Project>(
+                                    "/" + doc.id,
+                                    "PUT",
+                                    {
+                                      revision: doc.revision,
+                                      question: doc.question,
+                                      objective: doc.objective,
+                                      facts: {
+                                        ...doc.facts,
+                                        offer:
+                                          doc.facts.offer?.value === launch.offer
+                                            ? doc.facts.offer
+                                            : { value: launch.offer },
+                                      },
+                                      confirm: false,
+                                    },
+                                  );
+                                }
+                                await automatic(doc, launch, (p) => {
+                                  doc = p;
+                                });
+                              }
+                            } catch (error) {
+                              show(doc, "launch");
+                              throw error;
+                            }
+                          }
+                          show(doc, "launch");
+                          if (launch) {
+                            requestAnimationFrame(() =>
+                              document
+                                .getElementById("market")
+                                ?.scrollIntoView({
+                                  behavior: "smooth",
+                                  block: "start",
+                                }),
                             );
                           }
-                          await automatic(doc, launch, (p) => {
-                            doc = p;
-                          });
-                        }
-                      } catch (error) {
-                        show(doc);
-                        throw error;
-                      }
+                        },
+                      )
                     }
-                    show(doc);
-                    if (launch) {
-                      requestAnimationFrame(() =>
-                        document
-                          .getElementById("market")
-                          ?.scrollIntoView({
-                            behavior: "smooth",
-                            block: "start",
-                          }),
-                      );
-                    }
-                  },
-                )
-              }
-            />
+                  />
+                )}
+              </m.div>
+            </AnimatePresence>
           ))}
       </main>
     </MotionShell>

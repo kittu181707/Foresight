@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Sparkles } from "lucide-react";
+import { Folder, Rocket, Sparkles } from "lucide-react";
+import { m } from "motion/react";
 import "./focus.css";
 import "./signal-focus.css";
-import { MotionShell } from "../motion-ui";
+import { MotionShell, SPRING_TAB } from "../motion-ui";
 import { FocusProvider, useFocus } from "./store";
 import ScreenLanding from "./ScreenLanding";
 import ScreenSetup from "./ScreenSetup";
@@ -13,11 +14,42 @@ import ScreenDashboard from "./ScreenDashboard";
 import HistoryPanel from "./HistoryPanel";
 
 function FocusApp() {
-  const { ready, screen } = useFocus();
+  const { ready, screen, runs, openRun } = useFocus();
+  const [projectCount, setProjectCount] = useState(0);
+  const openedRef = useRef(false);
 
   useEffect(() => {
     if (typeof window !== "undefined") window.scrollTo({ top: 0 });
   }, [screen]);
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/projects", {
+      cache: "no-store",
+      headers: { "x-foresight": "workspace" },
+    })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((rows) => {
+        if (alive && Array.isArray(rows)) setProjectCount(rows.length);
+      })
+      .catch(() => {
+        if (alive) setProjectCount(0);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [runs.length]);
+
+  useEffect(() => {
+    if (!ready || openedRef.current || typeof window === "undefined") return;
+    const rid = new URLSearchParams(window.location.search).get("run");
+    if (rid) {
+      openedRef.current = true;
+      void openRun(rid);
+    }
+  }, [ready, openRun]);
+
+  const totalSaved = runs.length + projectCount;
 
   return (
     <MotionShell>
@@ -31,14 +63,38 @@ function FocusApp() {
             </span>
             Foresight
           </Link>
-          <span className="focusTopSep" aria-hidden="true" />
-          <span className="focusTopCrumb">Focus simulator</span>
+
+          <nav className="fs-nav-tabs" aria-label="Primary navigation">
+            <Link href="/" className="fs-nav-tab">
+              <Rocket size={14} aria-hidden="true" />
+              <span>Launch</span>
+            </Link>
+            <Link href="/?tab=saved" className="fs-nav-tab">
+              <Folder size={14} aria-hidden="true" />
+              <span>Saved Projects</span>
+              <span className="fs-nav-count fs-tabular">{totalSaved}</span>
+            </Link>
+            <span
+              className="fs-nav-tab"
+              data-active="true"
+              aria-current="page"
+            >
+              <m.span
+                layoutId="fs-primary-nav"
+                className="fs-nav-tab-bg"
+                transition={SPRING_TAB}
+                aria-hidden="true"
+              />
+              <span className="fs-nav-tab-label">
+                <Sparkles size={14} aria-hidden="true" />
+                <span>Focus Simulator</span>
+              </span>
+            </span>
+          </nav>
+
           <span className="focusTopBadge">
             <Sparkles size={11} aria-hidden="true" /> Synthetic research
           </span>
-          <Link className="focusTopLink" href="/">
-            <ArrowLeft size={14} aria-hidden="true" /> Back to workspace
-          </Link>
         </header>
         <div className="fShell">
           <main className="fMain">

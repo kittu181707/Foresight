@@ -396,10 +396,10 @@ export default function ScreenLanding() {
                     aria-label="Open saved simulations"
                   >
                     <History size={15} aria-hidden="true" />
-                    Saved simulations{runs.length > 0 ? ` (${runs.length})` : ""}
+                    Compare runs{runs.length > 0 ? ` (${runs.length})` : ""}
                   </button>
                   <span className="meta">
-                    Runs auto-save privately in your workspace
+                    Also accessible via Saved Projects tab
                   </span>
                 </div>
               </div>

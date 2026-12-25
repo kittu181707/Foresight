@@ -3565,3 +3565,322 @@ main:not(:has(#validation)) .studioNav a[href="#validation"] {
     animation: none !important;
   }
 }
+
+/* ---------- Unified Top-Level Navigation Tabs (Launch | Saved Projects | Focus) ---------- */
+.fs-nav-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  background: var(--surface-tinted);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04);
+  flex-shrink: 0;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.fs-nav-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: var(--radius-pill);
+  font-size: 13px;
+  font-weight: 560;
+  color: var(--muted);
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    color 0.16s var(--ease-out),
+    background 0.16s var(--ease-out),
+    box-shadow 0.16s var(--ease-out);
+}
+
+.fs-nav-tab svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.fs-nav-tab:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.fs-nav-tab[data-active="true"] {
+  color: var(--accent-ink);
+  font-weight: 650;
+  background: var(--surface);
+  box-shadow:
+    0 1px 3px rgba(15, 23, 42, 0.08),
+    0 0 0 1px var(--accent-line);
+}
+
+.fs-nav-tab-bg {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  box-shadow:
+    0 1px 3px rgba(15, 23, 42, 0.08),
+    0 0 0 1px var(--accent-line);
+  z-index: 0;
+}
+
+.fs-nav-tab-label {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fs-nav-count {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: rgba(15, 23, 42, 0.08);
+  color: var(--ink-2);
+}
+
+.fs-nav-tab[data-active="true"] .fs-nav-count {
+  background: var(--accent-grad);
+  color: #ffffff;
+}
+
+/* ---------- Dedicated Saved Projects Dashboard Tab ---------- */
+.fs-projects-hero {
+  padding: clamp(20px, 2.5vw, 28px);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--accent-line);
+  background:
+    radial-gradient(ellipse 70% 80% at 8% 0%, rgba(37, 99, 235, 0.12), transparent 60%),
+    radial-gradient(ellipse 65% 80% at 96% 10%, rgba(124, 58, 237, 0.11), transparent 60%),
+    linear-gradient(135deg, #f5f9ff 0%, #f5f3ff 56%, #f0fdf9 100%);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.fs-projects-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.fs-projects-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr));
+  align-items: stretch;
+  gap: 18px;
+}
+
+.fs-project-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  padding: 18px 20px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  gap: 12px;
+  transition:
+    transform 0.18s var(--ease-out),
+    box-shadow 0.18s var(--ease-out),
+    border-color 0.18s var(--ease-out);
+}
+
+.fs-project-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3.5px;
+  background: linear-gradient(90deg, #2563eb, #4f46e5);
+}
+
+.fs-project-card[data-accent="emerald"]::before {
+  background: linear-gradient(90deg, #059669, #10b981);
+}
+.fs-project-card[data-accent="violet"]::before {
+  background: linear-gradient(90deg, #7c3aed, #a855f7);
+}
+.fs-project-card[data-accent="amber"]::before {
+  background: linear-gradient(90deg, #d97706, #f59e0b);
+}
+.fs-project-card[data-accent="rose"]::before {
+  background: linear-gradient(90deg, #e11d48, #f43f5e);
+}
+.fs-project-card[data-accent="sky"]::before {
+  background: linear-gradient(90deg, #0284c7, #38bdf8);
+}
+.fs-project-card[data-accent="slate"]::before {
+  background: linear-gradient(90deg, #64748b, #94a3b8);
+}
+
+.fs-project-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+  border-color: var(--line-strong);
+}
+
+.fs-project-card-btn,
+.fs-project-card .project {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 0;
+  color: inherit;
+}
+
+.fs-project-card-btn:hover,
+.fs-project-card .project:hover {
+  background: transparent;
+  color: inherit;
+}
+
+.fs-project-card .fs-icon-tile svg,
+.fs-project-card .project .fs-icon-tile svg {
+  color: #ffffff;
+  stroke: currentColor;
+  align-self: center;
+  margin-top: 0;
+}
+
+.fs-project-card .fs-pill,
+.fs-project-card .project .fs-pill {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.fs-project-card .fs-pill-dot,
+.fs-project-card .project .fs-pill-dot {
+  display: inline-block;
+}
+
+.fs-project-card time,
+.fs-project-card .project time {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.fs-project-card-foot {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.fs-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 14px;
+  padding: clamp(36px, 5vw, 60px) 24px;
+  border-radius: var(--radius-xl);
+  border: 1.5px dashed var(--accent-line);
+  background:
+    radial-gradient(ellipse 65% 70% at 50% 0%, rgba(37, 99, 235, 0.09), transparent 65%),
+    linear-gradient(180deg, #ffffff 0%, #f4f8ff 100%);
+  box-shadow: var(--shadow-xs);
+}
+
+.fs-empty-state p {
+  max-width: 44ch;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+@media (max-width: 640px) {
+  .head,
+  .fs-topbar .head {
+    height: auto;
+    min-height: 58px;
+    flex-wrap: wrap;
+    padding: 10px 0;
+    gap: 8px;
+  }
+  .head > .fs-row {
+    display: contents;
+  }
+  .head > .fs-row > .brand {
+    order: 1;
+  }
+  .head > .headActions {
+    order: 2;
+    margin-left: auto;
+  }
+  .head .brand span:not(.fs-brand-mark) {
+    display: inline;
+  }
+  .head .fs-nav-tabs,
+  .head > .fs-row > .fs-nav-tabs {
+    order: 3;
+    width: 100%;
+    display: flex;
+    padding: 3px;
+    gap: 3px;
+    margin: 0;
+  }
+  .head .fs-nav-tab,
+  .head > .fs-row > .fs-nav-tabs .fs-nav-tab {
+    flex: 1 1 0;
+    min-width: 0;
+    justify-content: center;
+    padding: 6px 8px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .fs-nav-tab svg {
+    width: 13px;
+    height: 13px;
+  }
+  .fs-nav-count {
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    font-size: 10px;
+  }
+  .fs-projects-hero {
+    padding: 16px;
+  }
+}

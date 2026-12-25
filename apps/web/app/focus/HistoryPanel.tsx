@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { AnimatePresence, m } from "motion/react";
 import {
   AlertTriangle,
@@ -764,6 +765,13 @@ export default function HistoryPanel() {
                       Clear selection
                     </button>
                   )}
+                  <Link
+                    href="/?tab=saved"
+                    className="fLinkBtn"
+                    onClick={() => setHistoryOpen(false)}
+                  >
+                    Open Saved Projects →
+                  </Link>
                 </div>
                 <button
                   type="button"

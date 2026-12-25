@@ -2546,3 +2546,65 @@ mark {
 .theater li[data-state="done"] i {
   background: var(--emerald-bright);
 }
+
+/* Harmonized compact hero drawer & nav tab responsiveness */
+.head .fs-nav-tabs {
+  margin: 0 auto;
+}
+.launchCompactAdvanced > summary {
+  color: var(--accent-ink);
+}
+@media (max-width: 720px) {
+  .head {
+    gap: 8px;
+  }
+  .head .fs-nav-tabs {
+    margin: 0;
+  }
+}
+@media (max-width: 640px) {
+  .head {
+    height: auto;
+    min-height: 58px;
+    flex-wrap: wrap;
+    padding: 10px 0;
+    gap: 8px;
+  }
+  .head > .fs-row {
+    display: contents;
+  }
+  .head > .fs-row > .brand {
+    order: 1;
+  }
+  .head > .headActions {
+    order: 2;
+    margin-left: auto;
+  }
+  .head .brand span:not(.fs-brand-mark) {
+    display: inline;
+  }
+  .head .fs-nav-tabs,
+  .head > .fs-row > .fs-nav-tabs {
+    order: 3;
+    width: 100%;
+    display: flex;
+    margin: 0;
+  }
+  .head .fs-nav-tab,
+  .head > .fs-row > .fs-nav-tabs .fs-nav-tab {
+    flex: 1 1 0;
+    min-width: 0;
+    justify-content: center;
+    padding: 6px 8px;
+    font-size: 12px;
+    gap: 4px;
+  }
+}
+.fs-project-card .project {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.fs-project-card .project:hover {
+  background: transparent;
+}

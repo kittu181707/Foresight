@@ -3821,6 +3821,85 @@ body:has(.focusRoot) {
   color: var(--accent-ink);
 }
 
+/* Unified topbar navigation tabs inside .focusRoot */
+.focusRoot .focusTop .fs-nav-tabs {
+  margin-left: auto;
+  margin-right: auto;
+}
+.focusRoot a.fs-nav-tab,
+.focusRoot button.fs-nav-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: var(--radius-pill);
+  font-size: 13px;
+  font-weight: 560;
+  color: var(--muted);
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.focusRoot a.fs-nav-tab:hover,
+.focusRoot button.fs-nav-tab:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.55);
+}
+.focusRoot a.fs-nav-tab[data-active="true"],
+.focusRoot button.fs-nav-tab[data-active="true"] {
+  color: var(--accent-ink);
+  font-weight: 650;
+  background: var(--surface);
+  box-shadow:
+    0 1px 3px rgba(15, 23, 42, 0.08),
+    0 0 0 1px var(--accent-line);
+}
+.focusRoot .fs-nav-count {
+  min-width: 19px;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(15, 23, 42, 0.08);
+  color: var(--ink-2);
+}
+.focusRoot .fs-nav-tab[data-active="true"] .fs-nav-count {
+  background: var(--accent-grad);
+  color: #ffffff;
+}
+@media (max-width: 640px) {
+  .focusRoot .focusTop {
+    gap: 4px;
+    padding: 0 8px;
+  }
+  .focusRoot .focusTop .fs-nav-tabs {
+    margin-left: auto;
+    margin-right: 0;
+    padding: 2px;
+    gap: 1px;
+    max-width: calc(100vw - 52px);
+  }
+  .focusRoot a.fs-nav-tab,
+  .focusRoot button.fs-nav-tab {
+    padding: 5px 6px;
+    font-size: 11px;
+    gap: 3px;
+  }
+  .focusRoot .fs-nav-count {
+    min-width: 15px;
+    height: 15px;
+    padding: 0 4px;
+    font-size: 10px;
+  }
+  .focusRoot .focusBrand {
+    font-size: 0;
+    gap: 0;
+  }
+}
+
 @media print {
   .focusRoot .focusTop,
   .focusRoot .fModalBackdrop {
