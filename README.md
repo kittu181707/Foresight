@@ -62,15 +62,6 @@ The hosted API may take a little time to wake after inactivity. Projects are ass
 
 ---
 
-## What makes the workflow distinctive
-
-| Judging criterion | What to look for |
-| --- | --- |
-| **Innovation & Creativity** | Matched offers, financial feasibility and independent validation share one decision record. Competitor and peer scenarios expose assumptions that could change the recommendation. |
-| **Technical Execution & Complexity** | Isolated model decisions, bounded workloads, deterministic metrics, source-linked evidence and persisted studies connect the AI workflow to reproducible calculations. |
-| **Design & User Experience** | The company-first flow opens a six-tab report. Individual responses, manual tables and question-driven OpenUI views let users move between summary and detail. |
-| **Presentation & Impact** | Follow one proposal from a source-backed baseline to a decision and a specific real-world test. Inspect the assumptions before acting. |
-
 ## System architecture
 
 ```mermaid
@@ -117,14 +108,6 @@ flowchart TD
 Consider a hypothetical Spotify feature that generates a commute-length playlist for an extra monthly fee while keeping ads. In an example 50-profile run, 29 reactions were negative, 17 neutral and 4 mixed. The simulated playbook recommended abandoning that offer. A separate free variant also returned Abandon.
 
 The two runs used separately generated audiences, so their difference cannot isolate the effect of price. A useful next step would be to test matched terms with real listeners. This example illustrates the workflow and makes no claim about Spotify customers.
-
-## Validation and limitations
-
-Foresight can freeze a forecast before collecting blind survey answers or importing aggregate exposures and events. It reports missing responses and keeps stated intent separate from observed behavior. Compare errors against a simple baseline and review whether the recruited audience is comparable.
-
-Profiles are fictional and segment weights are assumptions. A source quote does not guarantee a claim is correct. No head-to-head accuracy or speed advantage over another product is established. See [benchmarking guidance](docs/benchmarking.md) for the evidence needed to make such claims.
-
----
 
 ## Technology stack
 
@@ -185,14 +168,6 @@ npm run typecheck
 npm test
 npm run build
 ```
-
-## Future work
-
-- Run prospectively frozen studies against independent customer outcomes across multiple campaigns.
-- Improve recruitment and duplicate detection for larger public surveys.
-- Evaluate model and provider performance on matched workloads with complete cost records.
-
----
 
 <div align="center">
   **Foresight** · Research the decision. Test the assumptions.
