@@ -1,60 +1,59 @@
 # Foresight
 
-## What happens if we change the offer?
+## Why I built it
 
-Foresight lets a team test a business decision, see whether a single simulated customer could change the result, then compare the original prediction with real behavior.
+I wanted to answer a fairly simple question. If I change an offer, who might change their mind, and can the business actually support the new terms?
 
-Small teams often have a spreadsheet for pricing and a separate pile of customer comments. A cheaper plan can attract interest and still require more sales than the team can serve. A popular feature can matter to one audience and leave another cold. Foresight puts the financial threshold, the simulated response and an independent check in one experiment.
+I kept thinking about how I would check that as a small team. I might have pricing in a spreadsheet and customer feedback in another document. A cheaper plan could get more interest and still require more sales than I can support. I wanted to see those constraints alongside the reactions before deciding what to test.
 
-## How it works
+## How I use it
 
-Bring a company, an idea or a product page. Review evidence, confirm the baseline and create alternatives. The same simulated profiles see each offer in isolation. Foresight calculates results from the recorded choices and shows which customers switched, what they cited and which alternatives meet the team's constraints. The team can freeze a prediction before collecting blind survey answers or importing measured signups and purchases.
+I start with a company, an idea or a product page. I review the sources, confirm the baseline and write the alternatives. I use the same simulated profiles for each offer so I can follow an individual choice across the comparison.
 
-The implementation emphasizes matched experiments, a binding financial constraint, competitor and peer scenarios, and preserving the original forecast when independent evidence challenges it.
+From there I can inspect the recorded choices, see who switched and read the objections. If I have the financial inputs, I can check which alternatives meet the constraint I entered. I can also freeze the prediction before collecting blind survey responses or importing measured signups and purchases.
 
-## Suggested live walkthrough
+I added competitor and peer scenarios so I can challenge the recommendation. I wanted to keep the original forecast visible when later evidence disagrees with it.
 
-1. Enter a company name and build the profile. Inspect one source, then describe the decision and run the simulation. Use **Start from a brief, URL or file** when the study needs a manual evidence review.
-2. Create one controlled alternative. Explain the financial threshold before using a simulated audience.
-3. Review the proposed groups and assumptions. Show model identity, workload and data disclosure.
-4. Inspect a completed run. Use the population panel to explain a changed choice. If no one switched, show that result. Open a recorded objection and compare weighted interest with feasibility.
-5. Compare the control against an explicitly hypothetical competitor response. Show a reversal only if it occurred.
-6. Freeze the prediction. Show independently collected results only when available. If the check is empty, explain what evidence would change the decision.
+## What I’ll show in the demo
 
-## What to show judges
+1. I’ll build a company profile and open one of its sources. I can also start from a brief, URL or file when I want to review the evidence manually.
+2. I’ll create one controlled alternative and enter the financial constraint. I’ll show the threshold before running the simulation.
+3. I’ll review the proposed groups, assumptions, model and workload with the data disclosure visible.
+4. In a completed run, I’ll open the population panel and follow a profile across the offers. If nobody switched, I’ll show that result. I’ll open an objection and compare weighted interest with feasibility.
+5. I’ll try a hypothetical competitor response and show whether it changes the decision.
+6. I’ll freeze the prediction and open the validation view. If there’s no independent result yet, I’ll explain what I’d need to collect before changing the decision.
 
-- **Innovation and creativity**. Start with the proposed business decision. Change one dimension or compare combinations. Open Simulation quality to show whether removing a single customer changes the conclusion.
-- **Technical execution**. Trace one weighted result back to the matched choices. Explain how the worker reserves model calls and freezes the offer, evidence and model configuration. Use the [architecture diagram](architecture.md) to show where measured events enter the workflow.
-- **Design and experience**. Move from the study preview to an individual decision, then to the executive PDF. Show how a missing input is identified before the run.
-- **Presentation and impact**. End with a concrete next action. If a comparable observation window exists, show the error against a flat baseline. If it does not, explain what observation would cause the team to reverse its decision.
+## A few things I want to show along the way
 
-## Honest limits
+- For the idea, I’ll change one part of the offer and open Simulation quality to see whether removing a single profile changes the conclusion.
+- For the implementation, I’ll trace a weighted result back to the matched choices. I’ll show how I reserve model calls and freeze the offer, evidence and model configuration. The [architecture diagram](architecture.md) shows where measured events enter the flow.
+- For the interface, I’ll go from the study preview to an individual decision and then the executive PDF. I’ll point out where I surface missing inputs before a run.
+- For the outcome, I’ll end with the next test I’d run. Where I have a comparable observation window, I’ll show the error against a flat baseline. Otherwise I’ll explain what result would make me reverse the decision.
 
-This is decision support. The profiles are fictional, the groups and weights are hypotheses, and preference is distinct from conversion. The model may miss important behavior. An apparently consistent simulation can disagree with people. No independent validation or speed claim should be made without a measured study.
+## What I can conclude
 
-## Demonstrated study and narration
+The profiles are fictional and the group weights are assumptions. A stated preference in the simulation is different from a purchase. Even a consistent result can disagree with what people do. I’d need independent observations to make an accuracy claim, and a measured run to make a speed claim.
 
-**Opening**
-Would a family storage offer attract new buyers, or does it just sound better because we gave it a clearer description? Foresight helps identify what to test before changing an offer.
+## The Apple study I’ll walk through
 
-**Show the evidence**
-Open the source for the current iCloud description. The alternative is a hypothetical family plan with a shared archive at USD 4.99 per month. The existing description lacks comparable price and capacity details. Point out this weakness before interpreting the result.
+Would a family storage offer attract new buyers, or did I just give the alternative a clearer description? That’s the first thing I want to check.
 
-**Show the experiment**
-Follow a fictional profile through both offers. Open the second trial and check whether that profile changed its mind. For the completed study, 100 profiles across eight modeled groups produced 400 separate decisions. Weighted purchase intent was 5% versus 64% in the first trial and 6% versus 62% in the second.
+I’ll open the source for the current iCloud description. I used a hypothetical family plan with a shared archive at USD 4.99 per month as the alternative. The existing description didn’t give me comparable price and capacity details. I’ll keep that gap visible when I show the result.
 
-**Show the decision**
-The advisor recommended a pivot that adds privacy controls. The experiment did not isolate the effect of price, so the practical next step is to give both offers explicit storage and pricing terms. Test a single change with the same audience. Freeze the result before collecting independent responses.
+I’ll follow a fictional profile through both offers, then open the second trial to see if its choice changed. In the completed study, I had 100 profiles across eight modeled groups and 400 separate decisions. Weighted purchase intent was 5% versus 64% in the first trial and 6% versus 62% in the second.
 
-**Close**
-A simulation gives the team a question worth testing. A real customer outcome tells the team whether the prediction held up.
+The advisor suggested a pivot that adds privacy controls. I couldn’t isolate the effect of price from this comparison. My next test would give both offers explicit storage and pricing terms, change one dimension and use the same audience. I’d freeze the result before collecting independent responses.
 
-### Evidence behind these numbers
+## How I got those numbers
 
-The Apple study used public material and live OpenRouter inference. It was a concept comparison with hypothetical weights, not a study of verified Apple customers. No company demographic distribution was available. A news lookup was rate-limited. The proposed offer was hypothetical. Incomplete recommendation responses prevented a full-sample NPS comparison.
+I used public material and live OpenRouter inference for the Apple concept comparison. I didn’t have a verified demographic distribution for Apple customers, so I used hypothetical weights. A news lookup hit a rate limit. Incomplete recommendation responses also prevented a full-sample NPS comparison.
 
-The initial browser run retained 92 profiles and 368 decisions in 89.5 seconds. An additional worker pass filled eight profiles and 32 decisions in 29 seconds. It preserved every valid response from the first pass. A separate diagnostic retry took 4.4 seconds. The three passes used 521 provider calls with reported charges totaling approximately USD 0.065. This excludes debugging time, idle intervals and separate development runs. The combined duration is not a one-click benchmark. After incomplete batches, independent profile generation became the default. Do not present these results as a head-to-head speed or accuracy comparison.
+The first browser run kept 92 profiles and 368 decisions in 89.5 seconds. I ran an additional worker pass to fill the remaining eight profiles and 32 decisions in 29 seconds. It kept the valid responses from the first pass. A separate diagnostic retry took 4.4 seconds.
 
-### Final browser check
+Across those three passes I recorded 521 provider calls and approximately USD 0.065 in reported charges. That excludes debugging, idle time and separate development runs. I wouldn’t use the combined time as a one-click benchmark. After the incomplete batches, I made independent profile generation the default.
 
-A separate 12-profile run with independent generation completed all 48 offer decisions, clustering, diagnosis and the playbook in 46.4 seconds. All 67 calls reported charges, totaling about USD 0.0108. The browser opened all six report tabs at desktop and phone widths. The smaller study returned Proceed while the recovered 100-profile study returned Pivot. Their audiences and source sets differed. This is a reason to check sensitivity and collect real responses before acting.
+## Final browser check
+
+I also ran a separate 12-profile study with independent generation. It completed all 48 offer decisions, clustering, diagnosis and the playbook in 46.4 seconds. All 67 calls reported charges, totaling about USD 0.0108. I opened all six report tabs at desktop and phone widths.
+
+The smaller run returned Proceed and the recovered 100-profile run returned Pivot. The audiences and source sets differed. I’d check sensitivity and collect real responses before acting on either result.
