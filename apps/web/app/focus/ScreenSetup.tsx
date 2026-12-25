@@ -14,12 +14,7 @@ import {
 } from "lucide-react";
 import { useFocus, PERSONA_COUNTS } from "./store";
 import { defaultArchetypeTemplate } from "./format";
-import {
-  LiftCard,
-  SlidingPills,
-  StaggerGrid,
-  StatusPill,
-} from "../motion-ui";
+import { LiftCard, SlidingPills, StaggerGrid, StatusPill } from "../motion-ui";
 import ArchetypeEditor from "./ArchetypeEditor";
 import ScreenLoading from "./ScreenLoading";
 
@@ -61,11 +56,7 @@ export default function ScreenSetup() {
             We couldn&apos;t find the extracted company profile. Go back and
             build the profile again.
           </p>
-          <button
-            type="button"
-            className="primary fMt4"
-            onClick={resetAll}
-          >
+          <button type="button" className="primary fMt4" onClick={resetAll}>
             <ArrowLeft size={16} aria-hidden="true" />
             Back to start
           </button>
@@ -105,7 +96,7 @@ export default function ScreenSetup() {
               dot
               icon={<Check size={13} aria-hidden="true" />}
             >
-              Target Profile Extracted
+              Company profile
             </StatusPill>
             <button
               type="button"
@@ -127,43 +118,55 @@ export default function ScreenSetup() {
             </div>
           </div>
 
-          <StaggerGrid cols={3} gap="md">
-            <div className="fs-tint-cobalt" style={{ padding: 16, borderRadius: 12 }}>
-              <p className="fGlassLabel">Market Position</p>
-              <p className="fGlassText">{profile.market_position}</p>
-            </div>
-            <div className="fs-tint-emerald" style={{ padding: 16, borderRadius: 12 }}>
-              <p className="fGlassLabel">Pricing Model</p>
-              <p className="fGlassText">{profile.pricing_model}</p>
-            </div>
-            <div className="fs-tint-rose" style={{ padding: 16, borderRadius: 12 }}>
-              <p className="fGlassLabel">Key Competitors</p>
-              <p className="fGlassText">
-                {profile.key_competitors.join(", ")}
-              </p>
-            </div>
-          </StaggerGrid>
+          <details className="setup-context">
+            <summary>Market, pricing and audience details</summary>
+            <StaggerGrid cols={3} gap="md">
+              <div
+                className="fs-tint-cobalt"
+                style={{ padding: 16, borderRadius: 12 }}
+              >
+                <p className="fGlassLabel">Market Position</p>
+                <p className="fGlassText">{profile.market_position}</p>
+              </div>
+              <div
+                className="fs-tint-emerald"
+                style={{ padding: 16, borderRadius: 12 }}
+              >
+                <p className="fGlassLabel">Pricing Model</p>
+                <p className="fGlassText">{profile.pricing_model}</p>
+              </div>
+              <div
+                className="fs-tint-rose"
+                style={{ padding: 16, borderRadius: 12 }}
+              >
+                <p className="fGlassLabel">Key Competitors</p>
+                <p className="fGlassText">
+                  {profile.key_competitors.join(", ")}
+                </p>
+              </div>
+            </StaggerGrid>
 
-          <hr className="fSetupHr" />
+            <hr className="fSetupHr" />
 
-          <h3 className="fDemoHeading">
-            <Users size={16} className="fDemoIcon" aria-hidden="true" />
-            Audience Demographics
-          </h3>
-          <StaggerGrid cols={3} gap="md">
-            <div className="fDemoCell">
-              <p className="fDemoLabel">Age &amp; Gender Profile</p>
-              <p className="fDemoText">{demographics.age_distribution}</p>
-            </div>
-            <div className="fDemoCell">
-              <p className="fDemoLabel">Income &amp; Spending</p>
-              <p className="fDemoText">{demographics.income_distribution}</p>
-            </div>
-            <div className="fDemoCell">
-              <p className="fDemoLabel">Geographic Concentration</p>
-              <p className="fDemoText">{demographics.geographic_trends}</p>
-            </div>
-          </StaggerGrid>
+            <h3 className="fDemoHeading">
+              <Users size={16} className="fDemoIcon" aria-hidden="true" />
+              Audience Demographics
+            </h3>
+            <StaggerGrid cols={3} gap="md">
+              <div className="fDemoCell">
+                <p className="fDemoLabel">Age &amp; Gender Profile</p>
+                <p className="fDemoText">{demographics.age_distribution}</p>
+              </div>
+              <div className="fDemoCell">
+                <p className="fDemoLabel">Income &amp; Spending</p>
+                <p className="fDemoText">{demographics.income_distribution}</p>
+              </div>
+              <div className="fDemoCell">
+                <p className="fDemoLabel">Geographic Concentration</p>
+                <p className="fDemoText">{demographics.geographic_trends}</p>
+              </div>
+            </StaggerGrid>
+          </details>
         </div>
       </LiftCard>
 
@@ -194,11 +197,9 @@ export default function ScreenSetup() {
               <Sparkles size={18} />
             </span>
             <div>
-              <h3 className="fScenarioTitle">Design Your Scenario</h3>
+              <h3 className="fScenarioTitle">Design your scenario</h3>
               <p className="fScenarioSub">
-                Describe the specific business decision, pricing change, or
-                feature launch you want to test against the demographic profile
-                above.
+                Describe one change to test with this audience.
               </p>
             </div>
           </div>
@@ -288,8 +289,11 @@ export default function ScreenSetup() {
             </div>
           )}
 
-          <div className="fs-tint-violet" style={{ padding: "18px 20px", borderRadius: 14 }}>
-            <p className="fSizeLabel">Virtual Focus Group Size</p>
+          <div
+            className="fs-tint-violet"
+            style={{ padding: "18px 20px", borderRadius: 14 }}
+          >
+            <p className="fSizeLabel">Focus group size</p>
 
             <div className="fSizeRow">
               <div className="fSizeLeft fs-stack">

@@ -57,7 +57,7 @@ export const TONE_COLORS: Record<Tone, string> = {
   positive: "#10b981",
   amber: "#f59e0b",
   rose: "#f43f5e",
-  cobalt: "#2563eb",
+  cobalt: "#7346db",
   violet: "#7c3aed",
   sky: "#0ea5e9",
   neutral: "#94a3b8",
@@ -67,7 +67,7 @@ const TONE_STROKES: Record<Tone, string> = {
   positive: "#059669",
   amber: "#d97706",
   rose: "#e11d48",
-  cobalt: "#2563eb",
+  cobalt: "#7346db",
   violet: "#6d28d9",
   sky: "#0284c7",
   neutral: "#64748b",
@@ -181,6 +181,7 @@ export interface TabItem {
   icon?: React.ReactNode;
   disabled?: boolean;
   controls?: string;
+  tabId?: string;
 }
 
 export interface SharedTabsProps {
@@ -239,6 +240,7 @@ export function SharedTabs({
               }}
               type="button"
               role="tab"
+              id={item.tabId}
               aria-selected={active}
               aria-controls={item.controls}
               tabIndex={active ? 0 : -1}
@@ -276,6 +278,7 @@ export interface TabPanelProps {
   className?: string;
   role?: string;
   ariaLabelledBy?: string;
+  panelId?: string;
 }
 
 /** Subtle cross-fade container for tab content transitions. */
@@ -285,6 +288,7 @@ export function TabPanel({
   className = "",
   role = "tabpanel",
   ariaLabelledBy,
+  panelId,
 }: TabPanelProps) {
   const reduced = useReducedMotion();
   return (
@@ -292,6 +296,7 @@ export function TabPanel({
       <m.div
         key={activeKey}
         role={role}
+        id={panelId}
         aria-labelledby={ariaLabelledBy}
         className={className}
         initial={reduced ? false : { opacity: 0, y: 6 }}

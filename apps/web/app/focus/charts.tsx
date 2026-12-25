@@ -12,10 +12,10 @@ import {
 } from "../motion-ui";
 
 const LIGHT_COLORS = [
-  "#2563eb",
+  "#7647df",
   "#059669",
   "#d97706",
-  "#7c3aed",
+  "#3875cf",
   "#e11d48",
   "#0284c7",
   "#0d9488",

@@ -17,7 +17,6 @@ import {
   XCircle,
 } from "lucide-react";
 import {
-  DriftGridBackdrop,
   LiftCard,
   MotionShell,
   ShimmerBar,
@@ -217,14 +216,14 @@ export default function Respond() {
 
   return (
     <MotionShell>
-      <DriftGridBackdrop>
+      <div className="study-shell">
         <main
           className="respond"
           style={{
             minHeight: "100vh",
             maxWidth: 700,
             margin: "0 auto",
-            padding: "clamp(24px, 6vw, 56px) 16px 56px",
+            padding: "clamp(20px, 5vw, 44px) 16px",
             display: "flex",
             flexDirection: "column",
             justifyContent: "center",
@@ -345,15 +344,13 @@ export default function Respond() {
                         Invitation required
                       </StatusPill>
                       <h1 className="fs-page-title" style={{ margin: 0 }}>
-                        Open your <span className="fs-gradient-text">study link</span>
+                        Open your study link
                       </h1>
                       <p
                         className="fs-page-sub"
                         style={{ margin: 0, maxWidth: "46ch" }}
                       >
-                        Blind survey links include a private token after{" "}
-                        <code>#</code> so each response stays anonymous and
-                        balanced across offers.
+                        Use the original link from the person who invited you. It includes a private code that connects you to the study.
                       </p>
                     </div>
 
@@ -370,36 +367,6 @@ export default function Respond() {
                       }}
                     >
                       {error}
-                    </div>
-
-                    <div
-                      className="fs-grid fs-grid-3"
-                      style={{ gap: 10, width: "100%", textAlign: "left" }}
-                    >
-                      {TRUST_ITEMS.map(({ icon: Icon, title, sub, tint, tone }) => (
-                        <div
-                          key={title}
-                          className={tint}
-                          style={{
-                            padding: "12px 13px",
-                            borderRadius: 12,
-                            display: "flex",
-                            flexDirection: "column",
-                            gap: 5,
-                            height: "100%",
-                          }}
-                        >
-                          <StatusPill tone={tone}>
-                            <Icon size={12} /> {title}
-                          </StatusPill>
-                          <span
-                            className="hint"
-                            style={{ margin: 0, fontSize: 12 }}
-                          >
-                            {sub}
-                          </span>
-                        </div>
-                      ))}
                     </div>
 
                     <Link
@@ -854,7 +821,7 @@ export default function Respond() {
             Powered by Foresight · No personal payment or account required
           </footer>
         </main>
-      </DriftGridBackdrop>
+      </div>
     </MotionShell>
   );
 }

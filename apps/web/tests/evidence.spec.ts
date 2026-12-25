@@ -21,7 +21,7 @@ test("blank workspace to sourced and confirmed decision", async ({
     page.getByRole("button", { name, exact: true });
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Test the market before you launch." }),
+    page.getByRole("heading", { name: "Dashboard", exact: true }),
   ).toBeVisible();
   await shot("home");
   await page.getByText("Start from a brief, URL or file").click();
@@ -74,7 +74,7 @@ test("blank workspace to sourced and confirmed decision", async ({
       .getByRole("button", { name: "Should we expand " + name + "?" })
       .getByText("Confirmed", { exact: true }),
   ).toBeVisible();
-  await page.getByText("Should we expand " + name + "?").click();
+  await page.locator("main").getByText("Should we expand " + name + "?").click();
   await button("Edit baseline").click();
   await page.getByLabel("Price", { exact: true }).fill("EUR 19");
   await button("Confirm baseline").click();
@@ -82,7 +82,7 @@ test("blank workspace to sourced and confirmed decision", async ({
   page.on("dialog", (d) => d.accept());
   await button("Delete project").click();
   await expect(
-    page.getByRole("heading", { name: "Test the market before you launch." }),
+    page.getByRole("heading", { name: "Dashboard", exact: true }),
   ).toBeVisible();
 });
 test("blocked public source falls back to a user file", async ({ page }) => {
@@ -118,7 +118,7 @@ test("blocked public source falls back to a user file", async ({ page }) => {
   page.on("dialog", (d) => d.accept());
   await click("Delete project");
   await expect(
-    page.getByRole("heading", { name: "Test the market before you launch." }),
+    page.getByRole("heading", { name: "Dashboard", exact: true }),
   ).toBeVisible();
 });
 
@@ -187,6 +187,6 @@ test("price comparison with two persistent versions", async ({
   page.on("dialog", (d) => d.accept());
   await click("Delete project");
   await expect(
-    page.getByRole("heading", { name: "Test the market before you launch." }),
+    page.getByRole("heading", { name: "Dashboard", exact: true }),
   ).toBeVisible();
 });

@@ -90,6 +90,7 @@ export default function ScreenDashboard() {
   }
 
   const personaTotal = data.personas.length || personaCount;
+  const scores = data.metrics?.global_metrics;
   const hasPlan = Boolean(data.strategicPlan);
   const warningCount = data.warnings.length + (data.failedPersonas > 0 ? 1 : 0);
   const verdict = data.strategicPlan?.overall_strategy?.strategic_verdict;
@@ -139,11 +140,14 @@ export default function ScreenDashboard() {
 
   return (
     <div className="fDashboard fs-stack fFadeIn" style={{ gap: 18 }}>
-      <div className="fs-run-header" style={{ marginBottom: 0, paddingBottom: 14 }}>
+      <div
+        className="fs-run-header"
+        style={{ marginBottom: 0, paddingBottom: 14 }}
+      >
         <div className="fs-run-header-top">
           <div style={{ minWidth: 0 }}>
             <div className="fs-row fs-wrap" style={{ gap: 8, marginBottom: 4 }}>
-              <span className="fs-kicker">Simulation results</span>
+              <span className="fs-kicker">Focus report</span>
               {verdict && (
                 <StatusPill tone={verdictTone(verdict)} dot>
                   {verdict}
@@ -157,18 +161,28 @@ export default function ScreenDashboard() {
               {profile.company_name || companyName || "Loading…"}
             </h1>
             <div className="fs-row fs-wrap" style={{ gap: 10, marginTop: 6 }}>
-              <StatusPill tone="cobalt" icon={<Users size={12} aria-hidden="true" />}>
+              <StatusPill
+                tone="cobalt"
+                icon={<Users size={12} aria-hidden="true" />}
+              >
                 {personaTotal} AI Personas
               </StatusPill>
               <span className="fs-kpi-sub" role="status" aria-live="polite">
                 {saveState.status === "saving" && (
                   <span className="fs-row" style={{ gap: 5 }}>
-                    <LoaderCircle size={13} className="fSpin" aria-hidden="true" />
+                    <LoaderCircle
+                      size={13}
+                      className="fSpin"
+                      aria-hidden="true"
+                    />
                     Saving to workspace…
                   </span>
                 )}
                 {saveState.status === "saved" && (
-                  <span className="fs-row" style={{ gap: 5, color: "var(--emerald-ink)" }}>
+                  <span
+                    className="fs-row"
+                    style={{ gap: 5, color: "var(--emerald-ink)" }}
+                  >
                     <Check size={13} aria-hidden="true" />
                     Saved{created ? ` · ${formatDate(created)}` : ""}
                     {updated && updated !== created
@@ -177,7 +191,10 @@ export default function ScreenDashboard() {
                   </span>
                 )}
                 {saveState.status === "error" && (
-                  <span className="fs-row" style={{ gap: 6, color: "var(--rose-ink)" }}>
+                  <span
+                    className="fs-row"
+                    style={{ gap: 6, color: "var(--rose-ink)" }}
+                  >
                     <AlertTriangle size={13} aria-hidden="true" />
                     {saveState.error || "Could not save this run."}
                     <button
@@ -193,9 +210,7 @@ export default function ScreenDashboard() {
                 {saveState.status === "idle" && (
                   <span className="fs-row" style={{ gap: 6 }}>
                     <Clock size={13} aria-hidden="true" />
-                    {hasPlan
-                      ? "Unsaved run"
-                      : "Complete pipeline to save"}
+                    {hasPlan ? "Unsaved run" : "Complete pipeline to save"}
                     {hasPlan && (
                       <button
                         type="button"
@@ -250,28 +265,43 @@ export default function ScreenDashboard() {
 
       {saveNotice && (
         <div className="fs-callout" data-tone="cobalt" role="status">
-          <AlertTriangle size={15} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
+          <AlertTriangle
+            size={15}
+            aria-hidden="true"
+            style={{ flexShrink: 0, marginTop: 2 }}
+          />
           <span>{saveNotice}</span>
         </div>
       )}
 
       {pdfError && (
         <div className="fs-callout" data-tone="rose" role="alert">
-          <AlertTriangle size={15} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
+          <AlertTriangle
+            size={15}
+            aria-hidden="true"
+            style={{ flexShrink: 0, marginTop: 2 }}
+          />
           <span>{pdfError}</span>
         </div>
       )}
 
       {warningCount > 0 && (
         <div className="fs-callout" data-tone="amber" role="status">
-          <AlertTriangle size={15} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
+          <AlertTriangle
+            size={15}
+            aria-hidden="true"
+            style={{ flexShrink: 0, marginTop: 2 }}
+          />
           <div>
             {data.failedPersonas > 0 && (
               <p style={{ fontWeight: 600 }}>
                 {data.failedPersonas} persona
-                {data.failedPersonas === 1 ? " reaction was" : " reactions were"} dropped after
-                repeated provider errors. Analysis covers the {data.reactions.length} successful
-                reaction{data.reactions.length === 1 ? "" : "s"}.
+                {data.failedPersonas === 1
+                  ? " reaction was"
+                  : " reactions were"}{" "}
+                dropped after repeated provider errors. Analysis covers the{" "}
+                {data.reactions.length} successful reaction
+                {data.reactions.length === 1 ? "" : "s"}.
               </p>
             )}
             {data.warnings.length > 0 && (
@@ -287,7 +317,11 @@ export default function ScreenDashboard() {
 
       {runParent && (
         <div className="fs-callout" data-tone="violet">
-          <GitBranch size={14} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
+          <GitBranch
+            size={14}
+            aria-hidden="true"
+            style={{ flexShrink: 0, marginTop: 2 }}
+          />
           <span>
             Pivot from{" "}
             <strong title={runParent.label}>
@@ -297,8 +331,43 @@ export default function ScreenDashboard() {
         </div>
       )}
 
+      {scores && activeTab !== "5" && (
+        <div className="signal-summary" aria-label="Simulated indicators">
+          {(
+            [
+              ["Simulated NPS", scores.net_promoter_score, false],
+              ["Churn risk", scores.churn_risk_rate, true],
+              ["Acquisition potential", scores.acquisition_potential, true],
+            ] as const
+          ).map(([label, value, rate]) => (
+            <button
+              type="button"
+              key={label}
+              onClick={() => setActiveTab("5")}
+              title="Open deep analysis"
+            >
+              <span>{label}</span>
+              <strong>
+                {Number.isFinite(value)
+                  ? rate
+                    ? Math.round(value * 100) + "%"
+                    : Math.round(value)
+                  : "—"}
+              </strong>
+              {Number.isFinite(value) && (
+                <meter
+                  aria-label={label}
+                  min={rate ? 0 : -100}
+                  max={rate ? 1 : 100}
+                  value={value}
+                />
+              )}
+            </button>
+          ))}
+        </div>
+      )}
       <SharedTabs
-        items={tabItems}
+        items={tabItems.map((item) => ({ ...item, tabId: "f-tab-" + item.id }))}
         value={activeTab}
         onChange={setActiveTab}
         ariaLabel="Simulation dashboard sections"
@@ -322,6 +391,7 @@ export default function ScreenDashboard() {
       )}
 
       <TabPanel
+        panelId={"f-panel-" + activeTab}
         activeKey={activeTab}
         ariaLabelledBy={`f-tab-${activeTab}`}
         className="fTabPanel"
@@ -336,7 +406,10 @@ export default function ScreenDashboard() {
           />
         )}
         {activeTab === "3" && (
-          <Tab3FocusGroup archetypes={data.archetypes} personas={data.personas} />
+          <Tab3FocusGroup
+            archetypes={data.archetypes}
+            personas={data.personas}
+          />
         )}
         {activeTab === "4" && (
           <Tab4SimulationResults

@@ -1,12 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { Folder, Rocket, Sparkles } from "lucide-react";
-import { m } from "motion/react";
+import { Suite } from "../suite";
+import type { Summary } from "../model";
 import "./focus.css";
 import "./signal-focus.css";
-import { MotionShell, SPRING_TAB } from "../motion-ui";
+import { MotionShell } from "../motion-ui";
 import { FocusProvider, useFocus } from "./store";
 import ScreenLanding from "./ScreenLanding";
 import ScreenSetup from "./ScreenSetup";
@@ -14,8 +13,16 @@ import ScreenDashboard from "./ScreenDashboard";
 import HistoryPanel from "./HistoryPanel";
 
 function FocusApp() {
-  const { ready, screen, runs, openRun } = useFocus();
-  const [projectCount, setProjectCount] = useState(0);
+  const {
+    ready,
+    screen,
+    runs,
+    openRun,
+    setHistoryOpen,
+    loading,
+    intelLoading,
+  } = useFocus();
+  const [projects, setProjects] = useState<Summary[]>([]);
   const openedRef = useRef(false);
 
   useEffect(() => {
@@ -30,10 +37,10 @@ function FocusApp() {
     })
       .then((r) => (r.ok ? r.json() : []))
       .then((rows) => {
-        if (alive && Array.isArray(rows)) setProjectCount(rows.length);
+        if (alive && Array.isArray(rows)) setProjects(rows);
       })
       .catch(() => {
-        if (alive) setProjectCount(0);
+        if (alive) setProjects([]);
       });
     return () => {
       alive = false;
@@ -49,55 +56,18 @@ function FocusApp() {
     }
   }, [ready, openRun]);
 
-  const totalSaved = runs.length + projectCount;
-
   return (
     <MotionShell>
-      <div className="focusRoot">
-        <header className="focusTop">
-          <Link className="focusBrand" href="/">
-            <span className="focusBrandMark" aria-hidden="true">
-              <svg viewBox="0 0 38 38" fill="none">
-                <path d="M2 32V20L20 2h12L2 32Zm9 3 24-24v12L23 35H11Z" />
-              </svg>
-            </span>
-            Foresight
-          </Link>
-
-          <nav className="fs-nav-tabs" aria-label="Primary navigation">
-            <Link href="/" className="fs-nav-tab">
-              <Rocket size={14} aria-hidden="true" />
-              <span>Launch</span>
-            </Link>
-            <Link href="/?tab=saved" className="fs-nav-tab">
-              <Folder size={14} aria-hidden="true" />
-              <span>Saved Projects</span>
-              <span className="fs-nav-count fs-tabular">{totalSaved}</span>
-            </Link>
-            <span
-              className="fs-nav-tab"
-              data-active="true"
-              aria-current="page"
-            >
-              <m.span
-                layoutId="fs-primary-nav"
-                className="fs-nav-tab-bg"
-                transition={SPRING_TAB}
-                aria-hidden="true"
-              />
-              <span className="fs-nav-tab-label">
-                <Sparkles size={14} aria-hidden="true" />
-                <span>Focus Simulator</span>
-              </span>
-            </span>
-          </nav>
-
-          <span className="focusTopBadge">
-            <Sparkles size={11} aria-hidden="true" /> Synthetic research
-          </span>
-        </header>
-        <div className="fShell">
-          <main className="fMain">
+      <Suite
+        locked={loading || intelLoading}
+        section="focus"
+        runs={runs}
+        projects={projects}
+        openRun={openRun}
+        historyPanel={() => setHistoryOpen(true)}
+      >
+        <div className="focusRoot">
+          <main className="suite-main fMain">
             {!ready ? (
               <div
                 className="fBoot"
@@ -134,9 +104,9 @@ function FocusApp() {
               <ScreenDashboard />
             )}
           </main>
+          {ready && <HistoryPanel />}
         </div>
-        {ready && <HistoryPanel />}
-      </div>
+      </Suite>
     </MotionShell>
   );
 }

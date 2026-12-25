@@ -3386,7 +3386,7 @@ export default function Dashboard({
         )}
 
         <SharedTabs
-          items={tabItems}
+          items={tabItems.map(item => ({ ...item, tabId: `${uid}-t-${item.id}` }))}
           value={tab}
           onChange={(next) => setTab(next as TabKey)}
           ariaLabel="Report sections"
@@ -3497,7 +3497,7 @@ export default function Dashboard({
           </div>
         )}
 
-        <TabPanel activeKey={tab} ariaLabelledBy={`${uid}-t-${tab}`}>
+        <TabPanel panelId={`${uid}-p-${tab}`} activeKey={tab} ariaLabelledBy={`${uid}-t-${tab}`}>
           {tab === "company" && <Company run={run} sources={sources} />}
 
           {tab === "landscape" && (

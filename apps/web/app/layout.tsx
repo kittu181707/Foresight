@@ -5,6 +5,7 @@ import "./dashboard.css";
 import "./launch.css";
 import "./product.css";
 import "./signal.css";
+import "./suite.css";
 
 export const metadata = {
   title: "Foresight · Market decisions",
