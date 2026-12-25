@@ -3,6 +3,7 @@ import "./style.css";
 import "./intelligence.css";
 import "./launch.css";
 import "./product.css";
+import "./signal.css";
 export const metadata = {
   title: "Foresight · Market decisions",
   description:
