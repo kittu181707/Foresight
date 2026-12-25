@@ -25,7 +25,7 @@ import {
   listRuns as listFocusRuns,
 } from "./focus/api";
 import type { RunSummary as FocusRunSummary } from "./focus/types";
-import { Suite, Overview, Activity, Recent } from "./suite";
+import { Suite, Overview, Activity } from "./suite";
 import Studio from "./studio";
 import { Findings } from "./research";
 import {
@@ -808,8 +808,6 @@ function SavedProjectsView({
 function LaunchView({
   list,
   runs,
-  openProject,
-  openSaved,
   create,
   busy,
   resume,
@@ -818,8 +816,6 @@ function LaunchView({
 }: {
   list: Summary[];
   runs: FocusRunSummary[];
-  openProject: (id: string) => void;
-  openSaved: () => void;
   create: (
     q: string,
     o: string,
@@ -1474,14 +1470,6 @@ function LaunchView({
         </section>
         {!draft && <Activity projects={list} runs={runs} />}
       </div>
-      {!draft && (
-        <Recent
-          projects={list}
-          runs={runs}
-          view={openSaved}
-          open={openProject}
-        />
-      )}
     </div>
   );
 }
@@ -1693,8 +1681,6 @@ export default function Page() {
                     <LaunchView
                       list={list}
                       runs={focusRuns}
-                      openProject={open}
-                      openSaved={() => switchTab("saved")}
                       busy={!!busy}
                       resume={resume}
                       clearResume={() => setResume(null)}

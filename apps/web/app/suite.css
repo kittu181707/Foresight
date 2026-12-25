@@ -64,7 +64,6 @@ body .suite {
     .suite-search,
     .suite-hit,
     .desk-steps button,
-    .desk-list .desk-line button,
     .suite-shade
   ) {
   font: inherit;
@@ -333,7 +332,6 @@ body .respond .fs-page-title {
 }
 .suite .desk p,
 .suite .desk small,
-.desk-empty,
 .desk-legend {
   font: 400 13px/1.55 var(--body);
   color: var(--muted);
@@ -550,17 +548,6 @@ body .respond .fs-page-title {
   position: absolute;
   top: 100%;
 }
-.suite .desk-list .desk-line button {
-  font-size: 13px;
-  font-weight: 520;
-  color: var(--accent-ink);
-  gap: 5px;
-  min-height: 30px;
-}
-.suite .desk-list .desk-line {
-  padding-bottom: 12px;
-}
-.suite .desk-empty,
 .suite .suite-hit {
   display: flex;
   align-items: center;
@@ -571,14 +558,10 @@ body .respond .fs-page-title {
   width: 100%;
   font-size: 13px;
 }
-.suite .desk-empty {
-  padding: 20px 0 6px;
-}
 .suite-hit span {
   flex: 1;
 }
-.suite .suite-hit svg,
-.suite .desk-empty svg {
+.suite .suite-hit svg {
   color: var(--accent);
 }
 /* The same typography, data surfaces and controls in every workflow. */
@@ -1048,8 +1031,7 @@ body .respond .fs-preview-frame:before {
     text-overflow: ellipsis;
   }
   .suite .suite-search kbd,
-  .suite .suite-actions > .suite-tool,
-  .desk-list .suite-hit small + small {
+  .suite .suite-actions > .suite-tool {
     display: none;
   }
   .suite .suite-actions .provider > summary {

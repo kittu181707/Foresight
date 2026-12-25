@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { ArrowRight } from "lucide-react";
 import { useFocus } from "./store";
-import { Overview, Activity, Recent } from "../suite";
+import { Overview, Activity } from "../suite";
 
 export default function ScreenLanding() {
   const {
@@ -14,8 +14,6 @@ export default function ScreenLanding() {
     intelError,
     runs,
     runsError,
-    openRun,
-    setHistoryOpen,
   } = useFocus();
   const [localError, setLocalError] = useState("");
 
@@ -84,13 +82,6 @@ export default function ScreenLanding() {
         </section>
         <Activity projects={[]} runs={runs} focus />
       </div>
-      <Recent
-        projects={[]}
-        runs={runs}
-        focus
-        view={() => setHistoryOpen(true)}
-        open={openRun}
-      />
     </div>
   );
 }

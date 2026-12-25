@@ -1,7 +1,6 @@
 "use client";
 import { useRef, useState, useEffect, type ReactNode } from "react";
 import {
-  ArrowUpRight,
   BadgeCheck,
   BookOpen,
   CalendarDays,
@@ -196,7 +195,7 @@ export function Suite({
         </nav>
         {!!items.length && (
           <div className="suite-recent">
-            <h2>Recent</h2>
+            <h2>Recent projects</h2>
             {items.slice(0, 5).map((r) => (
               <button
                 aria-label={"Recent · " + r.name}
@@ -586,54 +585,6 @@ export function Activity({ projects, runs, focus }: Library) {
             <p>{guide[step][2]}</p>
           </div>
         </>
-      )}
-    </section>
-  );
-}
-export function Recent({
-  projects,
-  runs,
-  view,
-  open,
-  focus,
-}: Library & { view: () => void; open: (id: string) => void }) {
-  const rows = entries({ projects, runs }).slice(0, 4);
-  return (
-    <section className="desk-box desk-list">
-      <div className="desk-line">
-        <h2>{focus ? "Recent simulations" : "Recent projects"}</h2>
-        <button onClick={view}>
-          {focus ? "Compare runs" : "View all"}
-          <ArrowUpRight />
-        </button>
-      </div>
-      {rows.length ? (
-        rows.map((r) => (
-          <button
-            key={String(r.focus) + r.id}
-            className="suite-hit"
-            onClick={() =>
-              r.focus && !focus
-                ? location.assign("/focus?run=" + encodeURIComponent(r.id))
-                : open(r.id)
-            }
-          >
-            {r.focus ? <UsersRound /> : <FileText />}
-            <span>{r.name}</span>
-            <small>{r.status}</small>
-            <small>{new Date(r.time).toLocaleDateString()}</small>
-            <ChevronRight />
-          </button>
-        ))
-      ) : (
-        <div className="desk-empty">
-          <FolderClosed />
-          <span>
-            {focus
-              ? "Completed simulations will appear here."
-              : "Build a profile to save your first project here."}
-          </span>
-        </div>
       )}
     </section>
   );
