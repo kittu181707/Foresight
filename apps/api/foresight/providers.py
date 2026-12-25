@@ -195,6 +195,10 @@ def info(role, prompt):
 
 def post(kind, payload):
     url, key = target(kind)
+    # Keep the output budget available for structured content in both workspaces.
+    if kind == "chat" and provider() == "compatible" and "reasoning_effort" not in payload:
+        effort = os.getenv("FORESIGHT_REASONING_EFFORT", "none").strip() or "none"
+        payload = {**payload, "reasoning_effort": effort}
     pool = _proxy_pool if _proxy_pool and not proxy_bypass(urlsplit(url).hostname) else _pool
     body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
     try:
@@ -334,9 +338,6 @@ def chat(body):
     if provider() == "openrouter":
         payload["max_completion_tokens"] = payload.pop("max_tokens")
         payload["provider"] = {"require_parameters": True, "allow_fallbacks": False}
-    if provider() == "compatible":
-        # Reasoning models otherwise spend the completion budget before JSON starts.
-        payload["reasoning_effort"] = os.getenv("FORESIGHT_REASONING_EFFORT", "none").strip() or "none"
     raw = post("chat", payload)
     item = next(iter(raw.get("choices") or []), None)
     message = item.get("message") if isinstance(item, dict) else None
