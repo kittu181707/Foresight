@@ -248,7 +248,7 @@ export default function Tab5DeepAnalysis({
         </div>
       </div>
 
-      <div className="fs-grid fs-grid-2">
+      <div className="fs-stack">
         <LiftCard padding="md">
           <div className="fs-card-head">
             <div>
@@ -260,113 +260,108 @@ export default function Tab5DeepAnalysis({
             <StatusPill tone="cobalt">Live run</StatusPill>
           </div>
 
-          <div className="fs-stack" style={{ gap: 16 }}>
-            <div>
-              <div className="fs-between" style={{ marginBottom: 6 }}>
-                <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>
-                  Net Promoter Score
-                </strong>
-                <span className="fs-tabular" style={{ fontSize: 13 }}>
-                  <strong>
-                    {gm.net_promoter_score > 0 ? "+" : ""}
-                    {gm.net_promoter_score}
+          <div className="fs-grid fs-grid-2" data-gap="md" style={{ alignItems: "stretch" }}>
+            <div className="fs-stack" style={{ gap: 14 }}>
+              <div>
+                <div className="fs-between" style={{ marginBottom: 6 }}>
+                  <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>
+                    Net Promoter Score
                   </strong>
-                  {baseline?.current_estimated_nps &&
-                    baseline.current_estimated_nps !== "UNKNOWN" && (
-                      <span className="fd-note">
-                        {" "}
-                        (baseline: {baseline.current_estimated_nps})
-                      </span>
-                    )}
-                </span>
+                  <span className="fs-tabular" style={{ fontSize: 13 }}>
+                    <strong>
+                      {gm.net_promoter_score > 0 ? "+" : ""}
+                      {gm.net_promoter_score}
+                    </strong>
+                    {baseline?.current_estimated_nps &&
+                      baseline.current_estimated_nps !== "UNKNOWN" && (
+                        <span className="fd-note">
+                          {" "}
+                          (baseline: {baseline.current_estimated_nps})
+                        </span>
+                      )}
+                  </span>
+                </div>
+                <NpsGauge nps={gm.net_promoter_score} />
               </div>
-              <NpsGauge nps={gm.net_promoter_score} />
-            </div>
 
-            <div className="fs-card-flat fs-row" style={{ gap: 16 }}>
-              <ChurnRing value={gm.churn_risk_rate} />
-              <div style={{ minWidth: 0 }}>
-                <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>
-                  Churn risk rate
-                </strong>
-                <p className="fd-note" style={{ marginTop: 2 }}>
-                  {(gm.churn_risk_rate * 100).toFixed(0)}% of existing users at
-                  risk
-                  {baseline?.current_estimated_churn &&
-                  baseline.current_estimated_churn !== "UNKNOWN"
-                    ? ` · Baseline: ${baseline.current_estimated_churn}`
-                    : ""}
-                </p>
+              <div className="fs-card-flat fs-row" style={{ gap: 16 }}>
+                <ChurnRing value={gm.churn_risk_rate} />
+                <div style={{ minWidth: 0 }}>
+                  <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>
+                    Churn risk rate
+                  </strong>
+                  <p className="fd-note" style={{ marginTop: 2 }}>
+                    {(gm.churn_risk_rate * 100).toFixed(0)}% of existing users at
+                    risk
+                    {baseline?.current_estimated_churn &&
+                    baseline.current_estimated_churn !== "UNKNOWN"
+                      ? ` · Baseline: ${baseline.current_estimated_churn}`
+                      : ""}
+                  </p>
+                </div>
               </div>
-            </div>
 
-            <div>
-              <div className="fs-between" style={{ marginBottom: 5 }}>
-                <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>
-                  Market polarization
-                </strong>
-                <StatusPill
+              <div>
+                <div className="fs-between" style={{ marginBottom: 5 }}>
+                  <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>
+                    Market polarization
+                  </strong>
+                  <StatusPill
+                    tone={gm.is_highly_polarized_bimodal ? "rose" : "positive"}
+                  >
+                    {gm.polarization_index_std_dev} ·{" "}
+                    {gm.is_highly_polarized_bimodal ? "Bimodal" : "Consensus"}
+                  </StatusPill>
+                </div>
+                <MiniMeter
+                  value={gm.polarization_index_std_dev}
+                  max={1}
                   tone={gm.is_highly_polarized_bimodal ? "rose" : "positive"}
-                >
-                  {gm.polarization_index_std_dev} ·{" "}
-                  {gm.is_highly_polarized_bimodal ? "Bimodal" : "Consensus"}
-                </StatusPill>
+                  height={8}
+                  ariaLabel="Market polarization"
+                />
               </div>
-              <MiniMeter
-                value={gm.polarization_index_std_dev}
-                max={1}
-                tone={gm.is_highly_polarized_bimodal ? "rose" : "positive"}
-                height={8}
-                ariaLabel="Market polarization"
-              />
+
+              <div>
+                <div className="fs-between" style={{ marginBottom: 5 }}>
+                  <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>
+                    Loyalty paradox
+                  </strong>
+                  <span className="fs-tabular" style={{ fontSize: 13 }}>
+                    <strong>{(gm.loyalty_paradox_rate * 100).toFixed(0)}%</strong>{" "}
+                    <span className="fd-note">loyal users negative</span>
+                  </span>
+                </div>
+                <MiniMeter
+                  value={gm.loyalty_paradox_rate * 100}
+                  max={100}
+                  tone={
+                    gm.loyalty_paradox_rate > 0.15
+                      ? "rose"
+                      : gm.loyalty_paradox_rate > 0.05
+                        ? "amber"
+                        : "positive"
+                  }
+                  height={8}
+                  ariaLabel="Loyalty paradox"
+                />
+              </div>
             </div>
 
-            <div>
-              <div className="fs-between" style={{ marginBottom: 5 }}>
-                <strong style={{ fontSize: 13.5, color: "var(--ink)" }}>
-                  Loyalty paradox
-                </strong>
-                <span className="fs-tabular" style={{ fontSize: 13 }}>
-                  <strong>{(gm.loyalty_paradox_rate * 100).toFixed(0)}%</strong>{" "}
-                  <span className="fd-note">loyal users negative</span>
-                </span>
-              </div>
-              <MiniMeter
-                value={gm.loyalty_paradox_rate * 100}
-                max={100}
-                tone={
-                  gm.loyalty_paradox_rate > 0.15
-                    ? "rose"
-                    : gm.loyalty_paradox_rate > 0.05
-                      ? "amber"
-                      : "positive"
-                }
-                height={8}
-                ariaLabel="Loyalty paradox"
-              />
-            </div>
-
-            <div className="fs-grid fs-grid-2" data-gap="sm">
-              <div className="fs-card-flat">
+            <div className="fs-grid fs-grid-2" data-gap="sm" style={{ alignContent: "stretch" }}>
+              <div className="fs-card-flat" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
                 <span className="fs-kpi-label">Acquisition potential</span>
-                <div className="fs-kpi-value" style={{ fontSize: 20, marginTop: 4 }}>
+                <div className="fs-kpi-value" style={{ fontSize: 22, marginTop: 6 }}>
                   {(gm.acquisition_potential * 100).toFixed(0)}%
                 </div>
               </div>
-              <div className="fs-card-flat">
+              <div className="fs-card-flat" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
                 <span className="fs-kpi-label">Win-back rate</span>
-                <div className="fs-kpi-value" style={{ fontSize: 20, marginTop: 4 }}>
+                <div className="fs-kpi-value" style={{ fontSize: 22, marginTop: 6 }}>
                   {(gm.win_back_rate * 100).toFixed(0)}%
                 </div>
               </div>
-            </div>
-
-            <div
-              className="fs-grid fs-grid-2"
-              data-gap="sm"
-              style={{ marginTop: "auto" }}
-            >
-              <div className="fs-card-flat">
+              <div className="fs-card-flat" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
                 <span
                   className="fs-kpi-label"
                   style={{
@@ -377,10 +372,10 @@ export default function Tab5DeepAnalysis({
                 >
                   Income vs sentiment
                 </span>
-                <div className="fs-between" style={{ marginTop: 6 }}>
+                <div className="fs-between" style={{ marginTop: 8 }}>
                   <strong
                     className="fs-tabular"
-                    style={{ fontSize: 18, color: "var(--ink)" }}
+                    style={{ fontSize: 20, color: "var(--ink)" }}
                   >
                     {gm.income_sentiment_correlation > 0 ? "+" : ""}
                     {gm.income_sentiment_correlation}
@@ -398,8 +393,7 @@ export default function Tab5DeepAnalysis({
                   </StatusPill>
                 </div>
               </div>
-
-              <div className="fs-card-flat">
+              <div className="fs-card-flat" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
                 <span
                   className="fs-kpi-label"
                   style={{
@@ -410,10 +404,10 @@ export default function Tab5DeepAnalysis({
                 >
                   Revenue-weighted sentiment
                 </span>
-                <div className="fs-between" style={{ marginTop: 6 }}>
+                <div className="fs-between" style={{ marginTop: 8 }}>
                   <strong
                     className="fs-tabular"
-                    style={{ fontSize: 18, color: "var(--ink)" }}
+                    style={{ fontSize: 20, color: "var(--ink)" }}
                   >
                     {gm.revenue_weighted_sentiment > 0 ? "+" : ""}
                     {gm.revenue_weighted_sentiment}
@@ -518,7 +512,7 @@ export default function Tab5DeepAnalysis({
             <div
               className="fs-callout"
               data-tone="amber"
-              style={{ marginTop: "auto", paddingTop: 12 }}
+              style={{ marginTop: 14 }}
             >
               <AlertTriangle
                 size={15}

@@ -35,7 +35,7 @@ import {
   type Project,
   type Source,
 } from "./model";
-import { StatusPill } from "./motion-ui";
+import { MiniMeter, StatusPill } from "./motion-ui";
 
 type Props = {
   project: Project;
@@ -262,8 +262,14 @@ export default function Studio({
   const [revision, reset] = useState(0);
   const [simOpen, setSimOpen] = useState(false);
   const excerpt = useRef<HTMLElement>(null);
+  const scrollBox = useRef<HTMLDivElement>(null);
   const source = p.sources.find((s) => s.id === selected);
-  const count = fieldNames.filter((k) => facts[k]?.value.trim()).length;
+  const sourcedCount = fieldNames.filter((k) => Boolean(facts[k]?.source)).length;
+  const assumedCount = fieldNames.filter(
+    (k) => !facts[k]?.source && Boolean(facts[k]?.value.trim()),
+  ).length;
+  const pendingCount = fieldNames.length - sourcedCount - assumedCount;
+  const count = sourcedCount + assumedCount;
   const locked = !!p.confirmed && !editing;
   const complete = q.trim() && o.trim() && facts.offer?.value.trim();
   const pending = !!(brief.trim() || url.trim() || file);
@@ -311,8 +317,18 @@ export default function Studio({
     changeSource(f.source, { ...f });
   }
   useEffect(() => {
-    if (highlight)
-      excerpt.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (!highlight || !excerpt.current || !scrollBox.current) return;
+    const container = scrollBox.current;
+    const target = excerpt.current;
+    const cRect = container.getBoundingClientRect();
+    const tRect = target.getBoundingClientRect();
+    const top =
+      tRect.top -
+      cRect.top +
+      container.scrollTop -
+      container.clientHeight / 2 +
+      tRect.height / 2;
+    container.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
   }, [highlight]);
   function readSelection(
     s: Source,
@@ -652,7 +668,7 @@ export default function Studio({
                           </a>
                         )}
                     </div>
-                    <div className="scroll">
+                    <div className="scroll" ref={scrollBox}>
                       {source.parts.map((part, i) => {
                         const value =
                             highlight?.part === i ? highlight.value : "",
@@ -736,6 +752,30 @@ export default function Studio({
                     ? "Open any citation to inspect its source."
                     : "Choose exact excerpts or enter your own assumptions. Leave missing values unknown."}
                 </p>
+                <div className="fs-card-flat fs-stack" style={{ gap: 10 }}>
+                  <div className="fs-between fs-wrap">
+                    <div className="fs-row fs-wrap" style={{ gap: 6 }}>
+                      <StatusPill tone="positive" dot className="fs-tabular">
+                        {sourcedCount} Sourced
+                      </StatusPill>
+                      <StatusPill tone="amber" dot className="fs-tabular">
+                        {assumedCount} Assumed
+                      </StatusPill>
+                      <StatusPill tone="neutral" dot className="fs-tabular">
+                        {pendingCount} Pending
+                      </StatusPill>
+                    </div>
+                    <span className="meta fs-tabular">
+                      {Math.round((count / fieldNames.length) * 100)}% covered
+                    </span>
+                  </div>
+                  <MiniMeter
+                    value={count}
+                    max={fieldNames.length}
+                    tone={locked ? "positive" : "cobalt"}
+                    height={8}
+                  />
+                </div>
                 <div className="facts">
                   {fieldNames.map((k) => {
                     const f = facts[k];
@@ -751,8 +791,13 @@ export default function Studio({
                       new Set(matches.map((m) => m.fact.value.toLowerCase()))
                         .size > 1;
                     const idx = p.sources.findIndex((s) => s.id === f?.source);
+                    const factState = f?.source
+                      ? "fact-sourced"
+                      : f?.value.trim()
+                        ? "fact-assumed"
+                        : "fact-unknown";
                     return (
-                      <div className="fact" key={k}>
+                      <div className={`fact ${factState}`} key={k}>
                         <div className="between">
                           <label htmlFor={k}>
                             {fields[k]}

@@ -156,10 +156,10 @@
 
 .launchBelow {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr);
-  gap: 20px;
+  grid-template-columns: 1fr;
+  gap: 18px;
   margin-top: 24px;
-  align-items: start;
+  align-items: stretch;
 }
 
 .launchProjects,
@@ -168,7 +168,7 @@
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  padding: 20px;
+  padding: 22px;
   box-shadow: var(--shadow-sm);
   color: var(--ink);
 }

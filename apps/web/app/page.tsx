@@ -3,28 +3,36 @@ import { useState, useEffect, useRef, type FormEvent } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
+  BarChart3,
   ChevronRight,
-  Eye,
+  FileSearch,
+  FileText,
   Files,
   Folder,
+  Globe,
   LoaderCircle,
   LockKeyhole,
   RotateCw,
   Search,
   Sparkles,
   SquarePen,
+  Target,
+  Users,
   X,
+  Zap,
 } from "lucide-react";
 import { type Project, type Summary, request, date } from "./model";
 import Provider from "./provider";
 import Studio from "./studio";
 import { Findings } from "./research";
 import {
-  DeltaBadge,
+  AnimatedDonut,
+  BaselineLeverBar,
   DriftGridBackdrop,
   MotionShell,
   NumberTicker,
   SlidingPills,
+  SparkMeter,
   StackedSentimentBar,
   StatusPill,
 } from "./motion-ui";
@@ -350,6 +358,20 @@ async function automatic(
   );
 }
 
+const QUICK_BRANDS = [
+  { label: "Consumer Tech", value: "Apple", icon: Zap },
+  { label: "Music & Streaming", value: "Spotify", icon: Sparkles },
+  { label: "E-Commerce", value: "Shopify", icon: Globe },
+  { label: "Developer SaaS", value: "Stripe", icon: BarChart3 },
+] as const;
+
+const PREVIEW_ARCHETYPES = [
+  { name: "Segment A · Convenience", pos: 63, mix: 18, neu: 11, neg: 8 },
+  { name: "Segment B · Core regulars", pos: 41, mix: 25, neu: 18, neg: 16 },
+  { name: "Segment C · Explorers", pos: 32, mix: 24, neu: 19, neg: 25 },
+  { name: "Segment D · Value seekers", pos: 14, mix: 20, neu: 17, neg: 49 },
+] as const;
+
 function HeroPreview({
   list,
   open,
@@ -357,7 +379,8 @@ function HeroPreview({
   list: Summary[];
   open: (id: string) => void;
 }) {
-  const [slide, setSlide] = useState("summary");
+  const [slide, setSlide] = useState("overview");
+  const [activeMood, setActiveMood] = useState<string | null>(null);
   const confirmedCount = list.filter((r) => Boolean(r.confirmed)).length;
   const draftCount = list.length - confirmedCount;
   const latest = list[0];
@@ -366,16 +389,31 @@ function HeroPreview({
     <div className="fs-preview-frame">
       <div className="fs-preview-card fs-stack">
         <div className="fs-between fs-wrap">
-          <StatusPill tone={list.length ? "cobalt" : "violet"} dot>
-            {list.length ? "Workspace snapshot" : "Interactive preview"}
+          <div className="fs-row">
+            <span
+              className="fs-icon-tile"
+              data-tone={list.length ? "cobalt" : "violet"}
+              aria-hidden
+            >
+              <BarChart3 size={18} />
+            </span>
+            <div>
+              <strong className="fs-truncate">
+                {list.length ? "Workspace snapshot" : "Interactive report preview"}
+              </strong>
+              <div className="meta fs-tabular">
+                {list.length
+                  ? `${list.length} saved · ${confirmedCount} confirmed · ${draftCount} draft`
+                  : "Illustrative schematic · 120 profiles · 4 segments"}
+              </div>
+            </div>
+          </div>
+          <StatusPill
+            tone={list.length ? "positive" : "positive"}
+            dot
+          >
+            {list.length ? "Live workspace" : "Conditional go"}
           </StatusPill>
-          {list.length ? (
-            <StatusPill tone="neutral" className="fs-tabular">
-              {list.length} saved
-            </StatusPill>
-          ) : (
-            <StatusPill tone="sky">Schematic</StatusPill>
-          )}
         </div>
 
         <SlidingPills
@@ -385,175 +423,203 @@ function HeroPreview({
           value={slide}
           onChange={setSlide}
           items={[
-            { id: "summary", label: "Summary" },
-            { id: "segments", label: "Segments" },
-            { id: "checks", label: "Checks" },
+            { id: "overview", label: "Overview" },
+            { id: "donut", label: "Mix" },
+            { id: "levers", label: "Levers" },
           ]}
         />
 
-        {list.length > 0 && slide === "summary" ? (
-          <div className="fs-stack">
-            <div className="fs-card-flat">
-              <div className="fs-between fs-wrap">
-                <strong>Latest activity</strong>
-                <StatusPill
-                  tone={latest.confirmed ? "positive" : "neutral"}
-                  dot
-                >
-                  {latest.confirmed ? "Confirmed" : "Draft"}
-                </StatusPill>
-              </div>
-              <p className="hint fs-tabular">
-                Updated {date(latest.updated)}
-              </p>
-            </div>
-            <div className="fs-grid fs-grid-3" data-gap="sm">
-              <div className="fs-card-flat">
-                <div className="fs-kpi-label">Total</div>
-                <div className="fs-kpi-value">
-                  <NumberTicker value={list.length} animateOnMount />
-                </div>
-              </div>
-              <div className="fs-card-flat">
-                <div className="fs-kpi-label">Confirmed</div>
-                <div className="fs-kpi-value">
-                  <NumberTicker value={confirmedCount} animateOnMount />
-                </div>
-              </div>
-              <div className="fs-card-flat">
-                <div className="fs-kpi-label">Drafts</div>
-                <div className="fs-kpi-value">
-                  <NumberTicker value={draftCount} animateOnMount />
-                </div>
-              </div>
-            </div>
-            <button
-              type="button"
-              className="secondary fs-btn-sm"
-              onClick={() => open(latest.id)}
-            >
-              Resume latest project <ArrowRight aria-hidden />
-            </button>
-          </div>
-        ) : slide === "summary" ? (
-          <div className="fs-stack">
-            <div className="fs-card-flat">
-              <div className="fs-between fs-wrap">
+        {slide === "overview" ? (
+          <div className="fs-stack" style={{ gap: 12 }}>
+            {list.length > 0 && (
+              <div className="fs-tint-cobalt fs-between fs-wrap" style={{ padding: "10px 14px", borderRadius: 12 }}>
                 <div>
-                  <strong>Illustrative report layout</strong>
-                  <div className="meta">Sample view · not saved data</div>
+                  <strong>Latest activity</strong>
+                  <div className="meta fs-tabular">
+                    Updated {date(latest.updated)}
+                  </div>
                 </div>
-                <StatusPill tone="amber" dot>
-                  Example read
-                </StatusPill>
+                <button
+                  type="button"
+                  className="secondary fs-btn-sm"
+                  onClick={() => open(latest.id)}
+                >
+                  Resume <ArrowRight aria-hidden />
+                </button>
               </div>
-            </div>
+            )}
+
             <div className="fs-grid fs-grid-3" data-gap="sm">
-              <div className="fs-card-flat">
+              <div className="fs-tint-emerald" style={{ padding: "12px 12px 10px", borderRadius: 12 }}>
                 <div className="fs-kpi-label">Positive</div>
-                <div className="fs-kpi-value">
-                  <NumberTicker value={42} suffix="%" animateOnMount />
+                <div className="fs-kpi-row">
+                  <div className="fs-kpi-value">
+                    <NumberTicker value={42} suffix="%" animateOnMount />
+                  </div>
+                  <SparkMeter
+                    values={[24, 29, 34, 38, 42]}
+                    tone="positive"
+                    width={54}
+                    height={26}
+                  />
                 </div>
-                <div className="fs-kpi-sub">Target lift</div>
+                <div className="fs-kpi-sub">50 of 120</div>
               </div>
-              <div className="fs-card-flat">
+              <div className="fs-tint-amber" style={{ padding: "12px 12px 10px", borderRadius: 12 }}>
                 <div className="fs-kpi-label">Steady</div>
-                <div className="fs-kpi-value">
-                  <NumberTicker value={35} suffix="%" animateOnMount />
+                <div className="fs-kpi-row">
+                  <div className="fs-kpi-value">
+                    <NumberTicker value={35} suffix="%" animateOnMount />
+                  </div>
+                  <SparkMeter
+                    values={[38, 36, 37, 35, 35]}
+                    tone="amber"
+                    width={54}
+                    height={26}
+                  />
                 </div>
-                <div className="fs-kpi-sub">Status quo</div>
+                <div className="fs-kpi-sub">42 of 120</div>
               </div>
-              <div className="fs-card-flat">
+              <div className="fs-tint-rose" style={{ padding: "12px 12px 10px", borderRadius: 12 }}>
                 <div className="fs-kpi-label">At risk</div>
-                <div className="fs-kpi-value">
-                  <NumberTicker value={23} suffix="%" animateOnMount />
+                <div className="fs-kpi-row">
+                  <div className="fs-kpi-value">
+                    <NumberTicker value={23} suffix="%" animateOnMount />
+                  </div>
+                  <SparkMeter
+                    values={[30, 27, 26, 24, 23]}
+                    tone="rose"
+                    width={54}
+                    height={26}
+                  />
                 </div>
-                <div className="fs-kpi-sub">Price pushback</div>
+                <div className="fs-kpi-sub">28 of 120</div>
               </div>
             </div>
-            <div className="fs-callout" data-tone="cobalt">
-              <Eye size={16} aria-hidden />
+
+            <div className="fs-stack" style={{ gap: 9 }}>
+              <div className="fs-between">
+                <span className="fs-kicker">Reaction by archetype</span>
+                <span className="meta fs-tabular">Illustrative · not saved</span>
+              </div>
+              {PREVIEW_ARCHETYPES.map((row) => (
+                <div key={row.name} className="fs-archetype-row">
+                  <div className="fs-archetype-head">
+                    <strong>{row.name}</strong>
+                    <span className="meta fs-tabular">{row.pos}% positive</span>
+                  </div>
+                  <StackedSentimentBar
+                    height={9}
+                    segments={[
+                      { id: "p", label: "Positive", value: row.pos, tone: "positive" },
+                      { id: "m", label: "Mixed", value: row.mix, tone: "amber" },
+                      { id: "n", label: "Neutral", value: row.neu, tone: "neutral" },
+                      { id: "r", label: "At risk", value: row.neg, tone: "rose" },
+                    ]}
+                  />
+                </div>
+              ))}
+            </div>
+
+            <div className="fs-callout" data-tone="violet">
+              <Target size={16} aria-hidden />
               <span>
-                Run a company study on the left or open the Focus simulator to
-                explore full six-tab reports.
+                <strong>Recommendation:</strong> lead with a lower entry tier so
+                value-sensitive segments stay on board.
               </span>
             </div>
           </div>
-        ) : slide === "segments" ? (
-          <div className="fs-stack">
-            <div className="fs-archetype-row">
-              <div className="fs-archetype-head">
-                <strong>Segment A · Convenience</strong>
-                <span className="meta fs-tabular">60% positive</span>
-              </div>
-              <StackedSentimentBar
-                height={10}
-                segments={[
-                  { id: "p", label: "Positive", value: 60, tone: "positive" },
-                  { id: "m", label: "Mixed", value: 20, tone: "amber" },
-                  { id: "n", label: "Neutral", value: 12, tone: "neutral" },
-                  { id: "r", label: "At risk", value: 8, tone: "rose" },
-                ]}
-              />
+        ) : slide === "donut" ? (
+          <div className="fs-donut-layout">
+            <AnimatedDonut
+              size={156}
+              strokeWidth={20}
+              centerValue="42%"
+              centerLabel="Positive"
+              activeId={activeMood}
+              onHover={setActiveMood}
+              segments={[
+                { id: "pos", label: "Positive", value: 42, tone: "positive" },
+                { id: "mix", label: "Mixed", value: 21, tone: "amber" },
+                { id: "neu", label: "Neutral", value: 14, tone: "sky" },
+                { id: "neg", label: "At risk", value: 23, tone: "rose" },
+              ]}
+            />
+            <div className="fs-donut-legend">
+              {[
+                { id: "pos", label: "Positive", val: 50, pct: "42%", tone: "positive" as const },
+                { id: "mix", label: "Mixed", val: 25, pct: "21%", tone: "amber" as const },
+                { id: "neu", label: "Neutral", val: 17, pct: "14%", tone: "sky" as const },
+                { id: "neg", label: "At risk", val: 28, pct: "23%", tone: "rose" as const },
+              ].map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="fs-donut-legend-row"
+                  data-active={activeMood === item.id || undefined}
+                  onMouseEnter={() => setActiveMood(item.id)}
+                  onMouseLeave={() => setActiveMood(null)}
+                >
+                  <span
+                    className="fs-pill-dot"
+                    style={{
+                      background:
+                        item.tone === "positive"
+                          ? "#10b981"
+                          : item.tone === "amber"
+                            ? "#f59e0b"
+                            : item.tone === "sky"
+                              ? "#0ea5e9"
+                              : "#f43f5e",
+                      width: 10,
+                      height: 10,
+                    }}
+                  />
+                  <span>{item.label}</span>
+                  <strong>{item.val}</strong>
+                  <span className="meta">{item.pct}</span>
+                </button>
+              ))}
             </div>
-            <div className="fs-archetype-row">
-              <div className="fs-archetype-head">
-                <strong>Segment B · Core regulars</strong>
-                <span className="meta fs-tabular">41% positive</span>
-              </div>
-              <StackedSentimentBar
-                height={10}
-                segments={[
-                  { id: "p", label: "Positive", value: 41, tone: "positive" },
-                  { id: "m", label: "Mixed", value: 26, tone: "amber" },
-                  { id: "n", label: "Neutral", value: 18, tone: "neutral" },
-                  { id: "r", label: "At risk", value: 15, tone: "rose" },
-                ]}
-              />
-            </div>
-            <div className="fs-archetype-row">
-              <div className="fs-archetype-head">
-                <strong>Segment C · Value focused</strong>
-                <span className="meta fs-tabular">19% positive</span>
-              </div>
-              <StackedSentimentBar
-                height={10}
-                segments={[
-                  { id: "p", label: "Positive", value: 19, tone: "positive" },
-                  { id: "m", label: "Mixed", value: 24, tone: "amber" },
-                  { id: "n", label: "Neutral", value: 17, tone: "neutral" },
-                  { id: "r", label: "At risk", value: 40, tone: "rose" },
-                ]}
-              />
-            </div>
-            <p className="hint">
-              Illustrative breakdown showing how weighted segments expose
-              diverging reactions across offers.
-            </p>
           </div>
         ) : (
-          <div className="fs-stack">
-            <div className="fs-card-flat fs-between">
-              <div>
-                <strong>Sourced facts</strong>
-                <div className="meta">Citation highlights attached to fields</div>
-              </div>
-              <StatusPill tone="positive">Audit ready</StatusPill>
+          <div className="fs-stack" style={{ gap: 12 }}>
+            <div className="fs-between">
+              <span className="fs-kicker">Isolated lever sensitivity</span>
+              <StatusPill tone="cobalt">Base 38%</StatusPill>
             </div>
-            <div className="fs-card-flat fs-between">
-              <div>
-                <strong>Unit economics</strong>
-                <div className="meta">Capacity limits &amp; price floor</div>
-              </div>
-              <DeltaBadge label="Feasibility" tone="cobalt" />
-            </div>
-            <div className="fs-card-flat fs-between">
-              <div>
-                <strong>Outcome validation</strong>
-                <div className="meta">Compare model read vs real actuals</div>
-              </div>
-              <StatusPill tone="violet">Loop closed</StatusPill>
-            </div>
+            <BaselineLeverBar
+              label="Lower entry tier"
+              value={51}
+              baseline={38}
+              valueLabel="51%"
+              deltaLabel="+13 pts"
+            />
+            <BaselineLeverBar
+              label="Flexible pause rules"
+              value={44}
+              baseline={38}
+              valueLabel="44%"
+              deltaLabel="+6 pts"
+            />
+            <BaselineLeverBar
+              label="Annual bundle discount"
+              value={42}
+              baseline={38}
+              valueLabel="42%"
+              deltaLabel="+4 pts"
+            />
+            <BaselineLeverBar
+              label="Hard cutoff date"
+              value={31}
+              baseline={38}
+              valueLabel="31%"
+              deltaLabel="-7 pts"
+            />
+            <p className="hint">
+              Illustrative preview of how lever tests separate winners from
+              churn triggers before you launch.
+            </p>
           </div>
         )}
       </div>
@@ -724,11 +790,12 @@ function Home({
                 <Sparkles size={14} aria-hidden /> Foresight · Evidence-backed
               </span>
               <h1 className="fs-hero-title">
-                Test the market before you launch.
+                Test the market{" "}
+                <span className="fs-gradient-text">before you launch.</span>
               </h1>
               <p className="fs-hero-sub">
-                Type a company, read the cited profile, and test one decision —
-                or jump into the full Focus simulator.
+                Type a company, read the cited profile, and simulate one decision
+                with weighted synthetic segments.
               </p>
 
               <form
@@ -777,8 +844,25 @@ function Home({
                           )
                         }
                       >
-                        Build profile
+                        Build profile <ArrowRight aria-hidden />
                       </button>
+                    </div>
+                    <div className="fs-example-chips">
+                      <span className="meta">Try:</span>
+                      {QUICK_BRANDS.map((brand) => {
+                        const Icon = brand.icon;
+                        return (
+                          <button
+                            key={brand.label}
+                            type="button"
+                            className="fs-chip"
+                            onClick={() => setCompany(brand.value)}
+                          >
+                            <Icon size={12} aria-hidden />
+                            {brand.label}
+                          </button>
+                        );
+                      })}
                     </div>
                     <details className="researchBox">
                       <summary>Official page or market country</summary>
@@ -819,12 +903,23 @@ function Home({
                         Include live web search when the provider supports it
                       </label>
                     </details>
-                    <div className="fs-between fs-wrap">
-                      <p className="launchHint">
-                        Cited public sources first. Then one decision.
-                      </p>
+                    <div className="fs-between fs-wrap" style={{ gap: 8 }}>
+                      <div className="fs-row fs-wrap" style={{ gap: 6 }}>
+                        <StatusPill tone="cobalt" icon={<Zap size={12} aria-hidden />}>
+                          ~20s profile
+                        </StatusPill>
+                        <StatusPill tone="violet" icon={<Users size={12} aria-hidden />}>
+                          10 / 50 / 100 profiles
+                        </StatusPill>
+                        <StatusPill tone="positive" icon={<FileText size={12} aria-hidden />}>
+                          6-tab report
+                        </StatusPill>
+                        <StatusPill tone="sky" icon={<BarChart3 size={12} aria-hidden />}>
+                          PDF export
+                        </StatusPill>
+                      </div>
                       <Link href="/focus" className="secondary fs-btn-sm">
-                        <Sparkles size={14} aria-hidden /> Open Focus simulator
+                        <Sparkles size={14} aria-hidden /> Focus simulator
                       </Link>
                     </div>
                   </>
@@ -1218,29 +1313,66 @@ function Home({
 
           {!draft && (
             <div className="fs-steps-grid">
-              <div className="fs-step-card">
-                <span className="fs-step-num">1</span>
-                <h3>Company</h3>
+              <div className="fs-step-card fs-card-accent" data-accent="cobalt">
+                <div className="fs-row">
+                  <span className="fs-icon-tile" data-tone="cobalt" aria-hidden>
+                    <FileSearch size={18} />
+                  </span>
+                  <h3>1 · Company</h3>
+                </div>
                 <p className="hint">
-                  Extract a cited public profile, market context and weighted
-                  audience segments.
+                  Extract a cited profile and weighted audience segments.
                 </p>
+                <div className="fs-row fs-wrap" style={{ marginTop: "auto", paddingTop: 10 }}>
+                  <StatusPill tone="cobalt">News</StatusPill>
+                  <StatusPill tone="sky">Official page</StatusPill>
+                  <StatusPill tone="neutral">Filings</StatusPill>
+                </div>
               </div>
-              <div className="fs-step-card">
-                <span className="fs-step-num">2</span>
-                <h3>Decision</h3>
+              <div className="fs-step-card fs-card-accent" data-accent="violet">
+                <div className="fs-row">
+                  <span className="fs-icon-tile" data-tone="violet" aria-hidden>
+                    <Users size={18} />
+                  </span>
+                  <h3>2 · Decision</h3>
+                </div>
                 <p className="hint">
-                  Describe one pricing, tier or policy change — or upload your
-                  own brief, link or file.
+                  Test one pricing or tier change — or upload a brief or file.
                 </p>
+                <div style={{ marginTop: "auto", paddingTop: 10 }}>
+                  <StackedSentimentBar
+                    height={8}
+                    segments={[
+                      { id: "p", label: "Positive", value: 44, tone: "positive" },
+                      { id: "m", label: "Mixed", value: 24, tone: "amber" },
+                      { id: "n", label: "Neutral", value: 14, tone: "neutral" },
+                      { id: "r", label: "At risk", value: 18, tone: "rose" },
+                    ]}
+                  />
+                </div>
               </div>
-              <div className="fs-step-card">
-                <span className="fs-step-num">3</span>
-                <h3>Report</h3>
+              <div className="fs-step-card fs-card-accent" data-accent="emerald">
+                <div className="fs-row">
+                  <span className="fs-icon-tile" data-tone="emerald" aria-hidden>
+                    <BarChart3 size={18} />
+                  </span>
+                  <h3>3 · Report</h3>
+                </div>
                 <p className="hint">
-                  Inspect six clear report tabs, compare saved runs, pivot and
-                  validate with real outcomes.
+                  Read six report tabs, compare runs and validate actuals.
                 </p>
+                <div className="fs-between" style={{ marginTop: "auto", paddingTop: 10 }}>
+                  <div className="fs-row">
+                    <StatusPill tone="positive">Playbook</StatusPill>
+                    <StatusPill tone="amber">Compare</StatusPill>
+                  </div>
+                  <SparkMeter
+                    values={[18, 28, 25, 36, 44]}
+                    tone="positive"
+                    width={64}
+                    height={22}
+                  />
+                </div>
               </div>
             </div>
           )}
@@ -1248,30 +1380,40 @@ function Home({
       </DriftGridBackdrop>
 
       <div className="fs-hero-wrap launchBelow" id="projects">
-        <section className="launchProjects">
+        <section className="launchProjects card fs-card-accent" data-accent="sky">
           <div className="fs-between fs-wrap">
-            <div className="libraryTitle">
-              <h2>Saved studies</h2>
-              <span className="count">{list.length}</span>
+            <div className="fs-row">
+              <span className="fs-icon-tile" data-tone="sky" aria-hidden>
+                <Folder size={18} />
+              </span>
+              <div className="libraryTitle">
+                <h2>Saved studies</h2>
+                <span className="count">{list.length}</span>
+              </div>
             </div>
-            {list.length > 0 && (
-              <SlidingPills
-                layoutId="project-status-filter"
-                size="sm"
-                ariaLabel="Filter project status"
-                value={status}
-                onChange={setStatus}
-                items={[
-                  { id: "all", label: "All", count: list.length },
-                  {
-                    id: "confirmed",
-                    label: "Confirmed",
-                    count: confirmedTotal,
-                  },
-                  { id: "draft", label: "Draft", count: draftTotal },
-                ]}
-              />
-            )}
+            <div className="fs-row fs-wrap">
+              {list.length > 0 && (
+                <SlidingPills
+                  layoutId="project-status-filter"
+                  size="sm"
+                  ariaLabel="Filter project status"
+                  value={status}
+                  onChange={setStatus}
+                  items={[
+                    { id: "all", label: "All", count: list.length },
+                    {
+                      id: "confirmed",
+                      label: "Confirmed",
+                      count: confirmedTotal,
+                    },
+                    { id: "draft", label: "Draft", count: draftTotal },
+                  ]}
+                />
+              )}
+              <Link href="/focus" className="secondary fs-btn-sm">
+                <Sparkles size={14} aria-hidden /> Launch Focus simulator
+              </Link>
+            </div>
           </div>
           {list.length > 0 ? (
             <>
@@ -1327,16 +1469,22 @@ function Home({
               </div>
             </>
           ) : (
-            <div className="fs-card-flat">
-              <p className="hint">
-                Completed company studies will appear here in this browser
-                workspace.
-              </p>
+            <div className="fs-tint-sky" style={{ padding: "16px 20px", borderRadius: 12 }}>
+              <div className="fs-between fs-wrap">
+                <p className="hint" style={{ margin: 0 }}>
+                  Completed company studies will appear here in this browser
+                  workspace.
+                </p>
+                <div className="fs-row fs-wrap">
+                  <StatusPill tone="sky">Private cookie storage</StatusPill>
+                  <StatusPill tone="violet">Auto-saved runs</StatusPill>
+                </div>
+              </div>
             </div>
           )}
         </section>
 
-        <details className="launchAdvanced">
+        <details className="launchAdvanced card fs-card-accent" data-accent="violet">
           <summary>Start from a brief, URL or file</summary>
           <form
             className="new"

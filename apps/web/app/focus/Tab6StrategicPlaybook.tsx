@@ -240,7 +240,7 @@ export default function Tab6StrategicPlaybook({
                       <td style={{ fontWeight: 600, color: "var(--ink)" }}>
                         {metric.metric}
                       </td>
-                      <td className="fs-tabular" style={{ fontSize: 12.5 }}>
+                      <td className="fs-tabular" style={{ fontSize: 12.5, whiteSpace: "nowrap" }}>
                         {metric.current_baseline}{" "}
                         <ArrowRight
                           size={12}
@@ -253,7 +253,7 @@ export default function Tab6StrategicPlaybook({
                         />{" "}
                         <strong>{metric.simulated_outcome}</strong>
                       </td>
-                      <td className="num" style={{ fontWeight: 640 }}>
+                      <td className="num" style={{ fontWeight: 640, whiteSpace: "nowrap" }}>
                         {metric.delta}
                       </td>
                       <td>

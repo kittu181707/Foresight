@@ -3,10 +3,12 @@
 import {
   ArrowLeft,
   ArrowRight,
+  Building2,
   Check,
   GitBranch,
   RotateCcw,
   SlidersHorizontal,
+  Sparkles,
   Users,
   X,
 } from "lucide-react";
@@ -115,21 +117,26 @@ export default function ScreenSetup() {
             </button>
           </div>
 
-          <div>
-            <h2 className="fCompanyTitle">{profile.company_name}</h2>
-            <p className="fCompanyDesc">{profile.product_description}</p>
+          <div className="fs-row">
+            <span className="fs-icon-tile" data-tone="cobalt" aria-hidden>
+              <Building2 size={18} />
+            </span>
+            <div>
+              <h2 className="fCompanyTitle">{profile.company_name}</h2>
+              <p className="fCompanyDesc">{profile.product_description}</p>
+            </div>
           </div>
 
           <StaggerGrid cols={3} gap="md">
-            <div className="fGlassCard fGlassIndigo">
+            <div className="fs-tint-cobalt" style={{ padding: 16, borderRadius: 12 }}>
               <p className="fGlassLabel">Market Position</p>
               <p className="fGlassText">{profile.market_position}</p>
             </div>
-            <div className="fGlassCard fGlassEmerald">
+            <div className="fs-tint-emerald" style={{ padding: 16, borderRadius: 12 }}>
               <p className="fGlassLabel">Pricing Model</p>
               <p className="fGlassText">{profile.pricing_model}</p>
             </div>
-            <div className="fGlassCard fGlassRose">
+            <div className="fs-tint-rose" style={{ padding: 16, borderRadius: 12 }}>
               <p className="fGlassLabel">Key Competitors</p>
               <p className="fGlassText">
                 {profile.key_competitors.join(", ")}
@@ -182,13 +189,18 @@ export default function ScreenSetup() {
             </div>
           )}
 
-          <div>
-            <h3 className="fScenarioTitle">Design Your Scenario</h3>
-            <p className="fScenarioSub">
-              Describe the specific business decision, pricing change, or
-              feature launch you want to test against the demographic profile
-              above.
-            </p>
+          <div className="fs-row">
+            <span className="fs-icon-tile" data-tone="violet" aria-hidden>
+              <Sparkles size={18} />
+            </span>
+            <div>
+              <h3 className="fScenarioTitle">Design Your Scenario</h3>
+              <p className="fScenarioSub">
+                Describe the specific business decision, pricing change, or
+                feature launch you want to test against the demographic profile
+                above.
+              </p>
+            </div>
           </div>
 
           <textarea
@@ -276,7 +288,7 @@ export default function ScreenSetup() {
             </div>
           )}
 
-          <div className="fSizeBox">
+          <div className="fs-tint-violet" style={{ padding: "18px 20px", borderRadius: 14 }}>
             <p className="fSizeLabel">Virtual Focus Group Size</p>
 
             <div className="fSizeRow">
