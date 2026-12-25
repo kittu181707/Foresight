@@ -375,6 +375,99 @@ def test_cited_offer_prefers_product_model_official_wikipedia_then_pricing():
     assert wiki["source_index"] == 2
 
 
+SHOPIFY_WIKI_INTRO = (
+    "Shopify Inc. is a Canadian multinational e-commerce company headquartered in Ottawa, Ontario, "
+    "that operates a cloud e-commerce management platform (CEMP) for retail point-of-sale systems. "
+    "The company has over five million customers and processed US$292.3 billion in transactions in 2024, "
+    "of which 57% was in the United States."
+)
+SHOPIFY_FRAGMENT = (
+    "operates a cloud e-commerce management platform (CEMP) for retail point-of-sale systems"
+)
+SHOPIFY_SENTENCE = (
+    "Shopify Inc. is a Canadian multinational e-commerce company headquartered in Ottawa, Ontario, "
+    "that operates a cloud e-commerce management platform (CEMP) for retail point-of-sale systems."
+)
+
+
+def test_cited_offer_repairs_mid_sentence_wikipedia_fragment():
+    offer = discovery.cited_offer(
+        {
+            "claims": [{"topic": "Product", "source": 1, "quote": SHOPIFY_FRAGMENT}],
+            "items": [
+                {
+                    "id": 1,
+                    "kind": "Company overview · verify identity",
+                    "url": "https://en.wikipedia.org/wiki/Shopify",
+                    "excerpt": SHOPIFY_WIKI_INTRO,
+                }
+            ],
+            "identity": {
+                "excerpt": SHOPIFY_WIKI_INTRO,
+                "url": "https://en.wikipedia.org/wiki/Shopify",
+            },
+        }
+    )
+    assert offer is not None
+    assert offer["value"] == SHOPIFY_SENTENCE
+    assert offer["value"].startswith("Shopify Inc.")
+    assert not offer["value"].startswith("operates")
+    assert SHOPIFY_FRAGMENT in offer["value"]
+    assert offer["value"] in SHOPIFY_WIKI_INTRO
+    assert offer["source_index"] == 1
+
+
+def test_cited_offer_uses_nearby_complete_sentence_when_fragment_has_no_subject():
+    excerpt = (
+        "operates a cloud e-commerce management platform for stores. "
+        "Shopify sells checkout software to merchants."
+    )
+    offer = discovery.cited_offer(
+        {
+            "claims": [
+                {
+                    "topic": "Product",
+                    "source": 1,
+                    "quote": "operates a cloud e-commerce management platform for stores",
+                }
+            ],
+            "items": [
+                {
+                    "id": 1,
+                    "kind": "Company overview · verify identity",
+                    "url": "https://en.wikipedia.org/wiki/Shopify",
+                    "excerpt": excerpt,
+                }
+            ],
+            "identity": {"excerpt": excerpt, "url": "https://en.wikipedia.org/wiki/Shopify"},
+        }
+    )
+    assert offer is not None
+    assert offer["value"] == "Shopify sells checkout software to merchants."
+    assert offer["value"] in excerpt
+
+
+def test_cited_offer_stays_empty_when_only_unrepairable_fragment_exists():
+    offer = discovery.cited_offer(
+        {
+            "claims": [{"topic": "Product", "source": 1, "quote": SHOPIFY_FRAGMENT}],
+            "items": [
+                {
+                    "id": 1,
+                    "kind": "Company overview · verify identity",
+                    "url": "https://en.wikipedia.org/wiki/Shopify",
+                    "excerpt": SHOPIFY_FRAGMENT,
+                }
+            ],
+            "identity": {
+                "excerpt": SHOPIFY_FRAGMENT,
+                "url": "https://en.wikipedia.org/wiki/Shopify",
+            },
+        }
+    )
+    assert offer is None
+
+
 def test_cited_offer_stays_empty_without_product_copy():
     offer = discovery.cited_offer(
         {
@@ -527,6 +620,95 @@ def test_discover_does_not_prefill_offer_from_news_headline(tmp_path, monkeypatc
         doc = response.json()
         assert doc["facts"]["offer"]["value"] == discovery.clip_offer(SHOPIFY_WIKI)
         assert SHOPIFY_HEADLINE not in doc["facts"]["offer"]["value"]
+
+
+def test_discover_prefills_complete_offer_from_mid_sentence_wikipedia_fragment(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(
+        discovery,
+        "identity",
+        lambda _: {
+            "kind": "Company overview · verify identity",
+            "title": "Shopify",
+            "url": "https://en.wikipedia.org/wiki/Shopify",
+            "excerpt": SHOPIFY_WIKI_INTRO,
+            "captured": "today",
+            "published": None,
+            "prices": [],
+            "alternates": [],
+        },
+    )
+    monkeypatch.setattr(
+        discovery.signals,
+        "sources",
+        lambda _: (
+            [
+                {
+                    "id": 1,
+                    "kind": "News headline",
+                    "excerpt": SHOPIFY_HEADLINE,
+                    "url": "https://news.google.com/articles/shopify-shell",
+                    "captured": "today",
+                    "published": None,
+                    "prices": [],
+                }
+            ],
+            [],
+        ),
+    )
+    monkeypatch.setattr(discovery.signals, "benchmark_sources", lambda _: ([], []))
+    calls = {"n": 0}
+
+    def complete(*_):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return {
+                "message": {
+                    "content": json.dumps(
+                        {
+                            "claims": [
+                                {"topic": "Product", "source": 1, "quote": SHOPIFY_HEADLINE},
+                                {"topic": "Product", "source": 2, "quote": SHOPIFY_FRAGMENT},
+                            ],
+                            "customer_locations": [],
+                            "industry": None,
+                        }
+                    )
+                }
+            }
+        return {"message": {"content": json.dumps({"segments": []})}}
+
+    monkeypatch.setattr(market, "complete", complete)
+    with discover_client(tmp_path, monkeypatch) as client:
+        path = (
+            "/api/projects/"
+            + client.post(
+                "/api/projects",
+                json={"question": "Research Shopify", "objective": "Review the public offer"},
+            ).json()["id"]
+        )
+        response = client.post(
+            path + "/discover",
+            json={
+                "revision": 1,
+                "query": "Shopify",
+                "country": "",
+                "url": "",
+                "company": True,
+                "news": True,
+                "store": False,
+                "brave": False,
+                "demographics": False,
+            },
+        )
+        assert response.is_success, response.text
+        offer = response.json()["facts"]["offer"]["value"]
+        assert offer == SHOPIFY_SENTENCE
+        assert offer.startswith("Shopify Inc.")
+        assert not offer.startswith("operates")
+        assert SHOPIFY_HEADLINE not in offer
+        assert SHOPIFY_FRAGMENT in offer
 
 
 def test_discover_keeps_wikipedia_when_news_returns_429(tmp_path, monkeypatch):

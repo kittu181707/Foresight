@@ -232,8 +232,130 @@ def clip_offer(text, limit=400):
     value = " ".join(str(text or "").split())
     if len(value) <= limit:
         return value
-    cut = value[:limit].rsplit(" ", 1)[0].strip()
+    window = value[:limit]
+    sentence = last_sentence_cut(window)
+    if sentence:
+        return window[:sentence].strip()
+    cut = window.rsplit(" ", 1)[0].strip()
     return cut or value[:limit]
+
+
+def normalize_offer(text):
+    return " ".join(str(text or "").split())
+
+
+def sentence_break(text, index):
+    """True when text[index] ends a sentence rather than an abbreviation or decimal."""
+    if index < 0 or index >= len(text) or text[index] not in ".!?":
+        return False
+    if (
+        text[index] == "."
+        and index > 0
+        and index + 1 < len(text)
+        and text[index - 1].isdigit()
+        and text[index + 1].isdigit()
+    ):
+        return False
+    cursor = index + 1
+    while cursor < len(text) and text[cursor] == " ":
+        cursor += 1
+    if cursor >= len(text):
+        return True
+    nxt = text[cursor]
+    return nxt.isupper() or nxt.isdigit() or nxt in "\"'“("
+
+
+def last_sentence_cut(text):
+    cut = 0
+    for index, char in enumerate(text):
+        if char in ".!?" and sentence_break(text, index):
+            cut = index + 1
+    return cut
+
+
+def sentence_bounds(text, start, end):
+    left = 0
+    cursor = start - 1
+    while cursor >= 0:
+        if sentence_break(text, cursor):
+            left = cursor + 1
+            while left < len(text) and text[left] == " ":
+                left += 1
+            break
+        cursor -= 1
+    right = len(text)
+    cursor = max(end - 1, start)
+    while cursor < len(text):
+        if sentence_break(text, cursor):
+            right = cursor + 1
+            break
+        cursor += 1
+    return left, right
+
+
+def readable_offer_start(text):
+    value = normalize_offer(text)
+    index = 0
+    while index < len(value) and value[index] in "\"'“([":
+        index += 1
+    return bool(value) and index < len(value) and not value[index].islower()
+
+
+def complete_sentences(text):
+    source = normalize_offer(text)
+    rows, start = [], 0
+    while start < len(source):
+        _, right = sentence_bounds(source, start, start + 1)
+        sentence = source[start:right].strip()
+        if sentence and readable_offer_start(sentence):
+            rows.append(sentence)
+        if right <= start:
+            break
+        start = right
+        while start < len(source) and source[start] == " ":
+            start += 1
+    return rows
+
+
+def nearby_complete_sentence(source, quote=""):
+    sentences = complete_sentences(source)
+    if not sentences:
+        return ""
+    needle = normalize_offer(quote)
+    if needle:
+        for sentence in sentences:
+            if needle in sentence or sentence in needle:
+                return sentence
+        position = source.find(needle) if needle in source else 0
+        ranked = sorted(
+            sentences,
+            key=lambda sentence: abs(source.find(sentence) - position),
+        )
+        return ranked[0]
+    return sentences[0]
+
+
+def complete_offer(quote, source="", limit=400):
+    """Return a complete cited offer sentence. Never invent missing product copy."""
+    excerpt = normalize_offer(quote)
+    cited = normalize_offer(source)
+    candidate = ""
+    if excerpt and cited and excerpt in cited:
+        start = cited.find(excerpt)
+        left, right = sentence_bounds(cited, start, start + len(excerpt))
+        candidate = cited[left:right].strip()
+    elif excerpt:
+        candidate = excerpt
+    if (
+        candidate
+        and readable_offer_start(candidate)
+        and (not cited or candidate in cited or excerpt == candidate)
+    ):
+        return clip_offer(candidate, limit)
+    nearby = nearby_complete_sentence(cited, excerpt) if cited else ""
+    if nearby:
+        return clip_offer(nearby, limit)
+    return ""
 
 
 WIKI_KIND = "Company overview · verify identity"
@@ -275,7 +397,7 @@ def cited_offer(result):
             item = offer_item(result, claim.get("source"))
             if not usable_offer_source(item):
                 continue
-            quote = clip_offer(claim.get("quote"))
+            quote = complete_offer(claim.get("quote"), item.get("excerpt"))
             if quote:
                 source = int(item.get("id") or 1)
                 return {"value": quote, "part": max(0, source - 1), "source_index": source}
@@ -287,7 +409,7 @@ def cited_offer(result):
             return found
     for item in items:
         if item.get("kind") == "Public page" and usable_offer_source(item):
-            quote = clip_offer(item.get("excerpt"))
+            quote = complete_offer(item.get("excerpt"), item.get("excerpt"))
             if quote:
                 source = int(item.get("id") or 1)
                 return {"value": quote, "part": max(0, source - 1), "source_index": source}
@@ -296,7 +418,8 @@ def cited_offer(result):
         None,
     )
     identity = result.get("identity") or {}
-    quote = clip_offer(identity.get("excerpt") or (wiki or {}).get("excerpt"))
+    excerpt = identity.get("excerpt") or (wiki or {}).get("excerpt")
+    quote = complete_offer(excerpt, excerpt)
     if quote:
         source = int((wiki or {}).get("id") or 1)
         return {"value": quote, "part": max(0, source - 1), "source_index": source}

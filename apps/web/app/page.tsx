@@ -48,8 +48,116 @@ const fallbackGroups: LaunchGroup[] = [
 function clipOffer(text: string, limit = 400) {
   const value = text.replace(/\s+/g, " ").trim();
   if (value.length <= limit) return value;
-  const cut = value.slice(0, limit).replace(/\s+\S*$/, "").trim();
+  const window = value.slice(0, limit);
+  const sentence = lastSentenceCut(window);
+  if (sentence) return window.slice(0, sentence).trim();
+  const cut = window.replace(/\s+\S*$/, "").trim();
   return cut || value.slice(0, limit);
+}
+function normalizeOffer(text: string) {
+  return text.replace(/\s+/g, " ").trim();
+}
+function sentenceBreak(text: string, index: number) {
+  if (index < 0 || index >= text.length || !".!?".includes(text[index]))
+    return false;
+  if (
+    text[index] === "." &&
+    index > 0 &&
+    index + 1 < text.length &&
+    /\d/.test(text[index - 1]) &&
+    /\d/.test(text[index + 1])
+  )
+    return false;
+  let cursor = index + 1;
+  while (cursor < text.length && text[cursor] === " ") cursor += 1;
+  if (cursor >= text.length) return true;
+  const next = text[cursor];
+  return /[A-Z0-9"'“(]/.test(next);
+}
+function lastSentenceCut(text: string) {
+  let cut = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    if (".!?".includes(text[index]) && sentenceBreak(text, index))
+      cut = index + 1;
+  }
+  return cut;
+}
+function sentenceBounds(text: string, start: number, end: number) {
+  let left = 0;
+  for (let cursor = start - 1; cursor >= 0; cursor -= 1) {
+    if (sentenceBreak(text, cursor)) {
+      left = cursor + 1;
+      while (left < text.length && text[left] === " ") left += 1;
+      break;
+    }
+  }
+  let right = text.length;
+  for (
+    let cursor = Math.max(end - 1, start);
+    cursor < text.length;
+    cursor += 1
+  ) {
+    if (sentenceBreak(text, cursor)) {
+      right = cursor + 1;
+      break;
+    }
+  }
+  return [left, right] as const;
+}
+function readableOfferStart(text: string) {
+  const value = normalizeOffer(text);
+  const trimmed = value.replace(/^["'“([]+/, "");
+  return !!trimmed && !/^[a-z]/.test(trimmed);
+}
+function completeSentences(text: string) {
+  const source = normalizeOffer(text);
+  const rows: string[] = [];
+  let start = 0;
+  while (start < source.length) {
+    const [, right] = sentenceBounds(source, start, start + 1);
+    const sentence = source.slice(start, right).trim();
+    if (sentence && readableOfferStart(sentence)) rows.push(sentence);
+    if (right <= start) break;
+    start = right;
+    while (start < source.length && source[start] === " ") start += 1;
+  }
+  return rows;
+}
+function nearbyCompleteSentence(source: string, quote = "") {
+  const sentences = completeSentences(source);
+  if (!sentences.length) return "";
+  const needle = normalizeOffer(quote);
+  if (needle) {
+    const contained = sentences.find(
+      (sentence) => sentence.includes(needle) || needle.includes(sentence),
+    );
+    if (contained) return contained;
+    const position = source.includes(needle) ? source.indexOf(needle) : 0;
+    return [...sentences].sort(
+      (left, right) =>
+        Math.abs(source.indexOf(left) - position) -
+        Math.abs(source.indexOf(right) - position),
+    )[0];
+  }
+  return sentences[0];
+}
+function completeOffer(quote: string, source = "", limit = 400) {
+  const excerpt = normalizeOffer(quote);
+  const cited = normalizeOffer(source);
+  let candidate = "";
+  if (excerpt && cited && cited.includes(excerpt)) {
+    const start = cited.indexOf(excerpt);
+    const [left, right] = sentenceBounds(cited, start, start + excerpt.length);
+    candidate = cited.slice(left, right).trim();
+  } else if (excerpt) candidate = excerpt;
+  if (
+    candidate &&
+    readableOfferStart(candidate) &&
+    (!cited || cited.includes(candidate) || excerpt === candidate)
+  )
+    return clipOffer(candidate, limit);
+  const nearby = cited ? nearbyCompleteSentence(cited, excerpt) : "";
+  return nearby ? clipOffer(nearby, limit) : "";
 }
 function newsSource(item?: { kind?: string; url?: string }) {
   return (
@@ -71,8 +179,14 @@ function launchOffer(doc: Project) {
     doc.facts.offer?.part != null
       ? research?.items[doc.facts.offer.part]
       : undefined;
-  if (saved && (!research || doc.facts.offer?.part == null || offerSource(cited)))
-    return clipOffer(saved);
+  if (saved && doc.facts.offer?.part == null) return clipOffer(saved);
+  if (saved && (!research || offerSource(cited))) {
+    const repaired = completeOffer(
+      saved,
+      cited?.excerpt || research?.identity?.excerpt || "",
+    );
+    if (repaired) return repaired;
+  }
   if (!research) return "";
   const items = research.items ?? [];
   for (const topic of ["Product", "Business model"]) {
@@ -81,23 +195,28 @@ function launchOffer(doc: Project) {
         row.topic === topic &&
         offerSource(items.find((item) => item.id === row.source)),
     );
-    if (claim?.quote?.trim()) return clipOffer(claim.quote);
+    const source = items.find((item) => item.id === claim?.source);
+    const quote = completeOffer(claim?.quote || "", source?.excerpt || "");
+    if (quote) return quote;
   }
   const page = items.find((item) => item.kind === "Public page")?.excerpt;
-  if (page?.trim()) return clipOffer(page);
+  const pageOffer = completeOffer(page || "", page || "");
+  if (pageOffer) return pageOffer;
   const wiki =
     items.find(
       (item) =>
         item.kind === "Company overview · verify identity" ||
         /wikipedia\.org/i.test(item.url),
     )?.excerpt || research.identity?.excerpt;
-  if (wiki?.trim()) return clipOffer(wiki);
+  const wikiOffer = completeOffer(wiki || "", wiki || "");
+  if (wikiOffer) return wikiOffer;
   const pricing = (research.claims ?? []).find(
     (row) =>
       row.topic === "Pricing" &&
       offerSource(items.find((item) => item.id === row.source)),
   );
-  return clipOffer(pricing?.quote || "");
+  const pricingSource = items.find((item) => item.id === pricing?.source);
+  return completeOffer(pricing?.quote || "", pricingSource?.excerpt || "");
 }
 function launchGroups(doc: Project, groups?: LaunchGroup[]) {
   const source = groups?.length
