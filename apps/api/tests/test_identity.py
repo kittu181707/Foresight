@@ -1046,3 +1046,7 @@ def test_company_news_drops_passing_mentions_and_entertainment_headlines():
     assert not discovery.company_news(
         "Spotify", "Spotify’s secret to winning the hiring war? Keep your talent moving"
     )
+    assert not discovery.company_news(
+        "Spotify",
+        "Barcelona projecting annual revenue of €360 million from the Spotify Camp Nou",
+    )

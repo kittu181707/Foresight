@@ -159,6 +159,7 @@ function relevantNews(query: string, title: string) {
   const text = title.toLocaleLowerCase();
   if (!name || !text.includes(name)) return false;
   const starts = text.startsWith(name);
+  const near = text.slice(0, 56).includes(name);
   const business =
     /\b(revenue|profit|price|pricing|premium|subscription|churn|arpu|earnings|product|feature|plan|customer|lawsuit)\b/i.test(
       title,
@@ -166,7 +167,7 @@ function relevantNews(query: string, title: string) {
   const loose =
     /\b(streams?|song|album|hiring|career)\b/i.test(title) && !business;
   if (loose) return false;
-  return starts || business;
+  return starts || (near && business) || (near && title.length < 90);
 }
 function sourceKind(item: { kind?: string; url: string }) {
   if (item.kind) return item.kind;
